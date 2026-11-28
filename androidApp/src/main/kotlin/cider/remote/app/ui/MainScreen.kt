@@ -449,8 +449,29 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             sampler.request()
         }
         // Luminancia detrás de las piezas: un poco después de cambiar de pantalla (el contenido llega asíncrono).
+        val baseBackground = Apple.colors.background
         LaunchedEffect(route) {
-            for (ms in listOf(150L, 500L, 1200L, 2500L)) {
+            // Tono de los botones de cabecera sin esperar a medir: en cuanto la página nueva tapa a la anterior
+            // (mitad de la transición), se decide con su color de fondo (álbum/artista) o el del tema. Antes el
+            // primer cambio llegaba al acabar la transición o medio segundo más tarde si la página aún cargaba
+            // (casi 1 s tras abrir algo). Las medidas de después corrigen donde hay imagen bajo el botón.
+            val entry = topEntry
+            androidx.compose.runtime.snapshotFlow {
+                val t = pages.transition
+                when {
+                    t == null -> true
+                    t.over.key == entry.key -> t.cover() >= 0.5f
+                    t.under.key == entry.key -> t.cover() <= 0.5f
+                    else -> true
+                }
+            }.first { it }
+            if (!lite) {
+                val bg = pages.colorOf(entry.key).value ?: baseBackground
+                val lum = 0.2126f * bg.red + 0.7152f * bg.green + 0.0722f * bg.blue
+                val tone = when { lum < sampler.darkBelow -> true; lum > sampler.lightAbove -> false; else -> null }
+                if (tone != null) { sampler.dark["arriba"] = tone; sampler.dark["volver"] = tone }
+            }
+            for (ms in listOf(0L, 400L, 1200L, 2500L)) {
                 delay(ms)
                 // Nunca en mitad de una transición: cada muestra retiene el hilo de render 5–10 ms.
                 androidx.compose.runtime.snapshotFlow { pages.transition == null }.first { it }
