@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.AnimatedVisibility
@@ -552,6 +553,10 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                                 // El progreso puede pasar un poco de la carátula al aterrizar (rebote).
                                 val raw = (progress?.value ?: 1f).coerceIn(-0.08f, 1f)
                                 val t = Zoom.shape(raw, transition!!.opening, transition.landing)
+                                // Al final del cierre se funde con la tarjeta de origen (ver Zoom.reveal). En una capa aparte
+                                // (unos pocos fotogramas): con ModulateAlpha la portada animada de la cabecera (TextureView)
+                                // no se fundía y quedaba encima como un rectángulo negro.
+                                if (Zoom.reveal(raw, transition.opening, transition.landing) > 0f) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                                 val card = Zoom.card(zoom.live(), size, t, transition.opening, transition.pose, transition.poseAmount.value)
                                 val (sc, visLeft) = zoomFit(card, size)
                                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
@@ -580,7 +585,11 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                             }
                             // Oculta: colocada pero transparente (el sistema no la dibuja y conserva
                             // su grabación: al volver, el primer fotograma no tiene que grabarla entera).
-                            alpha = if (role == 2) 0f else 1f
+                            alpha = when {
+                                role == 2 -> 0f
+                                zoom != null && role == 1 -> 1f - Zoom.reveal((progress?.value ?: 1f).coerceIn(-0.08f, 1f), transition!!.opening, transition.landing)
+                                else -> 1f
+                            }
                             // La de debajo solo se ve a la izquierda de la que entra: recortada a esa
                             // franja, el vidrio no repinta la página entera en cada fotograma.
                             if (role == -1 && zoom == null) {
@@ -619,8 +628,12 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                     // Modo rendimiento: la de atrás se aleja nítida (sin copias desenfocadas); el hueco de la
                     // carátula y el marco del color de la página se conservan.
                     val zoomBlurred = zoomUnder && !lite
-                    val backdropSource = remember(backdrop, underColor, zoom, lite) {
-                        Modifier.zoomBackdropSource(backdrop, ZoomNearBlur, ZoomBackBlur, underColor, zoom, blur = !lite)
+                    val backdropSource = remember(backdrop, underColor, zoom, lite, transition) {
+                        val t = transition
+                        Modifier.zoomBackdropSource(
+                            backdrop, ZoomNearBlur, ZoomBackBlur, underColor, zoom, blur = !lite,
+                            holeAlpha = { if (t == null) 1f else 1f - Zoom.reveal((t.progress.value).coerceIn(-0.08f, 1f), t.opening, t.landing) },
+                        )
                     }
                     if (zoomUnder && lite) Box(
                         Modifier.fillMaxSize().drawBehind {
@@ -793,19 +806,32 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             }
             var opened by remember { mutableStateOf<Boolean?>(null) } // true: álbum/playlist; false: conexión
             val onCollection = current.route is Route.Collection
+            // Los menús del ⋮ crecen desde él (MorphMenu, como iOS 26/27); mientras están a la vista el
+            // botón (y la cápsula con Compartir) no se dibuja: el menú sale de él y lo tapa.
+            val headerMenu = remember { cider.remote.app.ui.components.MenuMorphAnchor() }
+            val morePhase = remember(moreShown) { { if (headerMenu.active) 0f else moreShown() } }
             Box(
                 Modifier.align(Alignment.TopEnd).padding(top = top + 13.dp, end = SideMargin)
-                    .offset { IntOffset(0, shift().roundToPx()) },
+                    .offset { IntOffset(0, shift().roundToPx()) }
+                    .onGloballyPositioned { c ->
+                        val p = c.positionOnScreen()
+                        val w = c.size.width.toFloat()
+                        val r = with(density) { 20.dp.toPx() }
+                        headerMenu.bounds = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + w, p.y + c.size.height)
+                        headerMenu.pivot = androidx.compose.ui.geometry.Offset(p.x + w - r, p.y + r)
+                    },
             ) {
                 GlassMoreGroup(
                     Icons.Outlined.MoreVert, stringResource(R.string.action_more), { opened = current.route is Route.Collection },
                     AppleIcons.Share, stringResource(R.string.action_share), share,
                     // En tablet el de las raíces iba con el color del tema (allí no se muestrea esa zona).
                     tint = if (wide && !onCollection) Apple.colors.label else topLabel.value,
-                    backdrop = haze, phase = moreShown, grow = shareShown,
+                    backdrop = haze, phase = morePhase, grow = shareShown,
                 )
-                if (menuRoute != null) PlayMenu(remote, opened == true, { opened = null }, menuRoute.kind, menuRoute.id, menuRoute.title)
-                ConnectionMenu(connection.endpoint.host, onForget, opened == false) { opened = null }
+                androidx.compose.runtime.CompositionLocalProvider(cider.remote.app.ui.components.LocalMenuMorph provides headerMenu) {
+                    if (menuRoute != null) PlayMenu(remote, opened == true, { opened = null }, menuRoute.kind, menuRoute.id, menuRoute.title)
+                    ConnectionMenu(connection.endpoint.host, onForget, opened == false) { opened = null }
+                }
             }
         }
 

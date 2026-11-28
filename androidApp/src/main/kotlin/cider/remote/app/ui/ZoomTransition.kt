@@ -263,6 +263,25 @@ internal object Zoom {
     /** Escala de la página de atrás con la de arriba a pantalla completa. */
     const val UnderScale = 0.914f
 
+    /** Tramo final del cierre (en progreso de la tarjeta) en que la página encogida se funde con la tarjeta de origen. */
+    private const val RevealSpan = 0.3f
+
+    /**
+     * Al cerrar, cuánto se ve ya la tarjeta de origen (0 = tapada, 1 = la página encogida ya no se ve). La página
+     * llega al tamaño de la tarjeta antes de que acabe el muelle; sin fundido se quedaba ahí ~0,4 s y al terminar
+     * se cambiaba de golpe a la tarjeta, muy visible en las tarjetas grandes de Inicio, cuya cara (texto encima
+     * de la imagen) no es la cabecera de la página (en tablet, más). Durante el rebote del aterrizaje (t < 0) ya
+     * se ve la tarjeta.
+     */
+    fun reveal(raw: Float, opening: Boolean, landing: Boolean): Float {
+        if (opening) return 0f
+        val t = shape(raw, false, landing)
+        if (t <= 0f) return 1f
+        // Lineal al principio (empieza a notarse enseguida: el muelle se acerca muy despacio al final) y suave al acabar.
+        val x = 1f - (t / RevealSpan).coerceIn(0f, 1f)
+        return x * (2f - x)
+    }
+
     fun card(from: ZoomFrom, page: Size, t: Float, opening: Boolean, pose: ZoomPose?, poseAmount: Float): Rect {
         // Rebote del aterrizaje (t < 0): la carátula se encoge por igual alrededor de su centro. Extrapolar el
         // rectángulo hacia la pantalla la achataba (el alto encoge más que el ancho) y volvía rectangular.
@@ -399,7 +418,11 @@ internal fun rememberZoomBackdrop(): ZoomBackdrop {
 }
 
 /** Sobre el contenido de la página de atrás: además de dibujarla, guarda sus copias desenfocadas. */
-internal fun Modifier.zoomBackdropSource(backdrop: ZoomBackdrop, nearRadius: Dp, farRadius: Dp, background: Color, hole: ZoomFrom?, blur: Boolean = true): Modifier {
+internal fun Modifier.zoomBackdropSource(
+    backdrop: ZoomBackdrop, nearRadius: Dp, farRadius: Dp, background: Color, hole: ZoomFrom?, blur: Boolean = true,
+    /** Opacidad del hueco (leída al dibujar): baja a 0 al final del cierre y la tarjeta de origen reaparece fundiéndose. */
+    holeAlpha: () -> Float = { 1f },
+): Modifier {
     return onPlaced { hole?.anchor?.page = it }.drawWithContent {
         drawContent()
         // La carátula de origen está volando (es la página que crece): su sitio queda vacío, como en iOS.
@@ -410,8 +433,10 @@ internal fun Modifier.zoomBackdropSource(backdrop: ZoomBackdrop, nearRadius: Dp,
             anchor == null -> hole
             else -> anchor.local?.let { hole.copy(rect = it) }
         }
-        if (at != null) zoomHole(at, background)
-        if (blur) with(backdrop) { capture(nearRadius.toPx(), farRadius.toPx(), background, at) }
+        val a = holeAlpha()
+        if (at != null && a > 0f) zoomHole(at, background.copy(alpha = background.alpha * a))
+        // Mientras la tarjeta reaparece, las copias desenfocadas ya casi no se ven: no se rehacen en cada fotograma.
+        if (blur && a >= 1f) with(backdrop) { capture(nearRadius.toPx(), farRadius.toPx(), background, at) }
     }
 }
 

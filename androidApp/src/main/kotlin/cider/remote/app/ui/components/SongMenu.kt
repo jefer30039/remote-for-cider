@@ -161,6 +161,8 @@ fun GlassMenu(
     offset: androidx.compose.ui.unit.DpOffset = androidx.compose.ui.unit.DpOffset(0.dp, 0.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // Desde un botón de vidrio de la cabecera: el menú crece desde él, como en iOS 26/27.
+    LocalMenuMorph.current?.let { MorphMenu(expanded, onDismiss, it, width, content); return }
     val glass = LocalGlassBackdrop.current
     // Modo rendimiento: color liso del tema.
     val backdrop = glass?.takeUnless { cider.remote.app.ui.Appearance.lite }?.let { rememberSharedBackdrop(it) }
