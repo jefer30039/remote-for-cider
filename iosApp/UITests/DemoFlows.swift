@@ -128,6 +128,26 @@ final class DemoFlows: XCTestCase {
         save("33-bienvenida-dentro")
     }
 
+    /// Página de artista con vídeo y logo (Zara Larsson): arriba y bajando. Sin consultas al árbol de
+    /// accesibilidad (con el vídeo en marcha tardan minutos): arrastres por coordenadas.
+    func testArtistZara() {
+        record("34-artista-zara-larsson")
+        let app = launch(["-demoTab", "search", "-demoArtist", "570372593"])
+        sleep(12)
+        save("12a-artista-zara")
+        for (i, name) in ["12b-artista-zara-top", "12c-artista-zara-estanterias", "12d-artista-zara-acerca"].enumerated() {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: i == 2 ? 0.05 : 0.25))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: 700, thenHoldForDuration: 0.2)
+            if i == 2 {
+                from.press(forDuration: 0.05, thenDragTo: to, withVelocity: 1500, thenHoldForDuration: 0.1)
+                from.press(forDuration: 0.05, thenDragTo: to, withVelocity: 1500, thenHoldForDuration: 0.1)
+            }
+            sleep(3)
+            save(name)
+        }
+    }
+
     /// "Acerca de" desde el menú ⋮ de la biblioteca.
     func testAbout() {
         let app = launch(["-demoTab", "library"])

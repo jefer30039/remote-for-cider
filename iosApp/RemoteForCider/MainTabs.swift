@@ -12,7 +12,12 @@ struct MainTabs: View {
     @State private var tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "demoTab") ?? "") ?? .home
     @State private var sheet = PlayerSheet(open: UserDefaults.standard.bool(forKey: "demoOpenPlayer"))
 
-    @State private var paths: [AppTab: [Route]] = [:]
+    /// `-demoArtist <id de catálogo>` (CI): abre esa página de artista encima de la pestaña inicial.
+    @State private var paths: [AppTab: [Route]] = {
+        guard let id = UserDefaults.standard.string(forKey: "demoArtist") else { return [:] }
+        let tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "demoTab") ?? "") ?? .home
+        return [tab: [.artist(id: id, name: "", catalog: true)]]
+    }()
 
     var body: some View {
         TabView(selection: $tab) {

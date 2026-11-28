@@ -96,6 +96,8 @@ shot 05-conectar-en 5
 xcrun simctl ui "$UDID" appearance dark
 shot 06-biblioteca-albumes-oscuro-es 10 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab library
 xcrun simctl ui "$UDID" appearance light
+# Página de artista con vídeo y logo (Zara Larsson), abierta desde Buscar como en la captura de Android.
+shot 12-artista-zara-larsson 14 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab search -demoArtist 570372593
 # Bienvenida y "Acerca de" en cada estado, claro y oscuro, español e inglés (la app de Android las copia).
 ENGLISH=(-AppleLanguages "(en)" -AppleLocale en_US)
 for scheme in light dark; do

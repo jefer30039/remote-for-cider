@@ -8,5 +8,5 @@ ID=$(gh api repos/jefer30039/remote-for-cider/actions/runs/$RUN/artifacts --jq "
 URLF=$(mktemp)
 curl -s -o /dev/null -w '%{redirect_url}' -H "Authorization: Bearer $(gh auth token)" \
   https://api.github.com/repos/jefer30039/remote-for-cider/actions/artifacts/$ID/zip > "$URLF"
-cd /tmp && python3 -I "$(dirname "$0")/rangezip.py" "$URLF" "$D" "${2:-}" ${3:+"$3"}
+HERE=$(cd "$(dirname "$0")" && pwd); cd /tmp && python3 -I "$HERE/rangezip.py" "$URLF" "$D" "${2:-}" ${3:+"$3"}
 rm -f "$URLF"; echo "$D"
