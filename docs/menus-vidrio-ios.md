@@ -21,6 +21,8 @@ Etiquetas, como en el informe anterior:
 
 ## 1. Resumen
 
+> **Nota (2026-11-28):** la deriva, los muelles, la duración del cierre y cómo vuelve el botón quedan corregidos con la sonda por fotograma en la [sección 12](#12-medidas-con-la-sonda-2026-11-28).
+
 **Abrir (~0,3–0,4 s):**
 1. Al tocar, el botón de vidrio se ilumina:
    - se blanquea, el icono pasa a gris y crece un 3 %;
@@ -92,6 +94,8 @@ Tiempos en ms desde el inicio estimado de la animación de cada apertura (A1 a A
 
 ### Fase 2: burbuja que cae (≈ 40–160 ms)
 
+> Deriva real ≈ 36 pt (las de 67–81 pt eran un artefacto del simulador) y contenido que no encoge: ver §12.2 y §12.3.
+
 | Qué | Valor | Fuente |
 |---|---|---|
 | Forma | **Círculo casi perfecto**: radio = mitad del lado (ajuste 378 px en una caja de 764 px; 302 px en una de 637 px). Relación alto/ancho = 1,00 | [Medido] 30.473 s, 71.683 s |
@@ -125,6 +129,8 @@ Tiempos en ms desde el inicio estimado de la animación de cada apertura (A1 a A
 ---
 
 ## 4. Cerrar
+
+> Muelle, duración real (~230 ms hasta el tamaño del botón) y rebote del botón medidos en §12.4.
 
 | Qué | Valor | Fuente |
 |---|---|---|
@@ -212,6 +218,8 @@ El inicio es desconocido. La columna "≈ t" es el tiempo que daría el muelle d
 
 ## 6. Curvas
 
+> Varias curvas de esta tabla quedan sustituidas por las medidas del §12 (apertura `spring(0.75, 321)` lineal desde 18 pt, deriva 36 pt, cierre `spring(0.8, 165)`); resumen en §12.7.
+
 **Apple no publica los muelles del menú.** Lo único oficial:
 - es un "pop" de la burbuja [Apple, 219];
 - *"Instead of fading, Liquid Glass objects materialize in and out by gradually modulating the light bending and lensing"* [Apple, 219];
@@ -241,6 +249,8 @@ Conversión: stiffness = ω₀², dampingRatio = ζ. Si se fija `Animatable` en 
 
 ## 7. Variantes
 
+> Hacia arriba, pulsación larga, pulsar y arrastrar, submenú y menús de 2 y 10 filas, medidos en §12.5 y §12.6.
+
 | Variante | Qué se sabe | Fuente |
 |---|---|---|
 | Botón de barra frente a botón suelto en el contenido | Solo se grabó el de barra. Apple dice en general que *"buttons fluidly morph into menus and popovers"*. La librería Flutter usa la misma física para `GlassMenu`, `GlassPullDownButton`, `GlassPopover` y `GlassContextMenu`. **Sin confirmar** en iOS para un `Menu` dentro del contenido (`.buttonStyle(.glass)`) | [Apple] Adopting Liquid Glass; [Tercero] |
@@ -256,6 +266,8 @@ Conversión: stiffness = ω₀², dampingRatio = ζ. Si se fija `Animatable` en 
 ---
 
 ## 8. Lo que no se pudo confirmar
+
+> Los puntos 1, 2, 3 y 5 quedan resueltos en §12.1, §12.4 y §12.5.
 
 1. **El inicio exacto de cada animación y si abre al bajar o al subir el dedo.** Los tiempos de las tablas son estimados con ±20–30 ms.
 2. **La apertura A1 no encaja.** Dos fotogramas, 30.528 y 30.540 s, enseñan la burbuja redonda exactamente en la caja final, sin deriva. Antes (30.473 s) y después (30.678 s) está ~80 pt más abajo. Las otras cuatro aperturas son monótonas. Posible explicación [Deducido]: Flutter dice que la deriva la pone un contenedor aparte (`MM1 TransformView`); un fotograma dibujado sin la transformación de ese contenedor daría justo esto. Además, la deriva de A1 (77–81 pt) es mayor que en las demás (≤ 67 pt): la primera apertura de la app pudo ir más lenta (composición en frío).
@@ -289,6 +301,8 @@ Conversión: stiffness = ω₀², dampingRatio = ζ. Si se fija `Animatable` en 
 ---
 
 ## 10. Cómo trasladarlo a Android
+
+> Los valores de esta sección se actualizan en §12.8 (Ajustes para MorphMenu).
 
 Son propuestas; no se ha tocado el código. Siguen las reglas de rendimiento de CLAUDE.md: el progreso se lee al dibujar o al colocar, nunca en composición; nada de vidrio dentro de `glassSource`; la colocación va con `offset {}` o `layerBlock`.
 
@@ -435,3 +449,176 @@ Para todas:
 9. **Interrupción**: tocar el botón otra vez durante la apertura (a ~100 ms) y tocar fuera durante la apertura, para ver la continuidad al invertir.
 10. **Menú contextual de una fila de lista** (`.contextMenu` con vista previa), para tener la referencia de los menús de fila de la app, que en iOS no salen de un botón.
 11. Si se puede, **un iPhone real** cuando el usuario lo tenga (iPhone 18 Pro Max), grabando a 120 fps con la grabación de pantalla del sistema: el simulador dibuja por software y las capturas de iPhone vienen en Display P3 (convertirlas a sRGB antes de medir colores).
+
+---
+
+## 12. Medidas con la sonda (2026-11-28)
+
+Material: `~/cider-remote-ios-capturas/2026-11-28-menus-vidrio/` (simulador de iOS 27, iPhone 18 Pro Max, ventana de 440 × 956 pt). La sonda (`menus-sonda.log`, `iosApp/RemoteForCider/MenuProbe.swift` en la rama `ios`) anota en cada fotograma el `frame` de `layer.presentation()` de las vistas del menú y los toques. Guiones de análisis en `/tmp/sonda/scripts/` (volátil): `parse.py`, `episodes.py`, `fit2.py`, `drift*.py`, `close*.py`, `bdrift.py`, `content.py`, `chk.py`, `tab.py`. Se analizaron 47 episodios (24 aperturas y 23 cierres) de 9 pruebas.
+
+En esta sección las medidas en pt de iOS se pasan tal cual a dp en Android. El panel de la prueba mide 250 × 249 pt y el nuestro, 260–290 dp: es la misma escala.
+
+### 12.1 Qué mide la sonda y qué no
+
+| Hecho | Consecuencia |
+|---|---|
+| **La cámara lenta no funcionó.** Con `layer.speed = 0.1` en las ventanas, las curvas de la prueba `lento` duran lo mismo que las demás (por ejemplo, los cierres coinciden fotograma a fotograma con los de `tablero-claro`), y el vídeo 40 tampoco va más lento. Las animaciones del menú no dependen de la velocidad de la capa de la ventana | **No hay que dividir entre 10.** Todos los tiempos de esta sección son reales |
+| El menú está hecho de dos `MagicMorphView`. **A** es el panel (la gota que crece) y **B** es el vidrio del botón. El `frame` de cada uno **es la forma visible**: se comprobó superponiendo el rectángulo de la sonda a los fotogramas del vídeo. La gota visible es la unión de A y B (metabolas). En reposo, `_UIContextMenuView` sustituye a A | Las curvas de tamaño y posición de la sonda son las de la forma que se ve. El radio de esquina **no** sale en la sonda (`cornerRadius` = 0 siempre): se midió aproximadamente en el vídeo |
+| **Artefacto del simulador.** El primer fotograma de cada apertura enseña A a tamaño final, desplazado **80 pt en el sentido de apertura** (40 pt en el menú de 2 filas), y B ya convertido en punto. Es el valor del modelo antes de añadir la animación y en el vídeo no aparece nunca. Cuando el hilo principal se queda colgado al construir el menú (de 150 a 800 ms en el simulador), la presentación se queda en esa posición +80 hasta que el hilo vuelve, y entonces salta o se corrige con un muelle | Es la explicación de la **apertura A1 del §8.2**, del "punto de 35 px" del §8.3 (que en realidad es B) y de las derivas de 67–81 pt del §3 y del §5. Para medir solo valen las aperturas **limpias**, sin el cuelgue, que son los episodios 2, 6, 10, 12, 14, 16, 18, 23, 25, 29, 31, 33, 35, 41 y 45 |
+| El tiempo del vídeo no es fiable en los cierres. Durante un cierre el simulador entrega 2–4 fotogramas en 50 ms de vídeo que corresponden a ~200 ms de sonda | Para los tiempos manda la sonda. El vídeo solo sirve para el aspecto: radio, contenido, vidrio y tablero |
+| Tope de 10 vistas por fotograma | En los episodios analizados siempre estaban las dos `MagicMorphView`. El contenido (filas) nunca se registró, así que su opacidad y su desenfoque salen solo del vídeo |
+| Retraso entre el toque y el inicio de la animación: de 160 a 420 ms tras bajar el dedo en las aperturas, y de 50 a 160 ms tras levantarlo en los cierres | Es el coste del simulador al construir el menú. **No es representativo** de un iPhone. Los tiempos "desde el inicio" de abajo se cuentan desde t₀, el inicio ajustado de la animación |
+
+### 12.2 Abrir: un solo muelle, interpolación del rectángulo y deriva aparte
+
+**Modelo [Medido].** Con un progreso `p` (muelle de 0 a 1):
+- `ancho(p) = 18 + (W − 18)·p`;
+- `alto(p) = ancho(p) · (1 + (H/W − 1)·p)`: la forma empieza redonda y su proporción pasa a la final con el mismo `p`;
+- `centro_x(p) = botón_x + (panel_x − botón_x)·p`;
+- `centro_y(p) = botón_y + (panel_y − botón_y)·p + D(t)`.
+
+Es decir, el rectángulo se interpola linealmente entre un círculo de 18 pt centrado en el botón y el panel final, y en el eje del sentido de apertura se añade una deriva D(t).
+
+| Canal | Medida | Ajuste | Antes |
+|---|---|---|---|
+| `p`: ancho y alto de A | **ζ = 0,750, ω₀ = 17,92 rad/s** (en UIKit, `response` 0,35 s y `dampingFraction` 0,75). Parte de **18 pt**, error cuadrático 0,14 pt en 8 aperturas. Lo mismo en el menú de 2 filas (ancho), en el de 10, en el submenú y en los botones del contenido | `spring(dampingRatio = 0.75f, stiffness = 321f)` | [Tercero] `spring(0.76, 289)` con `raw^0,55` desde el lado del botón. **Corregido:** no hay potencia y se parte de 18 pt, no del tamaño del botón |
+| Rebasamiento | p máx. **1,028 a 265 ms**. p cruza 1 por primera vez a 205 ms y queda a menos de 0,005 de 1 desde 400 ms | — | §3 (1,3–2,9 %): confirmado |
+| Centro x | Exactamente lineal en p, de botón_x a panel_x (error 0,03 pt). Sin deriva lateral (< 1 pt) | — | §6 "escalado alrededor del centro del botón": casi. El punto fijo real de la homotecia queda en (0,94; 0,06) del panel, no en (0,91; 0,09) |
+| Proporción | `alto/ancho = 1 + (H/W − 1)·p`, comprobada con 2 filas (H/W = 0,42) y 10 filas (1,76) con error ≤ 1 pt | — | Nuevo |
+| **Deriva D(t)** | Va en el **sentido de apertura** (hacia abajo si el menú abre hacia abajo; **−37/−38 pt, hacia arriba**, en el botón de abajo a la izquierda). Pico **36 pt de media** (30–43 en 8 aperturas de 4 filas; 23 pt con 2 filas, 31 con 10) a **110 ms**. Cruza 0 a 280 ms, baja a −1,7 pt a 340 ms y es 0 a ~520 ms | Forma de Flutter `S(t; 0,6; 24) − S(t; 0,9; 20)` normalizada por 0,2865: error cuadrático 0,7 pt | [Tercero] A = 60–66 pt y 12 pt con 2 filas. **Corregido: A ≈ 36 pt.** La forma queda [Medido]. Con 2 filas son 23 pt, no 12 |
+| Botón B | De círculo de 44 pt en el botón a **punto de 11 pt** (8,6 pt en botones del contenido) en `botón + 0,25·(centro_panel − botón)`, con el mismo `p` (centro: error 0,03 pt; tamaño ≈ lineal en p). Desde p ≈ 0,5 queda tapado por el panel | — | §3 Fase 1 "el botón ya no se ve" y el "punto de 35 px": es B encogiéndose. La unión de A y B es la "gota con forma de huevo cuya punta mira al botón" |
+| Icono del botón (`UIKitCorePlatformViewHost`) | Al tocar, × 1,08 (36 → 38,8). Luego baja a 34 (× 0,94) hacia los 100 ms y vuelve a 36,6 → 36 hacia los 300–450 ms. Queda tapado por el panel | — | Nuevo, poco visible |
+
+Tabla de referencia (t desde t₀):
+
+| t (ms) | 0 | 33 | 50 | 67 | 100 | 133 | 167 | 200 | 233 | 267 | 300 | 400 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| p iOS | 0 | 0,13 | 0,25 | 0,39 | 0,63 | 0,81 | 0,93 | 0,995 | 1,022 | 1,028 | 1,024 | 1,005 |
+| ancho iOS (W = 250) | 18 | 48 | 77 | 108 | 164 | 206 | 234 | 249 | 255 | 257 | 256 | 251 |
+| ancho nuestro (`raw^0,55`) | 38 | 104 | 133 | 159 | 197 | 222 | 238 | 247 | 251 | 253 | 253 | 251 |
+| D iOS (A = 36) | 0 | 9,5 | 18 | 26 | 35 | 34 | 25 | 15 | 7 | 1,6 | −0,7 | −0,5 |
+| D nuestra (A = 60) | 0 | 16 | 30 | 44 | 59 | 57 | 42 | 25 | 12 | 3 | −1 | −1 |
+
+Nuestro panel crece el doble de deprisa al principio (a 33 ms, 104 frente a 48) y rebasa menos (1,1 % frente a 2,8 %).
+
+**Radio de las esquinas** [Medido, aproximado, en el vídeo, ±0,1 en ρ = r / (lado/2)]:
+
+| p | ρ |
+|---|---|
+| ≤ 0,45 (≤ 75 ms) | ≈ 1, círculo |
+| 0,79 (~130 ms) | ≈ 0,6, "squircle" |
+| 0,95 (~175 ms) | ≈ 0,4 |
+| ≥ 1 (~205 ms) | ρ₀, unos 31 pt (§2) |
+
+Encaja con `ρ = ρ₀ + (1 − ρ₀)·(1 − smoothstep(0,55; 1,0; p))`. El cuadrado se completa al llegar a tamaño completo, unos 60 ms antes de lo que daba Flutter (ρ₀ a 285 ms).
+
+### 12.3 Contenido, lente y fondo al abrir
+
+| Qué | Medida | Antes |
+|---|---|---|
+| Tamaño del contenido | **No se escala con la gota.** Las filas van a su tamaño final o algo más, **acompañan al centro de la gota** (a p = 0,79 están desplazadas +19 pt en x y +6 pt en y, como el centro de A) y la forma las recorta. Al acercarse al final hay lente de aumento: × 1,02 a p = 0,79, × 1,06 a p = 0,9 y **× 1,10 a p = 0,96 (~180 ms)**. En la fase de burbuja, el borde curva y refleja el texto. Con el hilo colgado se vieron aumentos de hasta × 1,6 | [Tercero]/§3: "se escala con él" y "× 1,08". **Corregido:** el contenido no encoge con la gota |
+| Visibilidad | Borroso pero ya presente a p ≈ 0,4 (~70 ms). Contraste claro a p ≈ 0,8 | Nuestro alfa empieza a 120 ms: tarde |
+| Nitidez (varianza del laplaciano respecto al reposo, 3 aperturas) | 0–4 % hasta p = 0,95 (~175 ms); 26–80 % a p ≈ 1,01 (~210 ms); ≥ 100 % a ~230 ms (el aumento hace que pase del 100 %). **El enfoque va en ~40 ms, de ~175 a ~215 ms** | Flutter, 130–230 ms: empieza antes y es más lento que iOS |
+| Fondo dentro del vidrio (tablero de 6 pt) | Contraste del tablero dentro de la gota: **22–25 %** con la gota de 65–120 pt (σ ≈ 3,3 pt); 5 % a 210–225 pt (σ ≈ 4,7); 1–2 % a ~246 pt; 0,5 % en reposo (σ ≥ 6 pt; cota inferior: el §2 estimaba ~20 pt). **El desenfoque del fondo sube mientras crece**: al principio el tablero se transparenta | Confirma el aumento progresivo del desenfoque de Flutter (`POPOVER_BLUR_RAMP`), que antes era [Tercero] |
+| Velo | En claro, **completo desde el primer fotograma**: luminancia media dentro de 202–203 sobre un tablero de media 126, es decir, un velo blanco de ~0,55–0,65. En oscuro, 102–116 en la gota frente a 114–117 en reposo: algo más oscuro que la media del fondo | Nuevo |
+| Borde en reposo | Línea fina de 1 pt: oscura en el borde derecho (47/255 en claro y 39 en oscuro) y brillante abajo en oscuro (224) | Nuevo |
+| Sombra en reposo (cociente de luminancia sobre el tablero) | Claro: 0,94 a 6–8 pt por debajo, 0,96 a 16, 0,98 a 22 y 0,99 a 30; por el lado, 0,96 a 6 y 0,98 a 17. Oscuro, más marcada: 0,91 a 8 pt por debajo, 0,95 a 17 y 0,97 a 25; por el lado, 0,88–0,90 pegada al borde y 0,95 a 12 | Confirma el §2 |
+
+### 12.4 Cerrar
+
+**Modelo [Medido].** Con un progreso `q` (muelle de 0 a 1):
+- A pasa del rectángulo final a un **círculo de 18 pt en el centro del botón**, también interpolado linealmente en q y en ambos ejes;
+- en el eje de apertura se suma una deriva;
+- B vuelve del punto al botón con el mismo q y con un rebote en sentido contrario.
+
+| Canal | Medida | Ajuste | Antes |
+|---|---|---|---|
+| `q`: ancho de A | **ζ = 0,80, ω₀ = 12,84 rad/s** (`response` 0,49 s). Error cuadrático 0,2 pt en 10 cierres. Es el mismo con 2 filas, 10 filas, submenú, botones del contenido y al elegir una fila | `spring(dampingRatio = 0.8f, stiffness = 165f)` | [Tercero] `spring(0.86, 324)` con escala 0,2 + 0,8u. **Corregido** |
+| Tamaño final de A | 18 pt. Con menús más altos que anchos, 18·W/H (10 filas: 10 pt). Rebasa a 14,5 pt a 408 ms y vuelve a 18 hacia los 620 ms, dentro del botón | — | Flutter usaba suelo 0,2·W. **Corregido:** se reduce a un punto dentro del botón |
+| Tiempos | A llega al tamaño del botón (44) a **226 ms** y a 18 pt a 324 ms. Tabla: ancho 216 a 50 ms, 155 a 100, 99 a 150, 59 a 200, 29 a 267 y 21 a 300 | — | §4 "150–170 ms visibles": el vídeo comprimía el tiempo. El cierre visible dura ~230 ms hasta que la gota se mete en el botón |
+| Deriva de A | En el sentido de apertura (hacia arriba en el menú que abre hacia arriba). Pico **50 pt de media** (36–52; 25 con 2 filas y 50 con 10) a **70 ms**. 10 pt a 200 ms, 1 pt a 300 ms. Sin rebasamiento | Fórmula de Flutter `S(t; 1; 20)·(1 − S(t; 1; 24))/0,2047`: error cuadrático 0,8 pt | [Tercero] A = 49: **confirmado [Medido]** |
+| B (botón) | Tamaño de 11 a 44 pt, con rebasamiento a 44,5 (+1 %). Centro del punto al botón, con el mismo muelle q (error 0,04 pt) | `spring(0.8f, 165f)` | Nuevo: el botón **crece** de vuelta, no reaparece de golpe |
+| Rebote de B | **Hacia el lado contrario a la deriva** (hacia arriba en la barra): −15 pt de media (12–20) respecto a su trayectoria lineal, pico a **180 ms**, 0 a ~480 ms. En absoluto, el centro del botón sube **~9 pt** (5–15) por encima de su sitio hacia los 200 ms. El vídeo lo confirma: el borde superior del botón sube 11 pt y baja en ~170 ms | Forma de Flutter `S(t; 0,70; 17) − S(t; 1,0; 18)` normalizada por 0,1397: error cuadrático < 0,6 pt | [Tercero] "pico a ~183 ms, 5–16 px": **confirmado y medido en pt**. En el §4 se vio 2,3 pt porque el vídeo tenía pocos fotogramas |
+| Contenido | En el vídeo: a ~55–75 ms (A al 75–85 %) ya está borroso (nitidez 1–2 %) y al 25–40 % de contraste. El vidrio grande se ve aclarado y sin contenido; al final, la unión de A (cayendo) y B (creciendo) forma la "lágrima" | — | §4 confirmado. Tiempos aproximados |
+| Elegir una fila frente a tocar fuera | **Idéntico** (episodio 24 frente a 26 y 28: mismo muelle, deriva 50 pt y rebote) | — | §10.4 "sin grabar": resuelto |
+
+### 12.5 Gestos
+
+| Qué | Medida |
+|---|---|
+| **El menú abre al levantar el dedo**, no al bajarlo. Con `press(forDuration: 0.05, thenDragTo:)`, XCUITest mantuvo el dedo ~380 ms y luego lo arrastró hasta la 3.ª fila (dos veces): **no se abrió ningún menú**. La sonda tenía fotogramas continuos y el botón solo enseñó el estado pulsado. En los toques normales, la animación empezó 160–300 ms después de bajar el dedo y ≥ 110 ms después de levantarlo | [Medido] en el simulador con toques sintéticos. Corrige el §7/§10.4, que suponía `touchDown` como `showsMenuAsPrimaryAction` de UIKit. **No hay "pulsar y arrastrar hasta una fila"** en el `Menu` de SwiftUI de la barra |
+| Botón pulsado y mantenido | El vidrio del botón crece de 36 a **49 pt (× 1,36)** y sigue un poco al dedo (~2 pt). Al soltar fuera, rebota: 32,5 (× 0,90) a ~230 ms, 37 (× 1,03) a ~420 ms y 36 a ~570 ms |
+| `Menu(primaryAction:)` con pulsación larga | El menú arranca a **~0,5 s** de mantener (el hilo se cuelga justo ahí, a 0,46–0,50 s), **antes de soltar**. Mientras, el botón crece a 50 pt (× 1,39). La animación es la misma que la del toque. El panel se alinea con el borde izquierdo del botón (botón a la izquierda de la barra) |
+| Interrumpir la apertura | **Sin datos.** En la prueba `interrumpir` solo se registró el primer toque, y el vídeo 45 no enseña ni la interrupción ni el menú contextual |
+
+### 12.6 Variantes
+
+| Variante | Medida |
+|---|---|
+| Botón `.glass` en el centro (cápsula de 115 × 34) | El panel queda **centrado en x sobre el botón** y con el **borde superior en el del botón** (460 frente a 461): lo tapa y abre hacia abajo. La cápsula B se encoge a un punto de 8,6 pt (pasa por 64 × 28 y 35 × 21) en botón + 0,25·(centro del panel − botón). Deriva +41 pt. Círculo final del cierre: 17,2 pt |
+| Abajo a la izquierda | **Abre hacia arriba**: borde inferior y borde izquierdo alineados con los del botón (853,3 y 25,3 frente a 26,3). **Deriva hacia arriba**, −37/−38 pt a 110 ms, y en el cierre −40/−48 pt. Confirma el [Tercero] del §7 |
+| Arriba a la izquierda | Arriba y a la izquierda alineados con el botón; crece hacia la derecha y abajo. Deriva +28/+43 pt |
+| Página empujada (⋯ + Compartir) | La misma curva para A (deriva 43 pt). B sale de la cápsula de 101 × 44 y se reduce al punto (pasa por 84 × 42, 52 × 33 y 32 × 25). Al cerrar, B vuelve a la cápsula de 101 × 44 |
+| 2 filas (250 × 104) | Ancho con el mismo muelle y alto según la fórmula de la proporción (al principio redonda: 28 × 27). Deriva 23 pt al abrir y 25 al cerrar. Radio de reposo parecido (~30 pt) |
+| 10 filas (250 × 440) | La proporción pasa de ~1,1 a 1,76 con p (en la gota, 54 × 62; a mitad, 116 × 156). Deriva 31 pt al abrir y 50 al cerrar. Círculo final del cierre: 10 pt |
+| Submenú ("Ordenar por") | **Se despliega dentro del mismo panel**: `_UIContextMenuView` crece en alto de 291 a 428 pt hacia abajo (el borde superior baja 3 pt y vuelve). El submenú es una tarjeta de vidrio que tapa la parte de abajo del padre, unos 8 pt más ancha por la izquierda, con cabecera (icono, "Ordenar por" en negrita y chevrón hacia abajo) y separador. Las filas del padre se atenúan a ~50 %. Desplegar: ~500 ms, aprox. ζ 0,85 y ω₀ 9,6 (ajuste flojo, error cuadrático 1 pt). Plegar (tocando la cabecera): **ζ 1,0, ω₀ 15,75** (`spring(1f, 248f)`), sin rebasamiento. Confirma lo esencial del §7 |
+
+### 12.7 Lo que corrige de las secciones anteriores
+
+1. **§1.4, §3 Fase 2, §5 y §6 (deriva al abrir de 25–80 pt, A = 60–66).** Las derivas grandes eran el artefacto del simulador (+80 pt con el hilo colgado). La deriva real es de ~36 pt, con la forma de Flutter. → [Medido]
+2. **§6 (tamaño al abrir `raw^0,55` con `spring(0.76, 289)` desde el lado del botón).** Es un muelle lineal (0,75; 321) desde 18 pt, con el rectángulo interpolado. → [Medido]
+3. **§6 (cierre `spring(0.86, 324)`, escala 0,2 + 0,8u y vidrio que se disuelve).** El cierre usa el muelle (0,80; 165) hasta 18 pt dentro del botón. B crece de vuelta y rebota ~15 pt hacia el lado contrario. → [Medido]
+4. **§8.1 (¿abre al bajar o al subir?).** Al subir; arrastrar no lo abre. → [Medido], en el simulador
+5. **§8.2 y §8.3 (A1 y el punto de 35 px).** Explicados: cuelgue del hilo y botón B.
+6. **§8.5 (cuánto dura el cierre).** La gota llega al tamaño del botón a 226 ms y a 18 pt a 324 ms; el botón se asienta a ~480 ms.
+7. **§3 (contenido "escalado con el vidrio" y × 1,08).** El contenido no encoge: va a tamaño final con lente (× 1,10 a ~180 ms), sigue al centro de la gota y la forma lo recorta.
+8. Se confirman [Medido] la deriva del cierre (49–50 pt), el rebote del botón (~183 ms), la deriva en el sentido de apertura, el aumento progresivo del desenfoque del fondo y la ausencia de oscurecido del resto de la pantalla.
+
+### 12.8 Ajustes para MorphMenu
+
+Ordenados por cuánto se notan. Todo se lee al dibujar o al colocar, como ahora. ms = desde que empieza la animación.
+
+1. **Muelle y forma de crecer.** Hoy hay escala `s₀ + (1 − s₀)·raw^0,55` con `spring(0.76f, 289f)`, más el "held".
+   - Cambiarlo por `p.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = 321f))` y `w = 18.dp + (W − 18.dp)·p`, `h = w·(1 + (H/W − 1)·p)`.
+   - Con el `layerBlock`: `scaleX = w/W`, `scaleY = h/H`, `transformOrigin = Center`, `translationX = (botón.x − panel.cx)·(1 − p)` y `translationY = (botón.y − panel.cy)·(1 − p) + D`.
+   - Así sobra el "held". El punto de partida es un círculo de 18 dp centrado en el icono.
+   - Por qué: error de 0,14 pt contra iOS. Nuestro panel sale con 38 dp y a 33 ms ya mide 104 frente a 48. Además, iOS rebasa un 2,8 % (máximo a 265 ms) y nosotros un 1,1 %.
+2. **Deriva al abrir: 60 → 36 dp,** con los mismos muelles (`spring(0.6f, 576f)` y `spring(0.9f, 400f)`, normalización 0,2865).
+   - Con signo según el sentido de apertura: negativa si el menú abre hacia arriba, como el del equipo en la hoja.
+   - Con menús de 2 filas, ~23 dp. **No usar 12.**
+   - Por qué: medida de 36 pt (30–43) con la misma forma (error 0,7 pt). Con 60 la burbuja cae casi el doble.
+3. **Cierre.**
+   - `q.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 165f))` con el rectángulo interpolado del panel a un círculo de 18 dp en el centro del botón (18·W/H si H > W), en lugar de `0,2 + 0,8u` con `spring(0.86f, 324f)`.
+   - Deriva igual que ahora: 49–50 dp, `spring(1f, 400f)`/`spring(1f, 576f)`, normalización 0,2047, en el sentido de apertura.
+   - Por qué: con el suelo de 0,2 el panel acaba en 50 dp encima del botón y hay que fundirlo. En iOS la gota se mete en el botón: 44 pt a 226 ms y 18 pt a 324 ms.
+   - Quitar el fundido del vidrio (`glassAlpha` = u/0,25). A deja de dibujarse cuando ya está dentro del botón (ancho ≤ botón, hacia los 230 ms) o al terminar (`visibilityThreshold` 0,5 dp).
+4. **El botón como segunda gota (B) en vez de esconderlo.**
+   - **Al abrir:** un círculo de vidrio del tamaño del botón que, con el mismo `p`, encoge a 11 dp y se desplaza a `botón + 0,25·(centro_panel − botón)`. Queda debajo del panel; dibujarlo debajo de A.
+   - **Al cerrar:** vuelve con `q` (11 → 40 dp) y con el rebote `(S(0.70f, 289f) − S(1.0f, 324f))/0,1397 × 15 dp` **hacia el lado contrario a la deriva** (hacia arriba en la cabecera). En pantalla, el botón sube ~9 dp y baja hacia los 200–480 ms.
+   - El icono (⋮) aparece cuando B pasa de ~30 dp.
+   - Por qué: así sale en iOS la "gota con punta" al abrir y la "lágrima que se reabsorbe" al cerrar sin metabolas. Hoy el botón desaparece y reaparece de golpe.
+   - En la cápsula ⋮ + Compartir, B es la cápsula entera (101 × 44 → punto).
+5. **Contenido a tamaño final, no escalado.**
+   - El `Column` lleva la escala inversa de la gota (`scaleX = m·W/w`, `scaleY = m·H/h`) y sigue a su centro. La capa del panel recorta con su forma (`clip = true` con la misma `shape` en el `layerBlock`).
+   - Lente `m`: 1,0 a 100 ms → 1,10 a 180 ms → 1,0 a 300 ms, con smoothstep en las dos rampas.
+   - Por qué: en iOS las filas no encogen con la gota; van a tamaño real o aumentadas y la burbuja las recorta. Hoy encogen al 15 %.
+6. **Tiempos del contenido al abrir.**
+   - Alfa: smoothstep de 40 a 140 ms. Hoy, de 120 a 220: llega tarde, y en iOS ya se ve borroso a 70 ms.
+   - Desenfoque: 10 dp → 0 de 170 a 215 ms. Hoy, de 8 a 0 entre 130 y 230 ms. En iOS sigue borroso (≤ 4 % de nitidez) hasta ~175 ms y enfoca en ~40 ms, justo cuando el panel llega a su ancho.
+   - Mejor ligar ambos a `p` para que una interrupción no los rompa: alfa = smoothstep(0,15 → 0,6) y desenfoque a 0 entre p = 0,93 (primer paso) y 1,0.
+7. **Contenido al cerrar.** Alfa 1 → 0 en 0–100 ms (≈ 0,35 a 60 ms) y desenfoque 0 → 8 dp en 0–50 ms. Por qué: a 55–75 ms ya está al 25–40 % de contraste y borroso. Hoy depende de u, que con el muelle nuevo cae más despacio.
+8. **Radio:** ligarlo a `p` en lugar del reloj: `ρ = ρ₀ + (1 − ρ₀)·(1 − smoothstep(0.55f, 1f, p))`, con r = ρ·mitad del lado. Al cerrar, `ρ = ρ₀ + (1 − ρ₀)·smoothstep(0f, 0.45f, q)`: hacia los 100 ms ya es redondo, como en el vídeo (ρ ≈ 0,7 a ~70 ms, como el §4). Por qué: iOS ya es "squircle" a p ≈ 0,8 y rectángulo al llegar a tamaño completo (~205 ms); el reloj de 140 + 145 ms termina 80 ms tarde. ρ₀: iOS ≈ 31 pt; nuestro `MenuCorner` = 22 dp. Subirlo sigue siendo decisión del usuario.
+9. **Desenfoque del fondo del panel:** subirlo con el tamaño: ~3 dp con la gota de ~100 dp → ~5 dp a 220 dp → valor de reposo al llegar a tamaño completo. Cuantizar a 3–4 pasos (cada cambio de `blur()` rehace el efecto; ver §10.7). Por qué: en iOS el tablero se transparenta al 22 % en la gota pequeña. Además abarata los primeros fotogramas. El velo va completo desde el primer fotograma.
+10. **Abrir al levantar el dedo** (`detectTapGestures`/`clickable`, como ahora). **No implementar** pulsar y arrastrar hasta una fila: el `Menu` de la barra de iOS 27 no lo hace. Elegir una fila cierra con el mismo cierre que tocar fuera.
+11. **Submenú (si se añade):** desplegarlo dentro del mismo panel (el alto crece con ~`spring(0.85f, 93f)`, ~0,5 s), con una tarjeta de vidrio con cabecera y chevrón sobre la parte baja del padre y las filas del padre al 50 %. Plegar con `spring(1f, 248f)`.
+12. **Modo rendimiento:** sin cambios respecto al §10.5.
+
+### 12.9 Sin confirmar
+
+- Todo es del **simulador** con toques sintéticos de XCUITest. El retraso entre el toque y la animación (160–420 ms) es del simulador. Que el menú abra al levantar el dedo y no al bajarlo conviene comprobarlo en el iPhone del usuario.
+- **Radio frente al tiempo:** medido a ojo en 6–8 fotogramas (±0,1 en ρ). La sonda no lo da.
+- **Opacidad, desenfoque y lente del contenido:** solo del vídeo, cuyos tiempos se desvían en los cierres. Valores aproximados.
+- La lente fuerte de la fase de burbuja (texto × 1,5–1,6 y reflejado en el borde) solo se vio en aperturas con el hilo colgado, en momentos que no se pueden fechar.
+- **Interrupciones** (tocar durante la apertura) y **menú contextual de fila** (vídeo 45): la prueba no registró nada.
+- Por qué la deriva varía 30–43 pt entre repeticiones iguales: no se encontró relación con la duración del toque.
+- Desenfoque del fondo en reposo: solo la cota σ ≥ 6 pt con el tablero de 6 pt (el §2 estimaba ~20 pt). Para medirlo haría falta un tablero más grueso (12–24 pt).

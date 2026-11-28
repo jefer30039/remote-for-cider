@@ -808,10 +808,10 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             }
             var opened by remember { mutableStateOf<Boolean?>(null) } // true: álbum/playlist; false: conexión
             val onCollection = current.route is Route.Collection
-            // Los menús del ⋮ crecen desde él (MorphMenu, como iOS 26/27); mientras están a la vista el
-            // botón (y la cápsula con Compartir) no se dibuja: el menú sale de él y lo tapa.
+            // Los menús del ⋮ crecen desde él (MorphMenu, como iOS 27): el botón (o la cápsula con Compartir) es
+            // otra gota que encoge bajo el menú y vuelve a crecer con un rebote al cerrarlo (headerMenu.form).
             val headerMenu = remember { cider.remote.app.ui.components.MenuMorphAnchor() }
-            val morePhase = remember(moreShown) { { if (headerMenu.active) 0f else moreShown() } }
+            val morePhase = moreShown
             val themeLabel = Apple.colors.label
             val moreTint = remember(wide, onCollection, themeLabel) { { if (wide && !onCollection) themeLabel else topLabel.value } }
             Box(
@@ -823,6 +823,12 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                         val r = with(density) { 20.dp.toPx() }
                         headerMenu.bounds = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + w, p.y + c.size.height)
                         headerMenu.pivot = androidx.compose.ui.geometry.Offset(p.x + w - r, p.y + r)
+                    }
+                    // Después de medir (la forma no cambia dónde está el botón para el menú).
+                    .graphicsLayer {
+                        val f = headerMenu.form()
+                        scaleX = f.scale; scaleY = f.scale
+                        translationX = f.dx; translationY = f.dy
                     },
             ) {
                 GlassMoreGroup(
