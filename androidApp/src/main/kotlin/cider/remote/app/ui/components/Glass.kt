@@ -525,6 +525,12 @@ fun GlassCircleButton(
     tint: Color = Apple.colors.label,
     backdrop: GlassBackdrop? = LocalGlassBackdrop.current,
     /**
+     * Color del icono leído al dibujar (sustituye a [tint]). El tono de los botones de cabecera cambia a mitad
+     * de las transiciones con una animación de 250 ms: leído en composición, recomponía la pantalla principal
+     * en cada fotograma y el vidrio del botón se rehacía (13 pasadas de GPU más por fotograma).
+     */
+    tintAt: (() -> Color)? = null,
+    /**
      * Cuánto se ha materializado (0 = no está, 1 = en reposo), leído al dibujar. Como los botones de
      * barra de iOS 26 (docs/botones-vidrio-ios.md): no es un fundido; el vidrio llega primero, encogiendo
      * de 1,15 a 1 hacia [anchor], y el icono después, borroso, enfocándose al final. Al irse, al revés:
@@ -555,14 +561,14 @@ fun GlassCircleButton(
     }
     // Sin fondo de vidrio o en modo rendimiento: círculo liso.
     if (backdrop == null || lite) {
-        CircleButton(icon, contentDescription, onClick, shell, background = Apple.colors.circle.copy(alpha = 0.85f), tint = tint, iconLayer = iconLayer)
+        CircleButton(icon, contentDescription, onClick, shell, background = Apple.colors.circle.copy(alpha = 0.85f), tint = tint, iconLayer = iconLayer, tintAt = tintAt)
         return
     }
     CircleButton(
         icon, contentDescription, onClick,
         modifier = shell.outerShadow()
             .clip(CircleShape).glass(backdrop, style = GlassStyle.button()).glassEdge(CircleShape),
-        background = Color.Transparent, border = null, tint = tint, iconLayer = iconLayer,
+        background = Color.Transparent, border = null, tint = tint, iconLayer = iconLayer, tintAt = tintAt,
     )
 }
 
@@ -586,6 +592,8 @@ fun GlassMoreGroup(
     backdrop: GlassBackdrop? = LocalGlassBackdrop.current,
     phase: () -> Float,
     grow: () -> Float,
+    /** Color de los iconos leído al dibujar (sustituye a [tint]); ver [GlassCircleButton]. */
+    tintAt: (() -> Color)? = null,
 ) {
     val lite = cider.remote.app.ui.Appearance.lite
     val shell = modifier
@@ -622,14 +630,14 @@ fun GlassMoreGroup(
     androidx.compose.foundation.layout.Box(surface) {
         // El nuevo, centrado a 64 dp del borde derecho: aparece a medida que la cápsula se alarga.
         GroupIcon(
-            extra, extraDescription, onExtra, tint,
+            extra, extraDescription, onExtra, tint, tintAt,
             enabled = { grow() > 0.5f },
             modifier = Modifier.align(Alignment.CenterEnd).offset(x = -GroupShape.ExtraCenter + GroupShape.Size / 2)
                 .then(iconLayer(visible = { GroupShape.extraIcon(grow()) }, blur = { 1f - GroupShape.extraIcon(grow()) })),
         )
         // El ⋮ se queda en su sitio y solo se emborrona a mitad del cambio.
         GroupIcon(
-            more, moreDescription, onMore, tint, enabled = { true },
+            more, moreDescription, onMore, tint, tintAt, enabled = { true },
             modifier = Modifier.align(Alignment.CenterEnd)
                 .then(iconLayer(visible = { 1f - 0.5f * GroupShape.bump(grow()) }, blur = { GroupShape.bump(grow()) * GroupShape.MoreBlur })),
         )
@@ -642,6 +650,7 @@ private fun GroupIcon(
     description: String,
     onClick: () -> Unit,
     tint: Color,
+    tintAt: (() -> Color)?,
     enabled: () -> Boolean,
     modifier: Modifier,
 ) {
@@ -651,7 +660,8 @@ private fun GroupIcon(
             .semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.material3.Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(GroupShape.Size * 0.55f))
+        if (tintAt != null) TintedIcon(icon, GroupShape.Size * 0.55f, tintAt)
+        else androidx.compose.material3.Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(GroupShape.Size * 0.55f))
     }
 }
 

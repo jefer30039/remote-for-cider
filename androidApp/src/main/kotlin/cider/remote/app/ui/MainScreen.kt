@@ -553,10 +553,6 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                                 // El progreso puede pasar un poco de la carátula al aterrizar (rebote).
                                 val raw = (progress?.value ?: 1f).coerceIn(-0.08f, 1f)
                                 val t = Zoom.shape(raw, transition!!.opening, transition.landing)
-                                // Al final del cierre se funde con la tarjeta de origen (ver Zoom.reveal). En una capa aparte
-                                // (unos pocos fotogramas): con ModulateAlpha la portada animada de la cabecera (TextureView)
-                                // no se fundía y quedaba encima como un rectángulo negro.
-                                if (Zoom.reveal(raw, transition.opening, transition.landing) > 0f) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                                 val card = Zoom.card(zoom.live(), size, t, transition.opening, transition.pose, transition.poseAmount.value)
                                 val (sc, visLeft) = zoomFit(card, size)
                                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
@@ -585,11 +581,7 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                             }
                             // Oculta: colocada pero transparente (el sistema no la dibuja y conserva
                             // su grabación: al volver, el primer fotograma no tiene que grabarla entera).
-                            alpha = when {
-                                role == 2 -> 0f
-                                zoom != null && role == 1 -> 1f - Zoom.reveal((progress?.value ?: 1f).coerceIn(-0.08f, 1f), transition!!.opening, transition.landing)
-                                else -> 1f
-                            }
+                            alpha = if (role == 2) 0f else 1f
                             // La de debajo solo se ve a la izquierda de la que entra: recortada a esa
                             // franja, el vidrio no repinta la página entera en cada fotograma.
                             if (role == -1 && zoom == null) {
@@ -628,12 +620,8 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                     // Modo rendimiento: la de atrás se aleja nítida (sin copias desenfocadas); el hueco de la
                     // carátula y el marco del color de la página se conservan.
                     val zoomBlurred = zoomUnder && !lite
-                    val backdropSource = remember(backdrop, underColor, zoom, lite, transition) {
-                        val t = transition
-                        Modifier.zoomBackdropSource(
-                            backdrop, ZoomNearBlur, ZoomBackBlur, underColor, zoom, blur = !lite,
-                            holeAlpha = { if (t == null) 1f else 1f - Zoom.reveal((t.progress.value).coerceIn(-0.08f, 1f), t.opening, t.landing) },
-                        )
+                    val backdropSource = remember(backdrop, underColor, zoom, lite) {
+                        Modifier.zoomBackdropSource(backdrop, ZoomNearBlur, ZoomBackBlur, underColor, zoom, blur = !lite)
                     }
                     if (zoomUnder && lite) Box(
                         Modifier.fillMaxSize().drawBehind {
@@ -681,6 +669,9 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                     // Solo desde carátulas cuadradas (las tarjetas 3:4 de Inicio llevan otra imagen).
                     val squareSource = zoom != null && kotlin.math.abs(zoom.rect.width - zoom.rect.height) < 3f
                     val squareSide = with(density) { minOf(rootSize.width, rootSize.height).toDp() }
+                    // Las tarjetas que no son una carátula cuadrada (las grandes de Inicio) no tienen esa imagen: al
+                    // cerrar, la página se convierte en la cara de la propia tarjeta (ZoomFace, más abajo).
+                    val closingToFace = transition != null && !transition.opening && zoom != null && !squareSource && zoom.anchor?.face != null
                     if (role == 1 && squareSource && zoomArt != null) coil3.compose.AsyncImage(
                         model = zoomArt.sized(400), contentDescription = null,
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
@@ -705,6 +696,8 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                             compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                         },
                     )
+                    // Zoom al cerrar: la página que encoge se convierte en la tarjeta de origen (ver Zoom.face).
+                    if (role == 1 && closingToFace) ZoomFace(transition!!) { androidx.compose.ui.geometry.Size(rootSize.width.toFloat(), rootSize.height.toFloat()) }
                     if (zoomBlurred) {
                         Box(Modifier.fillMaxSize().zoomBackdropLevel(backdrop, far = false, nearAlpha))
                         Box(Modifier.fillMaxSize().zoomBackdropLevel(backdrop, far = true, farAlpha))
@@ -749,10 +742,13 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             // (negro sobre carátulas claras, blanco sobre oscuras). Se materializa al entrar en una
             // página anidada y se disuelve al volver a la raíz; entre dos anidadas se queda quieto.
             val backShown = remember(transition, topEntry) { shownFor { it.nested } }
+            // El color se lee al dibujar: cambia a mitad de la transición (250 ms) y leído aquí recomponía
+            // toda la pantalla en cada fotograma.
+            val backTint = remember { { backLabel.value } }
             GlassCircleButton(
                 Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), onClick = back,
                 modifier = Modifier.padding(start = SideMargin, top = top + 13.dp),
-                tint = backLabel.value, backdrop = haze, phase = backShown, anchor = TransformOrigin(0f, 0.5f),
+                tintAt = backTint, backdrop = haze, phase = backShown, anchor = TransformOrigin(0f, 0.5f),
             )
         }
         // Un solo ⋮ arriba a la derecha: el de las raíces (conexión) y el de álbum/playlist. Antes eran
@@ -810,6 +806,8 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             // botón (y la cápsula con Compartir) no se dibuja: el menú sale de él y lo tapa.
             val headerMenu = remember { cider.remote.app.ui.components.MenuMorphAnchor() }
             val morePhase = remember(moreShown) { { if (headerMenu.active) 0f else moreShown() } }
+            val themeLabel = Apple.colors.label
+            val moreTint = remember(wide, onCollection, themeLabel) { { if (wide && !onCollection) themeLabel else topLabel.value } }
             Box(
                 Modifier.align(Alignment.TopEnd).padding(top = top + 13.dp, end = SideMargin)
                     .offset { IntOffset(0, shift().roundToPx()) }
@@ -825,7 +823,8 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                     Icons.Outlined.MoreVert, stringResource(R.string.action_more), { opened = current.route is Route.Collection },
                     AppleIcons.Share, stringResource(R.string.action_share), share,
                     // En tablet el de las raíces iba con el color del tema (allí no se muestrea esa zona).
-                    tint = if (wide && !onCollection) Apple.colors.label else topLabel.value,
+                    // Leído al dibujar (ver el botón de volver).
+                    tintAt = moreTint,
                     backdrop = haze, phase = morePhase, grow = shareShown,
                 )
                 androidx.compose.runtime.CompositionLocalProvider(cider.remote.app.ui.components.LocalMenuMorph provides headerMenu) {

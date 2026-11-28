@@ -140,6 +140,8 @@ fun CircleButton(
     iconSize: Dp = size * 0.55f,
     /** Capa del icono (a todo el círculo, para que un desenfoque no salga cortado en recto). */
     iconLayer: Modifier? = null,
+    /** Color del icono leído al dibujar (sustituye a [tint]): un color animado no recompone a quien llama. */
+    tintAt: (() -> Color)? = null,
 ) {
     Box(
         modifier.size(size).clip(CircleShape).background(background)
@@ -148,10 +150,11 @@ fun CircleButton(
             .semantics { this.contentDescription = contentDescription; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
-        if (iconLayer == null) Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
-        else Box(Modifier.matchParentSize().then(iconLayer), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+        val glyph: @Composable () -> Unit = {
+            if (tintAt != null) TintedIcon(icon, iconSize, tintAt) else Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
         }
+        if (iconLayer == null) glyph()
+        else Box(Modifier.matchParentSize().then(iconLayer), contentAlignment = Alignment.Center) { glyph() }
     }
 }
 
