@@ -478,11 +478,14 @@ internal fun Modifier.zoomBackdropLevel(backdrop: ZoomBackdrop, far: Boolean, al
 
 
 /**
- * Sobre la página que encoge al cerrar: la cara de la tarjeta de origen ([ZoomAnchor.face]), estirada a la
+ * Sobre la página que encoge al cerrar: la cara de la tarjeta de origen ([ZoomAnchor.face]), ajustada a la
  * tarjeta y con la opacidad de [Zoom.face]. Es una capa del tamaño de la tarjeta de la
  * lista que el sistema pinta una vez; por fotograma solo cambian su escala, posición y opacidad (nada se
  * vuelve a grabar, ni la página de arriba ni la de atrás). [page] es el tamaño de la página en px.
  */
+/** Cuánto puede deformarse la cara de la tarjeta para seguir la forma de la que encoge (ver [ZoomFace]). */
+private const val FaceStretch = 1.12f
+
 @Composable
 internal fun ZoomFace(transition: PageTransition, page: () -> Size) {
     val zoom = transition.zoom ?: return
@@ -509,12 +512,17 @@ internal fun ZoomFace(transition: PageTransition, page: () -> Size) {
                 // Lo que se ve de la página, en sus coordenadas: desde visLeft, con el tamaño de la tarjeta sin escalar.
                 val w = card.width / sc
                 val h = card.height / sc
-                // Estirada a la tarjeta: sus bordes son siempre los de la tarjeta, que solo al final tiene la forma de
-                // la de la lista. Cubriéndola sin deformar, a medio camino se le cortaban los lados (texto incluido).
+                // Estirada a la tarjeta, que solo al final tiene la forma de la de la lista: así sus bordes son los de
+                // la tarjeta (cubriéndola sin deformar, a medio camino se le cortaban los lados, texto incluido). Pero
+                // solo hasta FaceStretch: en una tablet apaisada la tarjeta pasa de ancha a alta y la cara salía
+                // estirada un 40 %; lo que falta se cubre recortando, centrada.
+                var sx = w / size.width
+                var sy = h / size.height
+                if (sx > sy * FaceStretch) sy = sx / FaceStretch else if (sy > sx * FaceStretch) sx = sy / FaceStretch
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
-                scaleX = w / size.width; scaleY = h / size.height
-                translationX = visLeft
-                translationY = 0f
+                scaleX = sx; scaleY = sy
+                translationX = visLeft + (w - size.width * sx) / 2f
+                translationY = (h - size.height * sy) / 2f
             }
             .drawBehind { anchor.face?.takeIf { !it.isReleased }?.let { drawLayer(it) } },
     )
