@@ -38,6 +38,159 @@ final class DemoFlows: XCTestCase {
         return app
     }
 
+    // MARK: - Menús de vidrio instrumentados (docs/menus-vidrio-ios.md, sección 11, en la rama dev)
+
+    /// El banco con la sonda de menús encendida (registro, categoría `menu`) y las opciones dadas.
+    private func lab(_ tag: String, _ extra: [String] = []) -> XCUIApplication {
+        launch(["-glassLab", "YES", "-glassLabProbe", "YES", "-glassLabTag", tag] + extra)
+    }
+
+    private func outside(_ app: XCUIApplication) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.88))
+    }
+
+    /// (1) El "…" de la barra a cámara lenta (×10): 3 veces en la raíz y 2 en la página empujada.
+    func testGlassMenuSlow() {
+        record("40-menu-camara-lenta")
+        let app = lab("lento", ["-glassLabSlow", "YES"])
+        sleep(4)
+        for _ in 0..<3 {
+            labButton(app, "labMenuRoot").tap()
+            sleep(9)
+            outside(app).tap()
+            sleep(9)
+        }
+        labButton(app, "labPush").tap()
+        sleep(10)
+        for _ in 0..<2 {
+            labButton(app, "labMenuPushed").tap()
+            sleep(9)
+            outside(app).tap()
+            sleep(9)
+        }
+    }
+
+    /// (2) El menú sobre un tablero fino en claro y en oscuro (refracción y desenfoque de la lente).
+    func testGlassMenuChecker() {
+        record("41-menu-tablero")
+        for dark in [false, true] {
+            let app = lab(dark ? "tablero-oscuro" : "tablero-claro", ["-glassLabBackground", "checker", "-glassLabDark", dark ? "YES" : "NO"])
+            sleep(4)
+            save(dark ? "41b-tablero-oscuro" : "41a-tablero-claro")
+            for _ in 0..<2 {
+                labButton(app, "labMenuRoot").tap()
+                sleep(2)
+                save(dark ? "41b-tablero-oscuro-abierto" : "41a-tablero-claro-abierto")
+                outside(app).tap()
+                sleep(2)
+            }
+        }
+    }
+
+    /// (3) Menús en botones del contenido: centro, abajo a la izquierda (abre hacia arriba) y arriba.
+    func testGlassMenuContent() {
+        record("42-menu-botones-contenido")
+        let app = lab("contenido", ["-glassLabContentMenus", "YES"])
+        sleep(4)
+        for id in ["labMenuCenter", "labMenuBottom", "labMenuTop"] {
+            for _ in 0..<2 {
+                labButton(app, id).tap()
+                sleep(2)
+                outside(app).tap()
+                sleep(2)
+            }
+        }
+    }
+
+    /// (4) Pulsación larga en un Menu con acción principal; (5) tocar y arrastrar hasta la 3.ª fila y
+    /// soltar; tocar una fila frente a tocar fuera.
+    func testGlassMenuPressAndDrag() {
+        record("43-menu-pulsar-y-arrastrar")
+        let app = lab("pulsar-arrastrar", ["-glassLabPrimary", "YES"])
+        sleep(4)
+        labButton(app, "labMenuPrimary").press(forDuration: 0.8)
+        sleep(3)
+        outside(app).tap()
+        sleep(2)
+        let more = labButton(app, "labMenuRoot")
+        let third = app.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.25))
+        for _ in 0..<2 {
+            more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: third, withVelocity: .slow, thenHoldForDuration: 0.5)
+            sleep(3)
+        }
+        // Tocar una fila (cierra por selección) frente a tocar fuera.
+        more.tap()
+        sleep(2)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.19)).tap()
+        sleep(3)
+        more.tap()
+        sleep(2)
+        outside(app).tap()
+        sleep(2)
+    }
+
+    /// (6) Submenú "Ordenar por ›"; (8) menú de 2 y de 10 filas en el mismo botón.
+    func testGlassMenuSubmenuAndRows() {
+        record("44-menu-submenu-y-filas")
+        var app = lab("submenu", ["-glassLabSubmenu", "YES"])
+        sleep(4)
+        labButton(app, "labMenuRoot").tap()
+        sleep(2)
+        let sort = app.buttons["Ordenar por"]
+        if sort.waitForExistence(timeout: 3) {
+            sort.tap()
+            sleep(2)
+            save("44a-submenu")
+            if sort.exists { sort.tap(); sleep(2) }
+        }
+        outside(app).tap()
+        sleep(2)
+        for rows in [2, 10] {
+            app = lab("filas-\(rows)", ["-glassLabRows", "\(rows)"])
+            sleep(4)
+            for _ in 0..<2 {
+                labButton(app, "labMenuRoot").tap()
+                sleep(2)
+                save("44b-filas-\(rows)")
+                outside(app).tap()
+                sleep(2)
+            }
+        }
+    }
+
+    /// (9) Interrupción: volver a tocar el botón y tocar fuera durante la apertura; (10) menú
+    /// contextual de una fila con vista previa.
+    func testGlassMenuInterruptAndContext() {
+        record("45-menu-interrumpir-y-contextual")
+        let app = lab("interrumpir", ["-glassLabContextRow", "YES"])
+        sleep(4)
+        let more = labButton(app, "labMenuRoot")
+        let button = more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        for _ in 0..<2 {
+            button.tap()
+            button.tap()
+            sleep(3)
+            outside(app).tap()
+            sleep(2)
+        }
+        for _ in 0..<2 {
+            button.tap()
+            outside(app).tap()
+            sleep(3)
+        }
+        let row = app.descendants(matching: .any).matching(identifier: "labContextRow").firstMatch
+        if row.waitForExistence(timeout: 3) {
+            for _ in 0..<2 {
+                row.press(forDuration: 1.0)
+                sleep(3)
+                save("45-contextual")
+                outside(app).tap()
+                sleep(2)
+            }
+        }
+    }
+
     // MARK: - Banco de vidrio (para copiar animaciones de iOS 27 en Android)
 
     private func labButton(_ app: XCUIApplication, _ id: String) -> XCUIElement {

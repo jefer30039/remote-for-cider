@@ -160,6 +160,12 @@ fi
 # Registro de la app (println de shared incluido) para depurar lo que no se ve.
 xcrun simctl spawn "$UDID" log show --last 20m --style compact \
   --predicate "process == \"RemoteForCider\"" > "$OUT/app$([ "$PART" = todo ] || echo "-$PART").log" 2>&1 || true
+# Sonda de los menús de vidrio (banco, categoría `menu`): geometría por fotograma y toques.
+if [ "$PART" != capturas ]; then
+  xcrun simctl spawn "$UDID" log show --last 90m --style compact \
+    --predicate "process == \"RemoteForCider\" AND category == \"menu\"" > "$OUT/menus-sonda.log" 2>&1 || true
+  echo "Líneas de la sonda de menús: $(grep -c ' F t=\| T t=' "$OUT/menus-sonda.log" || true)"
+fi
 # Informes de cierre de la app (el simulador los deja en los del Mac).
 mkdir -p "$OUT/cierres"
 cp ~/Library/Logs/DiagnosticReports/RemoteForCider* "$OUT/cierres/" 2>/dev/null || true
