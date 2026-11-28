@@ -74,7 +74,9 @@ fun AboutSheet(updates: UpdateChecker, status: UpdateStatus, onDismiss: () -> Un
         // Como la hoja de iOS: empieza 10 dp por debajo de la barra de estado (sin esto, en tablet subía hasta
         // tocarla).
         modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 10.dp),
-        containerColor = Apple.colors.groupedBackground,
+        // En oscuro, gris elevado como la hoja de iOS (#1C1C1E, tarjetas #2C2C2E): en negro no se distinguía de
+        // lo de detrás.
+        containerColor = if (Apple.colors.isDark) SheetDark else Apple.colors.groupedBackground,
         shape = RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp),
         dragHandle = null,
     ) {
@@ -108,7 +110,7 @@ private fun AboutContent(updates: UpdateChecker, status: UpdateStatus, onDone: (
                 stringResource(R.string.action_done), style = Apple.type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
                 color = Apple.colors.accentText,
                 modifier = Modifier.align(Alignment.CenterEnd).clip(CircleShape)
-                    .background(if (Apple.colors.isDark) Apple.colors.fill else Color.White)
+                    .background(if (Apple.colors.isDark) CardDark else Color.White)
                     .border(0.5.dp, Apple.colors.circleBorder, CircleShape)
                     .combinedClickableCompat(onClick = onDone)
                     .semantics { role = Role.Button }
@@ -176,7 +178,7 @@ private fun AboutContent(updates: UpdateChecker, status: UpdateStatus, onDone: (
 private fun Group(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-            .background(if (Apple.colors.isDark) Apple.colors.fill else Color.White),
+            .background(if (Apple.colors.isDark) CardDark else Color.White),
         content = content,
     )
 }
@@ -207,3 +209,6 @@ private fun Footer(text: String) {
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
     )
 }
+
+private val SheetDark = Color(0xFF1C1C1E)
+private val CardDark = Color(0xFF2C2C2E)
