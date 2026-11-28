@@ -31,6 +31,8 @@ fun RowScope.LiquidBottomTab(
     modifier: Modifier = Modifier,
     /** Opacidad leída al dibujar (la barra minimizada desvanece las pestañas). */
     alpha: () -> Float = { 1f },
+    /** Peso en la fila: el mismo que se le pase a `LiquidBottomTabs(tabWeights)`. */
+    weight: Float = 1f,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scale = LocalLiquidBottomTabScale.current
@@ -44,7 +46,7 @@ fun RowScope.LiquidBottomTab(
                 onClick = onClick
             )
             .fillMaxHeight()
-            .weight(1f)
+            .weight(weight)
             .graphicsLayer {
                 val scale = scale()
                 scaleX = scale

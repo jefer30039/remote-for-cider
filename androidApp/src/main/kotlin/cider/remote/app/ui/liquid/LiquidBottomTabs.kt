@@ -86,6 +86,12 @@ fun LiquidBottomTabs(
     /** Alto de la barra y de la lente (teléfono: 64 y 56 dp; la barra superior de tablet es más baja). */
     barHeight: androidx.compose.ui.unit.Dp = 64f.dp,
     lensHeight: androidx.compose.ui.unit.Dp = 56f.dp,
+    /**
+     * Peso de cada pestaña (las mismas que reciban [LiquidBottomTab] con su `weight`): segmentos de distinto
+     * ancho, como la barra superior del iPad (cada pestaña del ancho de su texto). La lente pasa de una a otra
+     * cambiando de ancho. Null = todas iguales (lo del ejemplo de Kyant).
+     */
+    tabWeights: List<Float>? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     // Colores de la app en vez de los fijos del ejemplo.
@@ -109,7 +115,20 @@ fun LiquidBottomTabs(
         contentAlignment = Alignment.CenterStart
     ) {
         val density = LocalDensity.current
-        val tabWidth: () -> Float = { with(density) { (widthPx - 8f.dp.toPx()) / tabsCount } }
+        val weights = tabWeights ?: List(tabsCount) { 1f }
+        val starts = remember(weights) { weights.runningFold(0f) { a, w -> a + w } }
+        val inner: () -> Float = { with(density) { (widthPx - 8f.dp.toPx()) / starts.last() } }
+        // Posición e ancho de la lente para un valor continuo (2,4 = 40 % del camino de la 3.ª a la 4.ª).
+        fun at(value: Float, of: (Int) -> Float): Float {
+            val i = value.toInt().fastCoerceIn(0, tabsCount - 1)
+            val j = (i + 1).fastCoerceIn(0, tabsCount - 1)
+            return lerp(of(i), of(j), (value - i).fastCoerceIn(0f, 1f))
+        }
+        val lensStart: (Float) -> Float = { v -> at(v) { starts[it] } * inner() }
+        val lensWidth: (Float) -> Float = { v -> at(v) { weights[it] } * inner() }
+        // Valor de la lente (se conecta abajo, al crear la animación): el ancho del tramo en que está.
+        var dragValue: () -> Float = { selectedTabIndex().toFloat() }
+        val tabWidth: () -> Float = { lensWidth(dragValue()) }
 
         val offsetAnimation = remember { Animatable(0f) }
         val panelOffset by remember(density) {
@@ -162,6 +181,7 @@ fun LiquidBottomTabs(
                 }
             )
         }
+        dragValue = { dampedDragAnimation.value }
         LaunchedEffect(selectedTabIndex) {
             snapshotFlow { selectedTabIndex() }
                 .collectLatest { index ->
@@ -182,8 +202,8 @@ fun LiquidBottomTabs(
                 animationScope = animationScope,
                 position = { size, offset ->
                     Offset(
-                        if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidth() + panelOffset
-                        else size.width - (dampedDragAnimation.value + 0.5f) * tabWidth() + panelOffset,
+                        if (isLtr) lensStart(dampedDragAnimation.value) + lensWidth(dampedDragAnimation.value) / 2f + panelOffset
+                        else size.width - lensStart(dampedDragAnimation.value) - lensWidth(dampedDragAnimation.value) / 2f + panelOffset,
                         size.height / 2f
                     )
                 }
@@ -267,8 +287,8 @@ fun LiquidBottomTabs(
                 .padding(horizontal = 4f.dp)
                 .graphicsLayer {
                     translationX =
-                        if (isLtr) dampedDragAnimation.value * tabWidth() + panelOffset
-                        else size.width - (dampedDragAnimation.value + 1f) * tabWidth() + panelOffset
+                        if (isLtr) lensStart(dampedDragAnimation.value) + panelOffset
+                        else size.width - lensStart(dampedDragAnimation.value) - lensWidth(dampedDragAnimation.value) + panelOffset
                     // Minimizada: la pastilla ya es la pestaña activa; la lente desaparece.
                     alpha = 1f - compactProgress()
                 }
@@ -318,7 +338,15 @@ fun LiquidBottomTabs(
                     }
                 )
                 .compactHeight(lensHeight, compactProgress)
-                .fillMaxWidth(1f / tabsCount)
+                .then(
+                    if (tabWeights == null) Modifier.fillMaxWidth(1f / tabsCount)
+                    // Ancho al medir, solo con pesos distintos (al pasar de una pestaña a otra cambia).
+                    else Modifier.layout { measurable, constraints ->
+                        val w = lensWidth(dampedDragAnimation.value).fastRoundToInt().coerceAtLeast(0)
+                        val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                    }
+                )
         )
 
         Box(Modifier.matchParentSize()) { overlay() }

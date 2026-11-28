@@ -166,8 +166,8 @@
     <string name="action_show_complete_album">Ver álbum completo</string>
     <string name="status_tap_to_search">Toca para buscar el PC</string>
     <string name="pairing_bridge_title">¿Instalaste el puente?</string>
-    <string name="pairing_bridge_body">Cider solo acepta conexiones desde la propia computadora. Un pequeño puente en la computadora deja que este dispositivo llegue a ella: descárgalo, ejecuta el instalador y vuelve a buscar.</string>
-    <string name="pairing_bridge_action">Cómo instalar el puente</string>
+    <string name="pairing_bridge_body">Cider solo escucha en la propia computadora. El puente deja que este dispositivo llegue a él por el puerto 10768.</string>
+    <string name="pairing_bridge_action">Cómo instalarlo</string>
     <string name="pairing_bridge_url">https://github.com/jefer30039/remote-for-cider/blob/main/README.es.md#1-instalar-el-puente-en-la-computadora</string>
     <string name="action_autoplay">Reproducción automática</string>
     <string name="action_automix">AutoMix</string>
@@ -219,4 +219,21 @@
     <string name="look_change_later">Puedes cambiarlo cuando quieras en ⋮&#160;›&#160;Rendimiento.</string>
     <string name="look_change">Cambiar</string>
     <string name="look_accept">Aceptar</string>
+    <string name="pairing_subtitle">Controla Cider en tu computadora desde este dispositivo.</string>
+    <string name="pairing_looking">Buscando tu computadora…</string>
+    <string name="pairing_found">Cider encontrado</string>
+    <string name="pairing_not_found_short">No se encontró Cider en esta red.</string>
+    <string name="pairing_search_again">Buscar de nuevo</string>
+    <string name="pairing_pair">Emparejar con Cider</string>
+    <string name="pairing_waiting_short">Esperando a Cider…</string>
+    <string name="pairing_allow_hint">Permite Remote for Cider en el diálogo de tu computadora.</string>
+    <string name="pairing_manual">Escribir la dirección a mano</string>
+    <string name="pairing_field_address">Dirección del PC</string>
+    <string name="pairing_field_token">Token (opcional)</string>
+    <string name="pairing_connect_token">Conectar con el token</string>
+    <string name="about_version_build">Versión %1$s (%2$d)</string>
+    <string name="about_source_code">Código fuente en GitHub</string>
+    <string name="about_report">Informar de un problema</string>
+    <string name="about_legal">Mando no oficial para Cider. Sin relación con Cider Collective ni con Apple. Apple Music, Apple Digital Master y Apple Lossless son marcas de Apple Inc.; Dolby Atmos es una marca de Dolby Laboratories. Licencia MIT © Jeferson Marín.</string>
+    <string name="action_done">Listo</string>
 </resources>

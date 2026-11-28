@@ -119,64 +119,8 @@ fun ConnectionMenu(host: String, onForget: () -> Unit, expanded: Boolean, onDism
         )
     }
     if (editing) HostDialog(host, onDismiss = { editing = false }, onSave = { session.changeHost(it); editing = false })
-    if (about) AboutDialog(updates, updateStatus, onDismiss = { about = false }, onUpdate = { about = false; updating = it })
+    if (about) AboutSheet(updates, updateStatus, onDismiss = { about = false }, onUpdate = { about = false; updating = it })
     updating?.let { UpdateDialog(it, onDismiss = { updating = null }) }
-}
-
-/** Versión, aviso de proyecto no oficial, enlace al código y actualizaciones. */
-@Composable
-private fun AboutDialog(updates: UpdateChecker, status: UpdateStatus, onDismiss: () -> Unit, onUpdate: (cider.remote.app.data.Update) -> Unit) {
-    val uriHandler = LocalUriHandler.current
-    val scope = rememberCoroutineScope()
-    var checking by remember { mutableStateOf(false) }
-    // null = sin resultado todavía; true/false = resultado de "Comprobar ahora"
-    var checked by remember { mutableStateOf<Boolean?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.about_version, updates.installedVersion)) },
-        text = {
-            Column {
-                Text(stringResource(R.string.about_disclaimer))
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    stringResource(R.string.about_source),
-                    color = Apple.colors.accent,
-                    modifier = Modifier.clickable { uriHandler.openUri(UpdateChecker.REPO_URL) },
-                )
-                Spacer(Modifier.height(16.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.update_toggle))
-                        Text(stringResource(R.string.update_toggle_hint), color = Apple.colors.secondaryLabel, style = Apple.type.footnote)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    cider.remote.app.ui.liquid.LiquidToggle(checked = status.enabled, onCheckedChange = { scope.launch { updates.setEnabled(it) } })
-                }
-                if (status.enabled) {
-                    Spacer(Modifier.height(12.dp))
-                    val update = status.update
-                    when {
-                        update != null -> Text(
-                            stringResource(R.string.update_download, update.version),
-                            color = Apple.colors.accent,
-                            modifier = Modifier.clickable { onUpdate(update) },
-                        )
-                        checked == false -> Text(stringResource(R.string.update_check_failed), color = Apple.colors.secondaryLabel)
-                        checked == true -> Text(stringResource(R.string.update_up_to_date), color = Apple.colors.secondaryLabel)
-                        else -> Text(
-                            stringResource(R.string.update_check_now),
-                            color = if (checking) Apple.colors.secondaryLabel else Apple.colors.accent,
-                            modifier = Modifier.clickable(enabled = !checking) {
-                                checking = true
-                                scope.launch { checked = updates.checkNow(); checking = false }
-                            },
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
-    )
 }
 
 /**

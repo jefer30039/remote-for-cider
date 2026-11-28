@@ -163,9 +163,9 @@
     <string name="action_show_artwork">Show artwork</string>
     <string name="action_show_complete_album">Show Complete Album</string>
     <string name="status_tap_to_search">Tap to find your computer</string>
-    <string name="pairing_bridge_title">Is the bridge installed?</string>
-    <string name="pairing_bridge_body">Cider only accepts connections from the computer itself. A small bridge on your computer lets this device reach it: download it, run the installer and search again.</string>
-    <string name="pairing_bridge_action">How to install the bridge</string>
+    <string name="pairing_bridge_title">Did you install the bridge?</string>
+    <string name="pairing_bridge_body">Cider only listens on the computer itself. The bridge lets this device reach it on port 10768.</string>
+    <string name="pairing_bridge_action">How to install it</string>
     <string name="pairing_bridge_url">https://github.com/jefer30039/remote-for-cider#1-install-the-bridge-on-the-computer</string>
     <string name="action_autoplay">Autoplay</string>
     <string name="action_automix">AutoMix</string>
@@ -217,4 +217,21 @@
     <string name="look_change_later">You can change it anytime in ⋮&#160;›&#160;Performance.</string>
     <string name="look_change">Change</string>
     <string name="look_accept">OK</string>
+    <string name="pairing_subtitle">Control Cider on your computer from this device.</string>
+    <string name="pairing_looking">Looking for your computer…</string>
+    <string name="pairing_found">Cider found</string>
+    <string name="pairing_not_found_short">Couldn\'t find Cider on this network.</string>
+    <string name="pairing_search_again">Search Again</string>
+    <string name="pairing_pair">Pair with Cider</string>
+    <string name="pairing_waiting_short">Waiting for Cider…</string>
+    <string name="pairing_allow_hint">Allow Remote for Cider in the dialog on your computer.</string>
+    <string name="pairing_manual">Enter the Address Manually</string>
+    <string name="pairing_field_address">Computer Address</string>
+    <string name="pairing_field_token">Token (optional)</string>
+    <string name="pairing_connect_token">Connect with Token</string>
+    <string name="about_version_build">Version %1$s (%2$d)</string>
+    <string name="about_source_code">Source Code on GitHub</string>
+    <string name="about_report">Report a Problem</string>
+    <string name="about_legal">Unofficial remote for Cider. Not affiliated with Cider Collective or Apple. Apple Music, Apple Digital Master and Apple Lossless are trademarks of Apple Inc.; Dolby Atmos is a trademark of Dolby Laboratories. MIT License © Jeferson Marín.</string>
+    <string name="action_done">Done</string>
 </resources>
