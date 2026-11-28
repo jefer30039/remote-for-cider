@@ -86,7 +86,6 @@ import cider.remote.app.ui.library.PlayMenu
 import cider.remote.home
 import cider.remote.model.Artwork
 import coil3.compose.AsyncImage
-import cider.remote.app.ui.zoomSource
 import cider.remote.app.ui.rememberZoomSource
 import androidx.compose.foundation.text.appendInlineContent
 import cider.remote.app.ui.components.VideoPlayerDialog
@@ -291,10 +290,13 @@ private fun HeroCard(item: HomeItem, playing: Boolean, players: CoverPlayerPool?
     val tall = item.tallArtwork
     val base = (tall ?: item.artwork)?.color() ?: Color(0xFF2C2C2E)
     val density = LocalDensity.current
+    val zoom = rememberZoomSource(10.dp)
     Box(
-        Modifier.width(HeroWidth).aspectRatio(3f / 4f).zoomSource(10.dp).clip(RoundedCornerShape(10.dp))
+        Modifier.width(HeroWidth).aspectRatio(3f / 4f).then(zoom.cover).then(zoom.tile).clip(RoundedCornerShape(10.dp))
             .background(if (tall != null) base else base.heroCardBackground())
-            .combinedClickableCompat(onClick = onClick),
+            // Sin onda mientras su página se abre o se cierra: se anima medio segundo debajo del hueco (no se ve)
+            // y ensuciaba Inicio en cada fotograma, con lo que el fondo desenfocado del zoom se rehacía entero.
+            .combinedClickableCompat(onClick = onClick, ripple = !zoom.flying),
     ) {
         if (tall != null) AnimatedCover(
             item.tallVideo, Modifier.fillMaxSize(), playing = playing, pool = players, placeholderIsPreview = false,

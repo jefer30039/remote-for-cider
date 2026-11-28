@@ -561,6 +561,12 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                                 translationY = card.top
                                 clip = true
                                 shape = ZoomClip(visLeft, card.width / sc, card.height / sc, Zoom.corner(zoom, t) / sc)
+                                // Como textura mientras dura el zoom: el sistema pinta la página una vez (y cuando cambia)
+                                // y por fotograma solo la escala. Dibujada directamente, a cada escala se volvían a
+                                // rasterizar todos sus textos (picos de 4 ms en el hilo de render cada pocos fotogramas)
+                                // y cada pieza de vidrio que la lee repetía todas sus órdenes de dibujo. Medido con la
+                                // tarjeta grande de Inicio: abrir 33 % → 26 % de vsyncs perdidos, cerrar 6,4 % → 2,4 %.
+                                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                                 // Sombra de la tarjeta mientras no llena la pantalla; se va al llegar a la carátula.
                                 val lifted = card.width < size.width - 1f
                                 shadowElevation = if (lifted) 24.dp.toPx() / sc else 0f
