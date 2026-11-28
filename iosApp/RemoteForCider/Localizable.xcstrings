@@ -711,6 +711,16 @@
         }
       }
     },
+    "Info": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Información"
+          }
+        }
+      }
+    },
     "Install the bridge on your computer first: Cider only listens on the computer itself. The bridge uses port 10768.": {
       "localizations": {
         "es": {
@@ -1356,7 +1366,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Canciones top"
+            "value": "Top canciones"
           }
         }
       }

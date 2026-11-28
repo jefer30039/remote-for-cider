@@ -1,9 +1,10 @@
 import Shared
 import SwiftUI
 
-/// Rojo de Apple Music en iOS.
+/// Colores de la app.
 extension Color {
-    static let accentRed = Color(red: 250 / 255, green: 45 / 255, blue: 72 / 255)
+    /// Acento de la app: el azul de Apple Music en Android (#0090FC), el mismo que la app de Android.
+    static let appAccent = Color(red: 0, green: 144 / 255, blue: 252 / 255)
 }
 
 /// Álbum o playlist que abrir. `kind` como en las rutas de Cider: `albums`, `playlists`,

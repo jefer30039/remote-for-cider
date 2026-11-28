@@ -71,9 +71,9 @@ struct PlaylistsList: View {
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(Color(.secondarySystemFill))
                         .frame(width: 56, height: 56)
-                        .overlay { Image(systemName: "plus").font(.title2).foregroundStyle(Color.accentRed) }
+                        .overlay { Image(systemName: "plus").font(.title2).foregroundStyle(Color.appAccent) }
                     Text("New Playlist…")
-                        .foregroundStyle(Color.accentRed)
+                        .foregroundStyle(Color.appAccent)
                 }
             }
             .listRowSeparator(.hidden, edges: .top)
@@ -268,7 +268,7 @@ struct SongRow: View {
 struct PlayShuffleButtons: View {
     let play: () -> Void
     let shuffle: () -> Void
-    var tint: Color = .accentRed
+    var tint: Color = .appAccent
     var background: Color = Color(.secondarySystemFill)
 
     var body: some View {

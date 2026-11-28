@@ -134,7 +134,7 @@ struct SearchView: View {
                     RecentSearches.clear()
                     recents = []
                 }
-                .foregroundStyle(Color.accentRed)
+                .foregroundStyle(Color.appAccent)
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)

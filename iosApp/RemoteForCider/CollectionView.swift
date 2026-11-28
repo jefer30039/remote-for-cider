@@ -89,10 +89,13 @@ struct CollectionView: View {
                     ShareLink(item: shareUrl, subject: Text(route.title)) {
                         Label("Share", systemImage: "square.and.arrow.up")
                     }
+                    .tint(.white)
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) { moreMenu }
+            ToolbarItem(placement: .topBarTrailing) { moreMenu.tint(.white) }
         }
+        // Botones de la barra en blanco, como el texto de la página (sin el color de acento).
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .task(id: key) { await load() }
         .task(id: key) {
             guard let api = store.api, shareUrl == nil else { return }

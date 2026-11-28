@@ -32,7 +32,7 @@ struct MainTabs: View {
                 TabStack(path: path(.search)) { SearchView() }
             }
         }
-        .tint(.accentRed)
+        .tint(.appAccent)
         .tabBarMinimizeBehavior(.onScrollDown)
         .tabViewBottomAccessory {
             MiniPlayer { sheet.open() }

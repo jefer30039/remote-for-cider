@@ -107,7 +107,7 @@ private struct CategoryRow: View {
             HStack(spacing: 0) {
                 Image(systemName: symbol)
                     .font(.system(size: 21))
-                    .foregroundStyle(Color.accentRed)
+                    .foregroundStyle(Color.appAccent)
                     .frame(width: 30)
                     .padding(.trailing, 14)
                 Text(title)
@@ -262,6 +262,8 @@ struct ConnectionMenuButton: View {
         } label: {
             Image(systemName: "ellipsis")
         }
+        // Sin el color de acento (como Android): en el color del texto.
+        .tint(.primary)
         .accessibilityIdentifier("connectionMenu")
         .alert("Computer Address", isPresented: $editing) {
             TextField("192.168.0.110", text: $address)

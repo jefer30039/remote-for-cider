@@ -36,6 +36,10 @@ struct ArtistView: View {
 
     // MARK: Página del catálogo
 
+    /// Como la página de artista de la app de Android (copiada de Apple Music): cabecera con el vídeo o
+    /// la imagen editorial fundida con el fondo, el logo (o el nombre) centrado abajo e Info ·
+    /// Reproducir · Aleatorio a caballo del borde; tarjeta del último lanzamiento, "Top canciones ›"
+    /// (cinco, se despliegan tocando el título), estanterías y "Acerca de".
     private func content(_ page: ArtistPage) -> some View {
         let bg = (page.videoSquare != nil ? Color(hex: page.videoSquarePreview?.bgColor) : nil)
             ?? PageColor.background(hex: page.heroTall?.bgColor ?? page.artwork?.bgColor, dark: true)
@@ -48,50 +52,11 @@ struct ArtistView: View {
                     header(page, width: w, bg: bg)
 
                     if let latest = page.latest {
-                        NavigationLink(value: latest.route ?? .artist(id: page.id, name: page.name, catalog: true)) {
-                            HStack(spacing: 14) {
-                                CoverImage(artwork: latest.artwork, pixels: 300, corner: 6)
-                                    .frame(width: 110, height: 110)
-                                    .zoomSource(latest.route)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    if let date = latest.releaseDate.flatMap(Self.longDate) {
-                                        Text(date).font(.caption.weight(.semibold)).foregroundStyle(secondary)
-                                    }
-                                    Text(latest.name).font(.headline).lineLimit(2)
-                                    if let n = latest.trackCount?.intValue { Text("^[\(n) song](inflect: true)").font(.subheadline).foregroundStyle(secondary) }
-                                }
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.top, 18)
-                        }
-                        .buttonStyle(.plain)
+                        latestCard(latest, artistId: page.id, artistName: page.name, secondary: secondary)
                     }
 
                     if !page.topSongs.isEmpty {
-                        Text(page.topSongsTitle ?? String(localized: "Top Songs"))
-                            .font(.title2.bold())
-                            .padding(.horizontal, 20)
-                            .padding(.top, 26)
-                            .padding(.bottom, 6)
-                        let shown = showAllTop ? page.topSongs : Array(page.topSongs.prefix(5))
-                        ForEach(Array(shown.enumerated()), id: \.offset) { i, song in
-                            Button {
-                                store.play(page.topSongs.map { PlayRequest(type: $0.type, id: $0.id) }, from: i)
-                            } label: {
-                                SongRow(title: song.name, subtitle: song.subtitle, artwork: song.artwork, explicit: song.explicit)
-                                    .frame(height: 60)
-                                    .padding(.horizontal, 20)
-                            }
-                            .buttonStyle(.plain)
-                            .songMenu(type: song.type, id: song.id, name: song.name)
-                        }
-                        if page.topSongs.count > 5 {
-                            Button(showAllTop ? LocalizedStringKey("Show Less") : LocalizedStringKey("See All")) { withAnimation { showAllTop.toggle() } }
-                                .font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 20)
-                                .padding(.top, 6)
-                        }
+                        topSongs(page, secondary: secondary)
                     }
 
                     ForEach(Array(page.shelves.enumerated()), id: \.offset) { _, shelf in
@@ -99,7 +64,14 @@ struct ArtistView: View {
                     }
 
                     if page.bio != nil || page.origin != nil || page.bornOrFormed != nil {
-                        about(page, secondary: secondary)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("About")
+                                .font(.title2.bold())
+                                .padding(.bottom, 10)
+                            aboutBody(page, secondary: secondary, folded: true)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 18)
                     }
                 }
                 .padding(.bottom, 30)
@@ -110,23 +82,29 @@ struct ArtistView: View {
         }
         .background(bg.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .sheet(isPresented: $showBio) {
-            NavigationStack {
-                ScrollView {
-                    Text(page.bio ?? "")
-                        .padding(20)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(page.name).font(.title2.bold())
+                    aboutBody(page, secondary: .secondary, folded: false)
                 }
-                .navigationTitle(page.name)
-                .navigationBarTitleDisplayMode(.inline)
+                .padding(.horizontal, 24)
+                .padding(.top, 28)
+                .padding(.bottom, 32)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
     }
 
+    /// Imagen o vídeo cuadrado (1:1,08) fundido con el fondo desde el 40 %, logo a 56 pt del borde y los
+    /// tres botones con la mitad del de reproducir (32 pt) por fuera.
     @ViewBuilder
     private func header(_ page: ArtistPage, width: CGFloat, bg: Color) -> some View {
-        ZStack(alignment: .bottomLeading) {
+        let height = width * 1.08
+        ZStack(alignment: .bottom) {
             Group {
                 if let video = page.videoSquare, let url = URL(string: video) {
                     LoopingVideo(url: url, preview: page.videoSquarePreview?.sized(px: 1200), fallback: page.artwork)
@@ -140,77 +118,205 @@ struct ArtistView: View {
                     bg
                 }
             }
-            .frame(width: width, height: width * 1.08)
+            .frame(width: width, height: height)
             .clipped()
-            fadeInto(bg, from: 0.5)
-            HStack(alignment: .bottom) {
-                if let logo = page.logo?.png(w: 600, h: 200), let url = URL(string: logo) {
+            fadeInto(bg, from: 0.4)
+            // Logo editorial (PNG con transparencia); si no hay, el nombre en grande.
+            Group {
+                if let logo = page.logo?.png(w: 1200, h: 286), let url = URL(string: logo) {
                     AsyncImage(url: url) { phase in
-                        if let image = phase.image { image.resizable().scaledToFit() } else { Text(page.name).font(.system(size: 34, weight: .bold)) }
+                        if let image = phase.image { image.resizable().scaledToFit() } else { nameText(page.name) }
                     }
-                    .frame(maxWidth: width * 0.6, maxHeight: 70, alignment: .leading)
+                    .accessibilityLabel(page.name)
                 } else {
-                    Text(page.name)
-                        .font(.system(size: 34, weight: .bold))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.6)
+                    nameText(page.name)
                 }
-                Spacer()
-                Button { play(page) } label: {
+            }
+            .frame(width: width * 0.72, height: 72, alignment: .bottom)
+            .padding(.bottom, 56)
+        }
+        .frame(width: width, height: height)
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 22) {
+                circleButton("info", size: 44, label: "Info") { showBio = true }
+                Button { play(page, shuffle: false) } label: {
                     Image(systemName: "play.fill")
-                        .font(.system(size: 24))
+                        .font(.system(size: 26))
                         .foregroundStyle(.black)
-                        .frame(width: 56, height: 56)
+                        .frame(width: 64, height: 64)
                         .background(Circle().fill(.white))
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Play")
                 .accessibilityIdentifier("playArtist")
+                circleButton("shuffle", size: 44, label: "Shuffle") { play(page, shuffle: true) }
             }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 8)
+            .offset(y: 32)
         }
-        .frame(width: width, height: width * 1.08)
+        .padding(.bottom, 32)
     }
 
-    private func about(_ page: ArtistPage, secondary: Color) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("About \(page.name)")
-                .font(.title2.bold())
-            if let bio = page.bio {
-                Button { showBio = true } label: {
-                    Text(bio)
-                        .font(.callout)
-                        .lineLimit(4)
-                        .multilineTextAlignment(.leading)
-                        .foregroundStyle(secondary)
+    private func nameText(_ name: String) -> some View {
+        Text(name)
+            .font(.system(size: 34, weight: .bold))
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.6)
+    }
+
+    private func circleButton(_ symbol: String, size: CGFloat, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(Circle().fill(.white.opacity(0.18)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    /// Tarjeta del último lanzamiento: carátula de 76 pt, fecha, título, número de canciones y "…".
+    private func latestCard(_ latest: HomeItem, artistId: String, artistName: String, secondary: Color) -> some View {
+        NavigationLink(value: latest.route ?? .artist(id: artistId, name: artistName, catalog: true)) {
+            HStack(spacing: 12) {
+                CoverImage(artwork: latest.artwork, pixels: 300, corner: 6)
+                    .frame(width: 76, height: 76)
+                    .zoomSource(latest.route)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let date = latest.releaseDate.flatMap(Self.longDate) {
+                        Text(date).font(.footnote).foregroundStyle(secondary).lineLimit(1)
+                    }
+                    HStack(spacing: 4) {
+                        Text(latest.name).font(.headline).lineLimit(1)
+                        if latest.explicit { ExplicitBadge(size: 10) }
+                    }
+                    if let n = latest.trackCount?.intValue {
+                        Text("^[\(n) song](inflect: true)").font(.footnote).foregroundStyle(secondary)
+                    }
                 }
-                .buttonStyle(.plain)
+                Spacer(minLength: 36)
             }
-            HStack(alignment: .top, spacing: 30) {
-                if let origin = page.origin {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(page.bornOrFormed != nil ? LocalizedStringKey("Hometown") : LocalizedStringKey("Origin")).font(.caption.weight(.semibold))
-                        Text(origin).font(.callout).foregroundStyle(secondary)
-                    }
-                }
-                if let born = page.bornOrFormed {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Born or Formed").font(.caption.weight(.semibold))
-                        Text(born).font(.callout).foregroundStyle(secondary)
-                    }
-                }
-                if let genre = page.genres.first {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Genre").font(.caption.weight(.semibold))
-                        Text(genre).font(.callout).foregroundStyle(secondary)
-                    }
-                }
+            .padding(12)
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .trailing) {
+            Menu {
+                Button("Play", systemImage: "play") { store.play(type: latest.type, id: latest.id) }
+                Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { store.playNext(type: latest.type, id: latest.id) }
+                Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { store.playLast(type: latest.type, id: latest.id) }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
-            .padding(.top, 4)
+            .accessibilityLabel("More Options")
+            .padding(.trailing, 6)
         }
         .padding(.horizontal, 20)
-        .padding(.top, 30)
+        .padding(.vertical, 12)
+    }
+
+    /// "Top canciones ›": cinco y, tocando el título, todas.
+    @ViewBuilder
+    private func topSongs(_ page: ArtistPage, secondary: Color) -> some View {
+        let shown = showAllTop ? page.topSongs : Array(page.topSongs.prefix(5))
+        VStack(alignment: .leading, spacing: 0) {
+            Button { withAnimation { showAllTop.toggle() } } label: {
+                HStack(spacing: 4) {
+                    Text(page.topSongsTitle ?? String(localized: "Top Songs")).font(.title2.bold())
+                    if page.topSongs.count > 5 {
+                        Image(systemName: showAllTop ? "chevron.down" : "chevron.right")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(secondary)
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(showAllTop ? Text("Show Less") : Text("See All"))
+            .padding(.horizontal, 20)
+            ForEach(Array(shown.enumerated()), id: \.offset) { i, song in
+                Button {
+                    store.play(page.topSongs.map { PlayRequest(type: $0.type, id: $0.id) }, from: i)
+                } label: {
+                    HStack(spacing: 12) {
+                        CoverImage(artwork: song.artwork, pixels: 150, corner: 4)
+                            .frame(width: 48, height: 48)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 4) {
+                                Text(song.name).lineLimit(1)
+                                if song.explicit { ExplicitBadge(size: 10) }
+                            }
+                            if let sub = song.subtitle {
+                                Text(sub).font(.subheadline).foregroundStyle(secondary).lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 36)
+                    }
+                    .frame(height: 60)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .overlay(alignment: .trailing) { SongMoreButton(type: song.type, id: song.id, name: song.name, tint: secondary) }
+                .overlay(alignment: .bottom) {
+                    if i < shown.count - 1 { Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 60) }
+                }
+                .padding(.horizontal, 20)
+                .songMenu(type: song.type, id: song.id, name: song.name)
+            }
+        }
+        .padding(.top, 10)
+    }
+
+    /// Biografía (plegada a cuatro líneas en la página; tocarla abre la hoja) y, debajo, origen,
+    /// nacimiento y géneros en columna.
+    @ViewBuilder
+    private func aboutBody(_ page: ArtistPage, secondary: Color, folded: Bool) -> some View {
+        if let bio = page.bio {
+            let text = Text(Self.bioText(bio)).font(.body).multilineTextAlignment(.leading)
+            if folded {
+                Button { showBio = true } label: { text.lineLimit(4) }.buttonStyle(.plain)
+            } else {
+                text.padding(.top, 14)
+            }
+        }
+        VStack(alignment: .leading, spacing: 6) {
+            if let origin = page.origin { fact("Origin", origin, secondary) }
+            if let born = page.bornOrFormed { fact("Born or Formed", born, secondary) }
+            if !page.genres.isEmpty { fact("Genre", page.genres.joined(separator: ", "), secondary) }
+        }
+        .padding(.top, 14)
+    }
+
+    private func fact(_ label: LocalizedStringKey, _ value: String, _ secondary: Color) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label).textCase(.uppercase).font(.caption.weight(.semibold)).foregroundStyle(secondary)
+            Text(value).font(.subheadline)
+        }
+    }
+
+    /// Biografía de Apple: solo trae `<I>…</I>` (cursiva) y `<br>`; cualquier otra etiqueta se quita.
+    private static func bioText(_ raw: String) -> AttributedString {
+        var out = AttributedString()
+        var italic = false
+        var rest = Substring(raw)
+        while let open = rest.firstIndex(of: "<"), let close = rest[open...].firstIndex(of: ">") {
+            var chunk = AttributedString(String(rest[..<open]))
+            if italic { chunk.font = .body.italic() }
+            out += chunk
+            let tag = rest[rest.index(after: open)..<close].lowercased()
+            if tag == "i" { italic = true } else if tag == "/i" { italic = false } else if tag.hasPrefix("br") { out += AttributedString("\n") }
+            rest = rest[rest.index(after: close)...]
+        }
+        var tail = AttributedString(String(rest))
+        if italic { tail.font = .body.italic() }
+        out += tail
+        return out
     }
 
     // MARK: Artista sin catálogo
@@ -228,20 +334,26 @@ struct ArtistView: View {
         .navigationTitle(name)
     }
 
-    /// `2026-12-01` → "1 dic 2026" (como Apple Music sobre el último lanzamiento).
+    /// `2026-12-01` → "1 de diciembre de 2026" (como Android sobre el último lanzamiento).
     private static func longDate(_ iso: String) -> String? {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
         guard let d = f.date(from: iso) else { return nil }
-        return d.formatted(date: .abbreviated, time: .omitted).uppercased()
+        return d.formatted(date: .long, time: .omitted)
     }
 
     // MARK: Carga y acciones
 
-    private func play(_ page: ArtistPage) {
+    /// Reproduce las canciones top (como "Reproducir" en Apple Music), con o sin aleatorio.
+    private func play(_ page: ArtistPage, shuffle: Bool) {
+        store.setShuffle(shuffle)
         let songs = page.topSongs.map { PlayRequest(type: $0.type, id: $0.id) }
-        if !songs.isEmpty { store.play(songs, from: 0) }
+        if !songs.isEmpty {
+            store.play(songs, from: shuffle ? Int.random(in: 0..<songs.count) : 0)
+        } else if let first = page.shelves.first?.items.first {
+            store.play(type: first.type, id: first.id)
+        }
     }
 
     private func load() async {

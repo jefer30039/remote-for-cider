@@ -145,7 +145,7 @@ struct PlaylistPicker: View {
                     naming = true
                 } label: {
                     Label("New Playlist…", systemImage: "plus")
-                        .foregroundStyle(Color.accentRed)
+                        .foregroundStyle(Color.appAccent)
                 }
                 if let playlists {
                     ForEach(playlists, id: \.id) { p in

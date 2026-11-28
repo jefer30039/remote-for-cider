@@ -55,7 +55,7 @@ struct ConnectView: View {
                         .frame(maxWidth: .infinity, minHeight: 50)
                     }
                     .buttonStyle(.glassProminent)
-                    .tint(.accentRed)
+                    .tint(.appAccent)
                     .disabled(host.isEmpty || pairing)
                     .accessibilityIdentifier("pairButton")
 
@@ -95,7 +95,7 @@ struct ConnectView: View {
                 ProgressView()
                 Text("Looking for your computer…")
             } else if !host.isEmpty {
-                Image(systemName: "desktopcomputer").foregroundStyle(Color.accentRed)
+                Image(systemName: "desktopcomputer").foregroundStyle(Color.appAccent)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Cider found").font(.headline)
                     Text(verbatim: "\(host):\(port)").font(.subheadline).foregroundStyle(.secondary)
