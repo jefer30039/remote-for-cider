@@ -165,8 +165,9 @@ final class DemoFlows: XCTestCase {
         record("45-menu-interrumpir-y-contextual")
         let app = lab("interrumpir", ["-glassLabContextRow", "YES"])
         sleep(4)
-        let more = labButton(app, "labMenuRoot")
-        let button = more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        // Por coordenadas (el "…" de la barra, a 398 × 84 pt de 440 × 956): sin buscar el elemento entre
+        // toques, para que el segundo llegue durante la apertura (y aquí su identificador no se encontraba).
+        let button = app.coordinate(withNormalizedOffset: CGVector(dx: 0.905, dy: 0.088))
         for _ in 0..<2 {
             button.tap()
             button.tap()

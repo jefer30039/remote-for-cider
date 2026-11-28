@@ -19,6 +19,8 @@ final class MenuProbe: NSObject {
     private var wasVisible = false
     /// Nombres de clase de las piezas del menú (UIKit privado; varía entre versiones).
     private let markers = ["ContextMenu", "Morph", "Platter", "MenuView", "_UIMenu", "GlassMenu", "PopoverView"]
+    /// Piezas fijas de la barra de navegación que también se llaman "Platter": ruido en cada fotograma.
+    private let ignored = ["NavigationBarPlatter"]
 
     func start(tag: String, slow: Bool) {
         guard link == nil else { return }
@@ -53,8 +55,9 @@ final class MenuProbe: NSObject {
 
     /// Las piezas del menú, sin bajar dentro de una ya anotada salvo un nivel (contenedor y panel).
     private func collect(_ view: UIView, window: Int, into lines: inout [String], depth: Int = 0, insideMatch: Int = 0) {
-        guard lines.count < 10 else { return }
+        guard lines.count < 24 else { return }
         let name = String(describing: type(of: view))
+        if ignored.contains(where: { name.contains($0) }) { return }
         let match = markers.contains { name.contains($0) }
         if match {
             let layer = view.layer.presentation() ?? view.layer
