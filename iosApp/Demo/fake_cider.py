@@ -11,7 +11,7 @@ Cider de casa, así que este servidor hace de Cider con respuestas reales grabad
   de Socket.IO que Cider (canal API:Playback; Engine.IO v4 solo por WebSocket, sin token).
 - Lo que no está grabado responde 404 y se anota como "FALTA" en la salida, para grabarlo después
   con record.py.
-- Acepta cualquier token; /api/v2/auth/request aprueba al momento con el token "demo".
+- Acepta cualquier token; /api/v2/auth/request aprueba a los 3 s con el token "demo".
 - POST /demo/reset vuelve a la canción y el segundo del arranque (demo.sh lo llama antes de cada captura).
 """
 import argparse
@@ -26,7 +26,8 @@ import urllib.parse
 from aiohttp import WSMsgType, web
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PUBLIC = {"/api/v2/client/info", "/api/v2/events/catalog", "/api/v2/auth/request"}
+# Como Cider: sin token, /client/info responde 403 UNAUTHORIZED_APP_TOKEN (así lo reconoce la búsqueda del PC).
+PUBLIC = {"/api/v2/events/catalog", "/api/v2/auth/request"}
 
 
 def log(*a):
@@ -210,7 +211,7 @@ def make_app(fx: Fixtures, player: Player) -> web.Application:
     async def auth(request, handler):
         path = request.path
         if path.startswith("/api/") and path not in PUBLIC and not request.headers.get("apptoken"):
-            return web.json_response({"error": "UNAUTHORIZED_APP_TOKEN"}, status=401)
+            return web.json_response({"error": "UNAUTHORIZED_APP_TOKEN"}, status=403)
         response = await handler(request)
         log(f"{request.method:6} {response.status} {request.path_qs}")
         return response
@@ -250,6 +251,7 @@ def make_app(fx: Fixtures, player: Player) -> web.Application:
                 await p.reset()
                 return ok()
             if path == "/api/v2/auth/request":
+                await asyncio.sleep(3)  # como si alguien aprobara en el PC: se ve "Esperando a Cider…"
                 return ok({"token": "demo", "scopes": b.get("scopes", [])})
             if path in ("/api/v2/playback/play", "/api/v2/playback/pause", "/api/v2/playback/toggle",
                         "/api/v2/playback/stop"):

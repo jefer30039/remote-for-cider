@@ -86,7 +86,34 @@ struct ConnectView: View {
                 .padding(.bottom, 40)
             }
         }
-        .task { await search() }
+        .task {
+            if let state = UserDefaults.standard.string(forKey: "demoWelcome") { demo(state) } else { await search() }
+        }
+    }
+
+    /// `-demoWelcome searching|found|waiting|denied|notFound|manual` (CI): cada estado fijo, sin red,
+    /// para las capturas (la app de Android copia esta pantalla).
+    private func demo(_ state: String) {
+        port = "10768"
+        switch state {
+        case "searching":
+            searching = true
+        case "waiting":
+            host = "192.168.0.110"
+            pairing = true
+            message = String(localized: "Allow Remote for Cider in the dialog on your computer.")
+        case "denied":
+            host = "192.168.0.110"
+            message = String(localized: "Cider denied the request.")
+        case "notFound":
+            notFound = true
+        case "manual":
+            notFound = true
+            manual = true
+            host = "192.168.0.110"
+        default:
+            host = "192.168.0.110"
+        }
     }
 
     @ViewBuilder private var statusCard: some View {

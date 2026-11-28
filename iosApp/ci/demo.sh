@@ -13,7 +13,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 DEMO=$HERE/../Demo
 WORK=$(mktemp -d)
 BID=io.github.jefer30039.remoteforcider
-mkdir -p "$OUT"
+mkdir -p "$OUT" "$OUT/bienvenida"
 
 echo "::group::Cider de demostración"
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$DEMO/fixtures.tar.gz.enc" -pass env:DEMO_FIXTURES_KEY \
@@ -27,8 +27,8 @@ done
 "$WORK/venv/bin/python" -I "$DEMO/fake_cider.py" --fixtures "$WORK/fixtures" >> "$OUT/fake-cider.log" 2>&1 &
 SERVER=$!
 trap 'kill $SERVER 2>/dev/null || true' EXIT
-for _ in $(seq 1 30); do curl -sf http://127.0.0.1:10767/api/v2/client/info >/dev/null && break; sleep 0.5; done
-curl -sf http://127.0.0.1:10767/api/v2/client/info
+for _ in $(seq 1 30); do curl -sf -H "apptoken: demo" http://127.0.0.1:10767/api/v2/client/info >/dev/null && break; sleep 0.5; done
+curl -sf -H "apptoken: demo" http://127.0.0.1:10767/api/v2/client/info
 echo "::endgroup::"
 
 echo "::group::Simulador"
@@ -95,6 +95,19 @@ shot 09-buscar-es 8 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab search
 shot 05-conectar-en 5
 xcrun simctl ui "$UDID" appearance dark
 shot 06-biblioteca-albumes-oscuro-es 10 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab library
+xcrun simctl ui "$UDID" appearance light
+# Bienvenida y "Acerca de" en cada estado, claro y oscuro, español e inglés (la app de Android las copia).
+ENGLISH=(-AppleLanguages "(en)" -AppleLocale en_US)
+for scheme in light dark; do
+  xcrun simctl ui "$UDID" appearance $scheme
+  for lang in es en; do
+    if [ $lang = es ]; then L=("${SPANISH[@]}"); else L=("${ENGLISH[@]}"); fi
+    for state in searching found waiting denied notFound manual; do
+      shot "bienvenida/$state-$lang-$scheme" 4 "${L[@]}" -demoWelcome $state
+    done
+    shot "bienvenida/acerca-de-$lang-$scheme" 8 "${CONNECTED[@]}" "${L[@]}" -demoTab library -demoAbout YES
+  done
+done
 xcrun simctl ui "$UDID" appearance light
 video 10-arranque-hasta-reproduccion 10 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES
 video 11-arranque-biblioteca 8 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab library

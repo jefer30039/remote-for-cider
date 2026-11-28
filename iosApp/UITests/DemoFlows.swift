@@ -112,6 +112,22 @@ final class DemoFlows: XCTestCase {
         }
     }
 
+    /// Bienvenida de verdad: busca el PC (el Cider de demostración), emparejar, esperar la aprobación
+    /// (3 s) y entrar en la app. Va la última (alfabético): deja guardada la conexión.
+    func testWelcome() {
+        record("33-bienvenida-emparejar")
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(es)", "-AppleLocale", "es_ES"]
+        app.launch()
+        sleep(4)
+        let pair = app.buttons["pairButton"]
+        if pair.waitForExistence(timeout: 8) {
+            pair.tap()
+            sleep(7)
+        }
+        save("33-bienvenida-dentro")
+    }
+
     /// "Acerca de" desde el menú ⋮ de la biblioteca.
     func testAbout() {
         let app = launch(["-demoTab", "library"])

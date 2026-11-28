@@ -274,6 +274,8 @@ struct ConnectionMenuButton: View {
             Button("Save") { store.changeHost(address.trimmingCharacters(in: .whitespaces)) }
         }
         .sheet(isPresented: $about) { AboutView() }
+        // `-demoAbout YES` (CI): abre "Acerca de" nada más aparecer, para las capturas.
+        .onAppear { if UserDefaults.standard.bool(forKey: "demoAbout") { about = true } }
     }
 }
 
