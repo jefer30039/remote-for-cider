@@ -1,5 +1,5 @@
 # App de iOS: compila shared (XCFramework con SKIE) y la app de SwiftUI en un runner macOS,
-# sube el .ipa sin firmar (se instala con SideStore) y, si está el secreto DEMO_FIXTURES_KEY,
+# sube el .ipa sin firmar (solo al lanzarlo a mano con `ipa`; se instala con SideStore) y, si está el secreto DEMO_FIXTURES_KEY,
 # capturas y vídeos del simulador contra un Cider de demostración (iosApp/Demo).
 name: iOS
 
@@ -11,6 +11,10 @@ on:
       sim_device:
         description: Simulador para las capturas y los recorridos (p. ej. "iPhone 11" para ver una pantalla pequeña con muesca)
         default: iPhone 18 Pro Max
+      ipa:
+        description: Generar el .ipa (shared en release, ~15 min más). Sin él, shared va en debug, que basta para el simulador.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -98,11 +102,21 @@ jobs:
           nohup sh -c "xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b" > build/sim-boot.log 2>&1 &
           echo "Arrancando $SIM_DEVICE: $UDID"
 
+      # Enlazar shared en release tarda ~14 min (10 el del iPhone) y Kotlin/Native no lo guarda en caché:
+      # en cada push va en debug (enlaza en ~2 min, sobra para el simulador) y en release solo al pedir
+      # el .ipa. El proyecto de Xcode apunta a XCFrameworks/release: el de debug se enlaza ahí.
       - name: Shared.xcframework
         run: |
           set -o pipefail
           mkdir -p build
-          ./gradlew :shared:assembleSharedReleaseXCFramework --console=plain --no-configuration-cache -Pkotlin.apple.xcodeCompatibility.nowarn=true 2>&1 | tee build/gradle-xcframework.log
+          if [ "${{ inputs.ipa }}" = "true" ]; then
+            ./gradlew :shared:assembleSharedReleaseXCFramework --console=plain --no-configuration-cache -Pkotlin.apple.xcodeCompatibility.nowarn=true 2>&1 | tee build/gradle-xcframework.log
+          else
+            ./gradlew :shared:assembleSharedDebugXCFramework --console=plain --no-configuration-cache -Pkotlin.apple.xcodeCompatibility.nowarn=true 2>&1 | tee build/gradle-xcframework.log
+            mkdir -p shared/build/XCFrameworks/release
+            rm -rf shared/build/XCFrameworks/release/Shared.xcframework
+            cp -R shared/build/XCFrameworks/debug/Shared.xcframework shared/build/XCFrameworks/release/
+          fi
 
       # Qué ve Swift del framework: cabecera de Objective-C, interfaz de Swift y código que genera SKIE.
       - name: Inspect Shared.xcframework
@@ -137,6 +151,7 @@ jobs:
           test -f build/dd-sim/Build/Products/Debug-iphonesimulator/RemoteForCider.app/RemoteForCider
 
       - name: Build unsigned .ipa
+        if: inputs.ipa
         run: |
           status=0
           xcodebuild -project iosApp/RemoteForCider.xcodeproj -scheme RemoteForCider \
@@ -153,6 +168,7 @@ jobs:
           ls -la build/remote-for-cider-ios-unsigned.ipa
 
       - name: Upload .ipa
+        if: inputs.ipa
         uses: actions/upload-artifact@v4
         with:
           name: remote-for-cider-ios-unsigned
