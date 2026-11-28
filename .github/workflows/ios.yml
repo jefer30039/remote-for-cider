@@ -75,7 +75,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.konan
-          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          # Con el número de ejecución: así se vuelve a guardar con las cachés de bibliotecas que crea
+          # el enlazado (con una clave fija se guardó una vez vacía y no se actualizaba nunca).
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}-${{ github.run_id }}
+          restore-keys: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}-
 
       - uses: actions/setup-python@v5
         with:
@@ -110,12 +113,14 @@ jobs:
           set -o pipefail
           mkdir -p build
           if [ "${{ inputs.ipa }}" = "true" ]; then
-            ./gradlew :shared:assembleSharedReleaseXCFramework --console=plain --no-configuration-cache -Pkotlin.apple.xcodeCompatibility.nowarn=true 2>&1 | tee build/gradle-xcframework.log
+            ./gradlew :shared:assembleSharedReleaseXCFramework --configure-on-demand --console=plain --no-configuration-cache -Pkotlin.apple.xcodeCompatibility.nowarn=true 2>&1 | tee build/gradle-xcframework.log
           else
-            ./gradlew :shared:assembleSharedDebugXCFramework --console=plain --no-configuration-cache -Pkotlin.apple.xcodeCompatibility.nowarn=true 2>&1 | tee build/gradle-xcframework.log
-            mkdir -p shared/build/XCFrameworks/release
+            # Solo el del simulador (el del iPhone tardaba 8,7 min en enlazar y sin .ipa no se usa).
+            ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 --configure-on-demand --console=plain --no-configuration-cache -Pkotlin.apple.xcodeCompatibility.nowarn=true 2>&1 | tee build/gradle-xcframework.log
             rm -rf shared/build/XCFrameworks/release/Shared.xcframework
-            cp -R shared/build/XCFrameworks/debug/Shared.xcframework shared/build/XCFrameworks/release/
+            mkdir -p shared/build/XCFrameworks/release
+            xcodebuild -create-xcframework -framework shared/build/bin/iosSimulatorArm64/debugFramework/Shared.framework \
+              -output shared/build/XCFrameworks/release/Shared.xcframework
           fi
 
       # Qué ve Swift del framework: cabecera de Objective-C, interfaz de Swift y código que genera SKIE.
@@ -125,10 +130,11 @@ jobs:
           F=shared/build/XCFrameworks/release/Shared.xcframework
           mkdir -p build/shared-api
           find "$F" -maxdepth 4 | head -40
-          FW="$F/ios-arm64/Shared.framework"
+          # El del iPhone si está (con .ipa) y si no, el del simulador.
+          FW=$(ls -d "$F"/ios-arm64/Shared.framework "$F"/ios-arm64-simulator/Shared.framework 2>/dev/null | head -1)
           cp -R "$FW/Headers" build/shared-api/ || true
           cp -R "$FW/Modules" build/shared-api/ || true
-          find shared/build -path "*skie*" -name "*.swift" -path "*iosArm64*" | head -400 | xargs -I{} cp {} build/shared-api/ 2>/dev/null || true
+          find shared/build -path "*skie*" -name "*.swift" -path "*ios*Arm64*" | head -400 | xargs -I{} cp {} build/shared-api/ 2>/dev/null || true
           echo "--- Objective-C (albums / request):"
           grep -n "albums\|requestHost\|request(host" "$FW/Headers/Shared.h" | head -20 || true
           echo "--- Swift (albums / request):"
