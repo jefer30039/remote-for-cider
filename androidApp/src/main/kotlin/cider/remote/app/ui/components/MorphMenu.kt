@@ -91,6 +91,15 @@ class MenuMorphAnchor {
      * se quedaba entero encima de la gota.
      */
     var form: () -> ButtonForm by mutableStateOf({ ButtonForm.Rest })
+    /**
+     * Copia del botón que el menú dibuja **en su propia ventana** mientras está a la vista (y mientras tanto
+     * [replaced] es verdadero y el botón de verdad no se dibuja). Con el botón animándose en la ventana principal
+     * y el panel en la del menú, las dos ventanas se redibujaban en cada fotograma por el mismo hilo de render:
+     * al abrir se perdía el 34 % de los fotogramas del menú en vez del 13 %. Sin copia, se usa [form].
+     */
+    var replica: (@Composable () -> Unit)? = null
+    var replaced by mutableStateOf(false)
+        internal set
 }
 
 /** Si está, [GlassMenu] crece desde ese botón en vez de ser un `DropdownMenu`. */
@@ -132,17 +141,21 @@ internal fun MorphMenu(
             shown = true
             if (!drawn) androidx.compose.runtime.snapshotFlow { drawn }.first { it }
             anchor.active = true
-            if (!lite) anchor.form = { morph.buttonForm(anchor, density) }
+            // La ventana del menú ya ha dibujado la copia del botón (en reposo, encima del de verdad): ahora se
+            // puede esconder el de verdad sin que se note.
+            if (!lite) { if (anchor.replica != null) anchor.replaced = true else anchor.form = { morph.buttonForm(anchor, density) } }
             morph.run(open = true, lite = lite)
         } else if (shown) {
             morph.run(open = false, lite = lite)
+            // Primero vuelve el botón de verdad y, cuando ya se ha dibujado, se va la ventana con su copia.
+            if (anchor.replaced) { anchor.replaced = false; repeat(2) { withFrameNanos { } } }
             shown = false
             drawn = false
             anchor.active = false
             anchor.form = { ButtonForm.Rest }
         }
     }
-    DisposableEffect(Unit) { onDispose { anchor.active = false; anchor.form = { ButtonForm.Rest } } }
+    DisposableEffect(Unit) { onDispose { anchor.active = false; anchor.replaced = false; anchor.form = { ButtonForm.Rest } } }
     if (!shown) return
 
     val glass = LocalGlassBackdrop.current
@@ -163,6 +176,22 @@ internal fun MorphMenu(
         ) {
             // Tocar fuera cierra (igual que elegir una fila); sin velo ni desenfoque: iOS no oscurece nada.
             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } })
+
+            // El botón como segunda gota, en esta ventana (ver MenuMorphAnchor.replica). Debajo del panel.
+            val replica = anchor.replica
+            if (!lite && replica != null) Box(
+                Modifier
+                    .offset { val b = anchor.bounds; IntOffset((b.left - root.x).roundToInt(), (b.top - root.y).roundToInt()) }
+                    .graphicsLayer {
+                        val f = morph.buttonForm(anchor, this)
+                        scaleX = f.scale; scaleY = f.scale
+                        translationX = f.dx; translationY = f.dy
+                    },
+            ) {
+                replica()
+                // Tocarlo cierra el menú, como tocar fuera (la copia no atiende toques).
+                Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { onDismiss() } })
+            }
 
             val corner = MenuCorner
             val panel = Modifier

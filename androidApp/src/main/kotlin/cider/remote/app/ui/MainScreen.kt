@@ -811,7 +811,8 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             // Los menús del ⋮ crecen desde él (MorphMenu, como iOS 27): el botón (o la cápsula con Compartir) es
             // otra gota que encoge bajo el menú y vuelve a crecer con un rebote al cerrarlo (headerMenu.form).
             val headerMenu = remember { cider.remote.app.ui.components.MenuMorphAnchor() }
-            val morePhase = moreShown
+            // Mientras el menú está a la vista el botón lo dibuja el propio menú en su ventana (headerMenu.replica).
+            val morePhase = remember(moreShown) { { if (headerMenu.replaced) 0f else moreShown() } }
             val themeLabel = Apple.colors.label
             val moreTint = remember(wide, onCollection, themeLabel) { { if (wide && !onCollection) themeLabel else topLabel.value } }
             Box(
@@ -831,14 +832,22 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                         translationX = f.dx; translationY = f.dy
                     },
             ) {
+                val moreLabel = stringResource(R.string.action_more)
+                val shareLabel = stringResource(R.string.action_share)
                 GlassMoreGroup(
-                    Icons.Outlined.MoreVert, stringResource(R.string.action_more), { opened = current.route is Route.Collection },
-                    AppleIcons.Share, stringResource(R.string.action_share), share,
+                    Icons.Outlined.MoreVert, moreLabel, { opened = current.route is Route.Collection },
+                    AppleIcons.Share, shareLabel, share,
                     // En tablet el de las raíces iba con el color del tema (allí no se muestrea esa zona).
                     // Leído al dibujar (ver el botón de volver).
                     tintAt = moreTint,
                     backdrop = haze, phase = morePhase, grow = shareShown,
                 )
+                headerMenu.replica = {
+                    GlassMoreGroup(
+                        Icons.Outlined.MoreVert, moreLabel, {}, AppleIcons.Share, shareLabel, {},
+                        tintAt = moreTint, backdrop = haze, phase = moreShown, grow = shareShown,
+                    )
+                }
                 androidx.compose.runtime.CompositionLocalProvider(cider.remote.app.ui.components.LocalMenuMorph provides headerMenu) {
                     if (menuRoute != null) PlayMenu(remote, opened == true, { opened = null }, menuRoute.kind, menuRoute.id, menuRoute.title)
                     ConnectionMenu(connection.endpoint.host, onForget, opened == false) { opened = null }
