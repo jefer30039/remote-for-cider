@@ -7,6 +7,8 @@ set -euo pipefail
 APP=$1
 OUT=$2
 XCTESTRUN=${3:-}
+# DEMO_PART=capturas (solo las capturas y vídeos de arranque), recorridos (solo DemoFlows) o todo.
+PART=${DEMO_PART:-todo}
 HERE=$(cd "$(dirname "$0")" && pwd)
 DEMO=$HERE/../Demo
 WORK=$(mktemp -d)
@@ -22,7 +24,7 @@ for i in 1 2 3 4 5; do
   "$WORK/venv/bin/pip" install -q aiohttp && break
   echo "pip falló (intento $i), reintento en 15 s"; sleep 15
 done
-"$WORK/venv/bin/python" -I "$DEMO/fake_cider.py" --fixtures "$WORK/fixtures" > "$OUT/fake-cider.log" 2>&1 &
+"$WORK/venv/bin/python" -I "$DEMO/fake_cider.py" --fixtures "$WORK/fixtures" >> "$OUT/fake-cider.log" 2>&1 &
 SERVER=$!
 trap 'kill $SERVER 2>/dev/null || true' EXIT
 for _ in $(seq 1 30); do curl -sf http://127.0.0.1:10767/api/v2/client/info >/dev/null && break; sleep 0.5; done
@@ -81,6 +83,7 @@ video() {
   echo "vídeo: $name.mp4"
 }
 
+if [ "$PART" != recorridos ]; then
 xcrun simctl ui "$UDID" appearance light
 shot 01-conectar-es 5 "${SPANISH[@]}"
 shot 02-inicio-miniplayer-es 8 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab home
@@ -95,13 +98,14 @@ shot 06-biblioteca-albumes-oscuro-es 10 "${CONNECTED[@]}" "${SPANISH[@]}" -demoT
 xcrun simctl ui "$UDID" appearance light
 video 10-arranque-hasta-reproduccion 10 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES
 video 11-arranque-biblioteca 8 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab library
+fi
 
 # Recorridos de DemoFlows, todos en una sola tanda de xcodebuild (cada lanzamiento gastaba ~2 min en
 # preparar las pruebas). Cada prueba pide su vídeo con archivos en $OUT/.flow (ver DemoFlows.record):
 # `start` con el nombre → se reinicia el Cider de demostración, se empieza a grabar y se crea
 # `recording`; `stop` → se para la grabación y se borra `recording`. Van en orden alfabético:
 # testTintedGlass, que deja Liquid Glass teñido, es la última.
-if [ -n "$XCTESTRUN" ]; then
+if [ -n "$XCTESTRUN" ] && [ "$PART" != capturas ]; then
   FLOW="$OUT/.flow"
   rm -rf "$FLOW"; mkdir -p "$FLOW"
   (
@@ -138,7 +142,7 @@ fi
 
 # Registro de la app (println de shared incluido) para depurar lo que no se ve.
 xcrun simctl spawn "$UDID" log show --last 20m --style compact \
-  --predicate "process == \"RemoteForCider\"" > "$OUT/app.log" 2>&1 || true
+  --predicate "process == \"RemoteForCider\"" > "$OUT/app$([ "$PART" = todo ] || echo "-$PART").log" 2>&1 || true
 # Informes de cierre de la app (el simulador los deja en los del Mac).
 mkdir -p "$OUT/cierres"
 cp ~/Library/Logs/DiagnosticReports/RemoteForCider* "$OUT/cierres/" 2>/dev/null || true

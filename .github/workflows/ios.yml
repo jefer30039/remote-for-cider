@@ -21,6 +21,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Pruebas de shared en Linux, en paralelo con la compilación de iOS (en el Mac tardaban 14 min antes de compilar).
+  jvm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Shared tests (JVM)
+        run: ./gradlew :shared:jvmTest --console=plain --no-configuration-cache
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jvm-test-reports
+          path: shared/build/reports
+          retention-days: 7
+
   ios:
     # Imagen de Xcode 27 (macOS 27, SDK de iOS 27). Es el runner estándar, gratis en repositorios
     # públicos; NO usar xcode-27-xlarge (runner grande, se cobra aunque el repositorio sea público).
@@ -38,7 +61,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Por defecto solo la rama principal guarda la caché de Gradle: en `ios` se compilaba shared
+      # entero en cada ejecución (13 min el XCFramework).
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       - name: Cache Kotlin/Native
         uses: actions/cache@v4
@@ -70,9 +97,6 @@ jobs:
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
           nohup sh -c "xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b" > build/sim-boot.log 2>&1 &
           echo "Arrancando $SIM_DEVICE: $UDID"
-
-      - name: Shared tests (JVM)
-        run: ./gradlew :shared:jvmTest --console=plain --no-configuration-cache -Pkotlin.apple.xcodeCompatibility.nowarn=true
 
       - name: Shared.xcframework
         run: |
@@ -128,17 +152,6 @@ jobs:
           (cd build/ipa && zip -qry ../remote-for-cider-ios-unsigned.ipa Payload)
           ls -la build/remote-for-cider-ios-unsigned.ipa
 
-      - name: Simulator screenshots and videos (demo Cider)
-        env:
-          DEMO_FIXTURES_KEY: ${{ secrets.DEMO_FIXTURES_KEY }}
-        run: |
-          if [ -z "$DEMO_FIXTURES_KEY" ]; then
-            echo "No DEMO_FIXTURES_KEY secret: skipping the demo screenshots."
-            exit 0
-          fi
-          iosApp/ci/demo.sh build/dd-sim/Build/Products/Debug-iphonesimulator/RemoteForCider.app build/demo \
-            "$(ls build/dd-sim/Build/Products/*.xctestrun | head -1)"
-
       - name: Upload .ipa
         uses: actions/upload-artifact@v4
         with:
@@ -146,8 +159,38 @@ jobs:
           path: build/remote-for-cider-ios-unsigned.ipa
           retention-days: 30
 
+      # Primero las capturas (artefacto pequeño, listo enseguida) y luego los recorridos con vídeo.
+      - name: Simulator screenshots (demo Cider)
+        env:
+          DEMO_FIXTURES_KEY: ${{ secrets.DEMO_FIXTURES_KEY }}
+          DEMO_PART: capturas
+        run: |
+          if [ -z "$DEMO_FIXTURES_KEY" ]; then
+            echo "No DEMO_FIXTURES_KEY secret: skipping the demo screenshots."
+            exit 0
+          fi
+          iosApp/ci/demo.sh build/dd-sim/Build/Products/Debug-iphonesimulator/RemoteForCider.app build/capturas
+
       # Muestran la biblioteca del usuario y letras: 7 días y se borran solos.
-      - name: Upload screenshots and videos
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-screenshots
+          path: build/capturas
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Simulator flows with videos (demo Cider)
+        env:
+          DEMO_FIXTURES_KEY: ${{ secrets.DEMO_FIXTURES_KEY }}
+          DEMO_PART: recorridos
+        run: |
+          if [ -z "$DEMO_FIXTURES_KEY" ]; then exit 0; fi
+          iosApp/ci/demo.sh build/dd-sim/Build/Products/Debug-iphonesimulator/RemoteForCider.app build/demo \
+            "$(ls build/dd-sim/Build/Products/*.xctestrun | head -1)"
+
+      - name: Upload flows and videos
         if: always()
         uses: actions/upload-artifact@v4
         with:
