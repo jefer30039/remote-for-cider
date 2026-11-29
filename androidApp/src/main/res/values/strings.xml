@@ -39,8 +39,8 @@
     <string name="update_up_to_date">You have the latest version.</string>
     <string name="update_check_failed">Couldn\'t reach GitHub.</string>
     <string name="update_check_now">Check Now</string>
-    <string name="update_toggle">Check for updates daily</string>
-    <string name="update_toggle_hint">Asks GitHub once a day for the latest release. Nothing else is sent.</string>
+    <string name="update_toggle">Check for updates on launch</string>
+    <string name="update_toggle_hint">Asks GitHub for the latest release each time you open the app. Nothing else is sent.</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_close">Close</string>

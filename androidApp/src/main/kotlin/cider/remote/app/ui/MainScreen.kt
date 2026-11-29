@@ -771,12 +771,22 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         var bannerShowing by remember { mutableStateOf(false) }
         // Aviso de actualización: una vez por versión, una cápsula de vidrio pegada a la barra de estado (como el
         // aviso de los AirPods de iOS).
+        // En tablet (pedido del usuario), a la izquierda del ⋮ y centrada con él; si entre la barra de pestañas y el ⋮
+        // no cabe (tablet en vertical), debajo del ⋮ alineada a su derecha.
+        val besideMore = wide && with(density) {
+            (rootSize.width - wideBarPx) / 2f - (SideMargin + 40.dp + 10.dp + 8.dp).toPx() >= 240.dp.toPx()
+        }
         cider.remote.app.ui.components.UpdateBanner(
-            updateStatus.update, updateStatus.announced, haze, top = if (wide) top + 63.dp else top + 6.dp,
+            updateStatus.update, updateStatus.announced, haze,
+            top = when { besideMore -> top + 13.dp + 20.dp - 27.dp; wide -> top + 63.dp; else -> top + 6.dp },
             onShown = { u -> navScope.launch { updates.markAnnounced(u.version) } },
             onOpen = { bannerUpdate = it },
             onVisible = { bannerShowing = it },
-            modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = SideMargin),
+            modifier = when {
+                besideMore -> Modifier.align(Alignment.TopEnd).padding(end = SideMargin + 40.dp + 10.dp)
+                wide -> Modifier.align(Alignment.TopEnd).padding(end = SideMargin)
+                else -> Modifier.align(Alignment.TopCenter).padding(horizontal = SideMargin)
+            },
         )
         bannerUpdate?.let { cider.remote.app.ui.components.UpdateDialog(it) { bannerUpdate = null } }
         val rootMenu: (PageEntry) -> Boolean = { !it.nested && it.route != Route.Search }

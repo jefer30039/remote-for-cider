@@ -1,5 +1,7 @@
 package cider.remote.app.ui
 
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 import android.Manifest
 import android.content.pm.ActivityInfo
 import android.os.Build
@@ -61,6 +63,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.session.onAppForeground()
+        // Busca actualizaciones cada vez que se abre la app (también al volver de segundo plano).
+        lifecycleScope.launch { app.updates.checkIfDue() }
     }
 
     override fun onStop() {
@@ -72,7 +76,6 @@ class MainActivity : ComponentActivity() {
     private fun Root() {
         val session = app.session
         val state by session.state.collectAsStateWithLifecycle()
-        LaunchedEffect(Unit) { app.updates.checkIfDue() }
         when (val s = state) {
             SessionState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()

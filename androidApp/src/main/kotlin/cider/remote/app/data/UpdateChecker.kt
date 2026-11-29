@@ -70,7 +70,11 @@ class UpdateChecker(private val context: Context, private val http: HttpClient) 
         context.updateStore.edit { it[announcedVersion] = version }
     }
 
-    /** Comprueba si está activado y la última consulta tiene más de un día. */
+    /**
+     * Al abrir la app (cada vez que pasa a primer plano, pedido del usuario; antes, una vez al día), si está
+     * activado. Solo se salta si la última consulta fue hace menos de un minuto: al entrar y salir seguido no se
+     * pregunta a GitHub cada vez (sin sesión permite 60 consultas por hora).
+     */
     suspend fun checkIfDue() {
         val prefs = context.updateStore.data.first()
         if (prefs[enabled] == false) return
@@ -116,7 +120,7 @@ class UpdateChecker(private val context: Context, private val http: HttpClient) 
     companion object {
         const val REPO_URL = "https://github.com/jefer30039/remote-for-cider"
         private const val LATEST_URL = "https://api.github.com/repos/jefer30039/remote-for-cider/releases/latest"
-        private const val CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
+        private const val CHECK_INTERVAL_MS = 60L * 1000
 
         /** Compara "1.2.10" con "1.2.9" por tramos numéricos; los sufijos no numéricos cuentan como 0. */
         fun compareVersions(a: String, b: String): Int {

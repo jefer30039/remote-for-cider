@@ -39,8 +39,8 @@
     <string name="update_up_to_date">Tienes la última versión.</string>
     <string name="update_check_failed">No se pudo consultar GitHub.</string>
     <string name="update_check_now">Comprobar ahora</string>
-    <string name="update_toggle">Comprobar actualizaciones a diario</string>
-    <string name="update_toggle_hint">Consulta GitHub una vez al día por la última versión. No se envía nada más.</string>
+    <string name="update_toggle">Buscar actualizaciones al abrir</string>
+    <string name="update_toggle_hint">Consulta GitHub por la última versión cada vez que abres la app. No se envía nada más.</string>
     <string name="action_save">Guardar</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_close">Cerrar</string>
