@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// Aviso de actualización como el de Android (UpdateBanner.kt): una sola vez por versión, a los
-/// 1,5 s de abrir la app baja una cápsula pequeña de vidrio bajo la fila de botones, con un círculo
-/// de acento y "Actualización disponible: X". Muelle al entrar con fundido; se va sola a los 6 s o
+/// 1,5 s de abrir la app baja una cápsula pequeña de vidrio bajo la fila de botones, con el icono de
+/// descarga en azul de acento y "Actualización disponible: X". Muelle al entrar con fundido; como
+/// mucho 6 s en pantalla contando la entrada, o
 /// deslizándola hacia arriba; tocarla hace lo mismo que la fila del menú (abre SideStore). No
 /// bloquea ni oscurece nada. Con "Reducir transparencia", superficie lisa en vez de vidrio.
 struct UpdateBanner: View {
@@ -16,21 +17,24 @@ struct UpdateBanner: View {
         ZStack(alignment: .top) {
             if let update = shown {
                 Button { updates.install(update); hide() } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "arrow.down")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 26, height: 26)
-                            .background(Circle().fill(Color.appAccent))
+                    HStack(spacing: 8) {
+                        Image(uiImage: UpdateIcon.image)
+                            .renderingMode(.template)
+                            .resizable()
+                            .frame(width: 20, height: 20)
+                            .foregroundStyle(Color.appAccent)
                         Text("Update Available: \(update.version)")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.system(size: 15))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                     }
-                    .padding(.leading, 6)
-                    .padding(.trailing, 14)
-                    .frame(height: 38)
+                    // Como Android: 40 de alto, 12 a la izquierda y 16 a la derecha, ancho según el texto.
+                    .padding(.leading, 12)
+                    .padding(.trailing, 16)
+                    .frame(height: 40)
+                    .fixedSize(horizontal: true, vertical: false)
                     .modifier(BannerSurface(plain: reduceTransparency))
+                    .shadow(color: .black.opacity(0.22), radius: 10, y: 2)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("updateBanner")
@@ -58,7 +62,8 @@ struct UpdateBanner: View {
             drag = 0
             // ζ 0,8 y rigidez 300, como en Android.
             withAnimation(.interpolatingSpring(stiffness: 300, damping: 2 * 0.8 * (300).squareRoot())) { shown = update }
-            try? await Task.sleep(for: .seconds(6))
+            // Como mucho 6 s en pantalla contando la entrada: empieza a irse a los 5,6 s (0,3 s de salida).
+            try? await Task.sleep(for: .seconds(5.6))
             hide()
         }
     }
@@ -73,9 +78,7 @@ private struct BannerSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         if plain {
-            content
-                .background(Capsule().fill(Color(.secondarySystemBackground)))
-                .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+            content.background(Capsule().fill(Color(.secondarySystemBackground)))
         } else {
             content.glassEffect(.regular.interactive(), in: .capsule)
         }
@@ -94,4 +97,33 @@ struct UpdateDot: View {
                 .accessibilityHidden(true)
         }
     }
+}
+
+/// Icono de actualizar de Android (UpdateBanner.kt): bandeja abierta con flecha hacia abajo, trazo fino
+/// en una caja de 24 (flecha de 3 a 15, punta 7,10 → 12,15 → 17,10; bandeja M4 14 v3 a3 3 0 0 0 3 3
+/// h10 a3 3 0 0 0 3 −3 v−3). Imagen de plantilla para la cápsula y para la fila del menú (los menús del
+/// sistema solo aceptan imágenes).
+enum UpdateIcon {
+    static let image: UIImage = {
+        let size: CGFloat = 24, scale: CGFloat = 3
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format)
+        let image = renderer.image { _ in
+            let path = UIBezierPath()
+            path.move(to: CGPoint(x: 12, y: 3)); path.addLine(to: CGPoint(x: 12, y: 15))
+            path.move(to: CGPoint(x: 7, y: 10)); path.addLine(to: CGPoint(x: 12, y: 15)); path.addLine(to: CGPoint(x: 17, y: 10))
+            path.move(to: CGPoint(x: 4, y: 14)); path.addLine(to: CGPoint(x: 4, y: 17))
+            path.addArc(withCenter: CGPoint(x: 7, y: 17), radius: 3, startAngle: .pi, endAngle: .pi / 2, clockwise: false)
+            path.addLine(to: CGPoint(x: 17, y: 20))
+            path.addArc(withCenter: CGPoint(x: 17, y: 17), radius: 3, startAngle: .pi / 2, endAngle: 0, clockwise: false)
+            path.addLine(to: CGPoint(x: 20, y: 14))
+            path.lineWidth = 1.6
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            UIColor.black.setStroke()
+            path.stroke()
+        }
+        return image.withRenderingMode(.alwaysTemplate)
+    }()
 }

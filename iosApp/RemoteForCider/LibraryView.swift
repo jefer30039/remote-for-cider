@@ -245,8 +245,8 @@ struct ConnectionMenuButton: View {
         Menu {
             if let update = Updates.shared.update {
                 Section {
-                    Button("Update Available: \(update.version)", systemImage: "arrow.down.circle") {
-                        Updates.shared.install(update)
+                    Button { Updates.shared.install(update) } label: {
+                        Label { Text("Update Available: \(update.version)") } icon: { Image(uiImage: UpdateIcon.image) }
                     }
                 }
             }
@@ -269,7 +269,9 @@ struct ConnectionMenuButton: View {
         } label: {
             Image(systemName: "ellipsis")
                 // Punto rojo mientras haya una versión nueva (como Android).
-                .overlay(alignment: .topTrailing) { UpdateDot().offset(x: 7, y: -7) }
+                // Pegado a la esquina superior derecha del botón de vidrio (círculo de ~44 pt alrededor del
+                // icono), 1 pt hacia fuera, como en Android.
+                .overlay(alignment: .center) { UpdateDot().offset(x: 16.5, y: -16.5) }
         }
         // Sin el color de acento (como Android): en el color del texto.
         .tint(.primary)
@@ -318,7 +320,7 @@ struct AboutView: View {
                         Button {
                             updates.install(update)
                         } label: {
-                            Label("Update to \(update.version)", systemImage: "arrow.down.circle.fill")
+                            Label { Text("Update to \(update.version)") } icon: { Image(uiImage: UpdateIcon.image) }
                         }
                         .accessibilityIdentifier("installUpdate")
                         SwiftUI.Link(destination: update.pageUrl) {
