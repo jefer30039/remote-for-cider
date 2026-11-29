@@ -957,6 +957,12 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
                                         route.artwork, 400.dp, Modifier.fillMaxWidth().aspectRatio(1f), shape = androidx.compose.ui.graphics.RectangleShape,
                                         px = 400, preview = null,
                                     )
+                                    // La carátula fija solo ocupa el cuadrado de arriba y el degradado general de la
+                                    // cabecera (3:4) va por la mitad a esa altura: mientras no llega el fotograma del
+                                    // vídeo, su borde inferior se veía como una línea recta (lo vio el usuario al abrir).
+                                    // Con su propio degradado se funde del todo con el fondo justo en ese borde; el
+                                    // fotograma y el vídeo lo tapan al llegar.
+                                    Box(Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer().drawBehind { drawRect(fadeInto(bgShown.value, from = 0.5f)) })
                                     if (tallPreview != null) AsyncImage(
                                         model = coil3.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
                                             .data(tallPreview.sized(1200, 1600)).crossfade(250).build(),
