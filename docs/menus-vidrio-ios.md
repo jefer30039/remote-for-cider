@@ -576,6 +576,9 @@ Encaja con `ρ = ρ₀ + (1 − ρ₀)·(1 − smoothstep(0,55; 1,0; p))`. El cu
 
 ### 12.8 Ajustes para MorphMenu
 
+> **Descartado en parte por el usuario (2026-11-28, commit 29a8a99).** Con las dos gotas de iOS (el botón que encoge a 11 dp y el panel que nace de 18 dp) el vidrio pequeño no se distinguía sobre fondo claro y al usuario le parecía que el menú "desaparece unos momentos". Pidió que **el botón cambie de forma sin dejar de verse**: en la app el vidrio es una sola forma que va del rectángulo del botón al del panel y vuelve a él, con sombra todo el recorrido, en **todos** los menús de vidrio y con esquinas de 31 dp. Se conservan los muelles (abrir `spring(0.75, 321)`, cerrar `spring(0.8, 165)`) y la caída. Los puntos 1, 3 y 4 de abajo (gota de 18 dp y botón como segunda gota) no se aplican; el resto sirve como referencia. Ver CLAUDE.md, "Menús de vidrio".
+
+
 Ordenados por cuánto se notan. Todo se lee al dibujar o al colocar, como ahora. ms = desde que empieza la animación.
 
 1. **Muelle y forma de crecer.** Hoy hay escala `s₀ + (1 − s₀)·raw^0,55` con `spring(0.76f, 289f)`, más el "held".
