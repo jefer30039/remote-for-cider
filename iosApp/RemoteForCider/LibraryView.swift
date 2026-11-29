@@ -1,5 +1,6 @@
 import Shared
 import SwiftUI
+import UIKit
 
 /// Biblioteca de Apple Music en iOS 26: fijados arriba (de 3 en 3), las categorías (Playlists,
 /// Artistas, Álbumes, Canciones) y "Agregado recientemente" en dos columnas. Apple da hasta 150
@@ -241,6 +242,9 @@ struct ConnectionMenuButton: View {
     @State private var address = ""
     @State private var about = false
 
+    private static let forgetIcon = UIImage(systemName: "xmark.circle")!
+        .withTintColor(.systemRed, renderingMode: .alwaysOriginal)
+
     var body: some View {
         Menu {
             if let update = Updates.shared.update {
@@ -260,8 +264,10 @@ struct ConnectionMenuButton: View {
                 address = store.connection?.host ?? ""
                 editing = true
             }
-            Button("Forget This Computer", systemImage: "xmark.circle", role: .destructive) {
-                store.forget()
+            Button(role: .destructive) { store.forget() } label: {
+                // El `.tint(.primary)` del menú pintaría el icono del color del texto; con el rojo fijado
+                // en la imagen va rojo como el texto (como Android).
+                Label { Text("Forget This Computer") } icon: { Image(uiImage: Self.forgetIcon) }
             }
             Section {
                 Button("About Remote for Cider", systemImage: "info.circle") { about = true }
