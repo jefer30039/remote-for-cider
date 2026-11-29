@@ -308,7 +308,11 @@ final class DemoFlows: XCTestCase {
         let app = launch(["-demoTab", "library", "-demoAppVersion", "0.0.1"])
         let menu = app.buttons["connectionMenu"]
         guard menu.waitForExistence(timeout: 10) else { return }
+        // El aviso baja ~1,5 s después de encontrar la versión y se va a los 6 s.
+        sleep(3)
+        save("79b-aviso-actualizacion")
         sleep(6)
+        save("79c-punto-actualizacion")
         menu.tap()
         sleep(1)
         save("79a-menu-actualizacion")

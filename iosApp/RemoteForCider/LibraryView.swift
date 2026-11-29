@@ -268,6 +268,8 @@ struct ConnectionMenuButton: View {
             }
         } label: {
             Image(systemName: "ellipsis")
+                // Punto rojo mientras haya una versión nueva (como Android).
+                .overlay(alignment: .topTrailing) { UpdateDot().offset(x: 7, y: -7) }
         }
         // Sin el color de acento (como Android): en el color del texto.
         .tint(.primary)

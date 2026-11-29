@@ -54,6 +54,8 @@ struct MainTabs: View {
                 })
         }
         .environment(sheet)
+        // Aviso de actualización (una vez por versión): flota bajo la fila de botones, sin tapar nada.
+        .overlay(alignment: .top) { UpdateBanner() }
     }
 
     private func path(_ tab: AppTab) -> Binding<[Route]> {
