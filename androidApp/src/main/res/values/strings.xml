@@ -234,4 +234,6 @@
     <string name="about_report">Report a Problem</string>
     <string name="about_legal">Unofficial remote for Cider. Not affiliated with Cider Collective or Apple. Apple Music, Apple Digital Master and Apple Lossless are trademarks of Apple Inc.; Dolby Atmos is a trademark of Dolby Laboratories. MIT License © Jeferson Marín.</string>
     <string name="action_done">Done</string>
+    <string name="update_banner_title">Update available</string>
+    <string name="update_banner_version">Version %1$s</string>
 </resources>

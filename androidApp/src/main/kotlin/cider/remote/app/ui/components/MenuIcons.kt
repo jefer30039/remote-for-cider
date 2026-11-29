@@ -64,8 +64,8 @@ object MenuIcons {
     /** Lucide «unlink». */
     val Unlink: ImageVector by lazy { icon("Unlink", "m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71", "m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71", "M8 2L8 5", "M2 8L5 8", "M16 19L16 22", "M19 16L22 16") }
 
-    /** Lucide «circle-arrow-down». */
-    val Update: ImageVector by lazy { icon("Update", "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "M12 8v8", "m8 12 4 4 4-4") }
+    /** Bandeja con flecha hacia abajo (actualizar), dibujada con el trazo de Lucide a partir de la referencia del usuario. */
+    val Update: ImageVector by lazy { icon("Update", "M12 3v12", "m7 10 5 5 5-5", "M4 14v3a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-3") }
 
     /** Lucide «gauge». */
     val Performance: ImageVector by lazy { icon("Performance", "m12 14 4-4", "M3.34 19a10 10 0 1 1 17.32 0") }

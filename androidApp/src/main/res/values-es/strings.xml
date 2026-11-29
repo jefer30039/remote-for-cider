@@ -236,4 +236,6 @@
     <string name="about_report">Informar de un problema</string>
     <string name="about_legal">Mando no oficial para Cider. Sin relación con Cider Collective ni con Apple. Apple Music, Apple Digital Master y Apple Lossless son marcas de Apple Inc.; Dolby Atmos es una marca de Dolby Laboratories. Licencia MIT © Jeferson Marín.</string>
     <string name="action_done">Listo</string>
+    <string name="update_banner_title">Actualización disponible</string>
+    <string name="update_banner_version">Versión %1$s</string>
 </resources>

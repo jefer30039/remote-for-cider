@@ -768,11 +768,14 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         val updates = androidx.compose.ui.platform.LocalContext.current.app.updates
         val updateStatus by updates.status.collectAsStateWithLifecycle(cider.remote.app.data.UpdateStatus(true, 0L, null))
         var bannerUpdate by remember { mutableStateOf<cider.remote.app.data.Update?>(null) }
-        // Aviso de actualización: una vez por versión, una cápsula de vidrio arriba bajo la fila de los botones.
+        var bannerShowing by remember { mutableStateOf(false) }
+        // Aviso de actualización: una vez por versión, una cápsula de vidrio pegada a la barra de estado (como el
+        // aviso de los AirPods de iOS).
         cider.remote.app.ui.components.UpdateBanner(
-            updateStatus.update, updateStatus.announced, haze, top = top + 64.dp,
+            updateStatus.update, updateStatus.announced, haze, top = if (wide) top + 63.dp else top + 6.dp,
             onShown = { u -> navScope.launch { updates.markAnnounced(u.version) } },
             onOpen = { bannerUpdate = it },
+            onVisible = { bannerShowing = it },
             modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = SideMargin),
         )
         bannerUpdate?.let { cider.remote.app.ui.components.UpdateDialog(it) { bannerUpdate = null } }
@@ -848,7 +851,8 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                     tintAt = moreTint,
                     backdrop = haze, phase = morePhase, grow = shareShown,
                 )
-                if (updateStatus.update != null) Box(
+                // Azul, y solo cuando la cápsula ya se fue (mientras esperaba o estaba a la vista, no).
+                if (updateStatus.update != null && updateStatus.announced && !bannerShowing) Box(
                     Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-1).dp).size(11.dp)
                         .graphicsLayer { alpha = if (headerMenu.replaced) 0f else rootShown() }
                         .background(Color.White, CircleShape).padding(1.5.dp).background(UpdateDot, CircleShape),
@@ -1169,5 +1173,5 @@ private fun TabBar(
     }
 }
 
-/** Punto de actualización del ⋮ (rojo de las insignias de iOS). */
-private val UpdateDot = Color(0xFFFF3B30)
+/** Punto de actualización del ⋮ (el azul de acento, pedido del usuario). */
+private val UpdateDot = Color(0xFF0090FC)
