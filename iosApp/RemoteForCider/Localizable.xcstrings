@@ -231,6 +231,16 @@
         }
       }
     },
+    "Asks GitHub for the latest release each time you open the app. Nothing else is sent. Updates install with SideStore.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta GitHub por la última versión cada vez que abres la app. No se envía nada más. Las actualizaciones se instalan con SideStore."
+          }
+        }
+      }
+    },
     "AutoMix": {
       "localizations": {
         "es": {
@@ -327,6 +337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Buscar actualizaciones automáticamente"
+          }
+        }
+      }
+    },
+    "Check for updates on launch": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar actualizaciones al abrir"
           }
         }
       }

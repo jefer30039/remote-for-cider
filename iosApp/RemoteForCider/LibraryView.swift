@@ -327,7 +327,7 @@ struct AboutView: View {
                             Label("What's New", systemImage: "doc.text")
                         }
                     }
-                    Toggle("Check for Updates Automatically", isOn: $updates.enabled)
+                    Toggle("Check for updates on launch", isOn: $updates.enabled)
                     Button {
                         Task { await updates.check() }
                     } label: {
@@ -347,7 +347,7 @@ struct AboutView: View {
                 } header: {
                     Text("Updates")
                 } footer: {
-                    Text("Updates install with SideStore.")
+                    Text("Asks GitHub for the latest release each time you open the app. Nothing else is sent. Updates install with SideStore.")
                 }
                 Section {
                     SwiftUI.Link(destination: Self.repo) {

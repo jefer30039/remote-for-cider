@@ -9,6 +9,7 @@ import SwiftUI
 /// Mientras espera o está a la vista, el punto del ⋮ no sale (`Updates.bannerActive`).
 struct UpdateBanner: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var shown: AppUpdate?
     @State private var drag: CGFloat = 0
     private let updates = Updates.shared
@@ -59,7 +60,7 @@ struct UpdateBanner: View {
                         }
                 )
                 .transition(.move(edge: .top).combined(with: .opacity))
-                .padding(.top, 6)
+                .modifier(BannerPlacement(regular: sizeClass == .regular))
             }
         }
         .frame(maxWidth: .infinity, alignment: .top)
@@ -86,6 +87,40 @@ struct UpdateBanner: View {
 
     private func hide() {
         withAnimation(.smooth(duration: 0.3)) { shown = nil }
+    }
+}
+
+/// Dónde va la cápsula. iPhone: centrada, pegada a la barra de estado (top + 6). iPad (como la tablet
+/// de Android): a la izquierda del ⋮ (borde derecho a 10 pt de él) y centrada en vertical con él; si
+/// entre la barra de pestañas de arriba y el ⋮ no cabe (iPad en vertical), debajo del ⋮ alineada a su
+/// derecha. El ⋮ de la barra de navegación del iPad: 44 pt a 20 pt del borde, centro ~26 pt bajo el área segura.
+private struct BannerPlacement: ViewModifier {
+    let regular: Bool
+    private static let buttonSize: CGFloat = 44
+    private static let edge: CGFloat = 20
+    private static let buttonCenter: CGFloat = 26
+    private static let tabBarWidth: CGFloat = 560
+
+    func body(content: Content) -> some View {
+        if !regular {
+            content.padding(.top, 6)
+        } else {
+            GeometryReader { geo in
+                // Lo libre a la derecha de la barra de pestañas (centrada arriba) hasta el ⋮.
+                let free = (geo.size.width - Self.tabBarWidth) / 2 - Self.edge - Self.buttonSize - 10
+                if free >= 340 {
+                    content
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.trailing, Self.edge + Self.buttonSize + 10)
+                        .frame(height: Self.buttonCenter * 2, alignment: .center)
+                } else {
+                    content
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(.trailing, Self.edge)
+                        .padding(.top, Self.buttonCenter + Self.buttonSize / 2 + 8)
+                }
+            }
+        }
     }
 }
 

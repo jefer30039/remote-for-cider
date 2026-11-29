@@ -9,8 +9,8 @@ struct AppUpdate: Equatable, Codable {
     let ipaUrl: URL
 }
 
-/// Actualizaciones de la app de iOS, como el comprobador de Android: como mucho una vez al día al
-/// abrir la app pregunta a GitHub por las releases y, si hay una con `.ipa` y versión mayor que la
+/// Actualizaciones de la app de iOS, como el comprobador de Android: cada vez que se abre la app (como
+/// mucho una vez por minuto) pregunta a GitHub por las releases y, si hay una con `.ipa` y versión mayor que la
 /// instalada, la anuncia en el menú ⋮ y en "Acerca de". Se puede desactivar.
 /// iOS no deja instalar desde la app: "Actualizar" abre SideStore con el enlace del `.ipa`
 /// (`sidestore://install?url=…`) y, si SideStore no está, la página de la release.
@@ -24,7 +24,9 @@ final class Updates {
 
     private static let releasesUrl = URL(string: "https://api.github.com/repos/jefer30039/remote-for-cider/releases?per_page=30")!
     static let repoUrl = URL(string: "https://github.com/jefer30039/remote-for-cider")!
-    private static let interval: TimeInterval = 24 * 60 * 60
+    /// Se comprueba cada vez que se abre la app (también al volver de segundo plano); solo se salta si
+    /// la última fue hace menos de un minuto (GitHub da 60 consultas por hora sin sesión).
+    private static let interval: TimeInterval = 60
     private let defaults = UserDefaults.standard
 
     private(set) var update: AppUpdate?
@@ -63,7 +65,7 @@ final class Updates {
         }
     }
 
-    /// Al abrir la app: comprueba si está activado y la última vez fue hace más de un día.
+    /// Al abrir la app o volver a ella: comprueba si está activado y la última vez fue hace más de un minuto.
     func checkIfDue() {
         guard enabled else { return }
         let last = defaults.double(forKey: "updates.lastCheck")
