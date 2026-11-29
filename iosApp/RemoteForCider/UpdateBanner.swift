@@ -91,9 +91,9 @@ struct UpdateBanner: View {
 }
 
 /// Dónde va la cápsula. iPhone: centrada, pegada a la barra de estado (top + 6). iPad (como la tablet
-/// de Android): a la izquierda del ⋮ (borde derecho a 10 pt de él) y centrada en vertical con él; si
-/// entre la barra de pestañas de arriba y el ⋮ no cabe (iPad en vertical), debajo del ⋮ alineada a su
-/// derecha. El ⋮ de la barra de navegación del iPad: 44 pt a 20 pt del borde, centro ~26 pt bajo el área segura.
+/// de Android): en horizontal, a la izquierda del ⋮ (borde derecho a 10 pt de él) y centrada en
+/// vertical con él; si entre la barra de pestañas de arriba y el ⋮ no cabe (iPad en vertical), centrada
+/// bajo la barra de pestañas. El ⋮ de la barra de navegación del iPad: 44 pt a 20 pt del borde, centro ~26 pt bajo el área segura.
 private struct BannerPlacement: ViewModifier {
     let regular: Bool
     private static let buttonSize: CGFloat = 44
@@ -114,9 +114,9 @@ private struct BannerPlacement: ViewModifier {
                         .padding(.trailing, Self.edge + Self.buttonSize + 10)
                         .frame(height: Self.buttonCenter * 2, alignment: .center)
                 } else {
+                    // iPad en vertical: centrada bajo la barra de pestañas de arriba.
                     content
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.trailing, Self.edge)
+                        .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.top, Self.buttonCenter + Self.buttonSize / 2 + 8)
                 }
             }
