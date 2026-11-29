@@ -95,6 +95,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import cider.remote.app.ui.AppleIcons
 import cider.remote.app.ui.Route
 import cider.remote.app.ui.components.AnimatedCover
+import cider.remote.app.ui.components.MenuIcons
 import cider.remote.app.ui.components.LightStatusBarIcons
 import cider.remote.app.ui.components.asBackground
 import cider.remote.app.ui.components.pageBackground
@@ -568,10 +569,10 @@ fun PlayMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
         }
     }
     GlassMenu(expanded, onDismiss, width = 240.dp) {
-        MenuRow(AppleIcons.Play, stringResource(R.string.action_play)) { run { remote.api.playCollection(type, id) } }
-        MenuRow(Icons.AutoMirrored.Rounded.PlaylistPlay, stringResource(R.string.action_play_next)) { run { remote.api.queueAddNext(type, id) } }
-        MenuRow(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.action_play_last)) { run { remote.api.queueAddLater(type, id) } }
-        if (type == "library-playlists") MenuRow(Icons.Filled.Edit, stringResource(R.string.playlist_rename)) { onDismiss(); renaming = true }
+        MenuRow(MenuIcons.Play, stringResource(R.string.action_play)) { run { remote.api.playCollection(type, id) } }
+        MenuRow(MenuIcons.PlayNext, stringResource(R.string.action_play_next)) { run { remote.api.queueAddNext(type, id) } }
+        MenuRow(MenuIcons.PlayLast, stringResource(R.string.action_play_last)) { run { remote.api.queueAddLater(type, id) } }
+        if (type == "library-playlists") MenuRow(MenuIcons.Edit, stringResource(R.string.playlist_rename)) { onDismiss(); renaming = true }
     }
 }
 

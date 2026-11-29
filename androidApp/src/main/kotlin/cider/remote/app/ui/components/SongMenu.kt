@@ -11,6 +11,8 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -125,69 +127,58 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
             return@GlassMenu
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
-            QuickAction(AppleIcons.Play, stringResource(R.string.action_play)) { run { remote.api.playItem(type, id) } }
-            QuickAction(Icons.AutoMirrored.Rounded.PlaylistPlay, stringResource(R.string.action_play_next)) { run { remote.api.queueAddNext(type, id) } }
+            QuickAction(MenuIcons.Play, stringResource(R.string.action_play)) { run { remote.api.playItem(type, id) } }
+            QuickAction(MenuIcons.PlayNext, stringResource(R.string.action_play_next)) { run { remote.api.queueAddNext(type, id) } }
             val url = links?.url
-            if (url != null) QuickAction(Icons.Rounded.Share, stringResource(R.string.action_share)) { onDismiss(); shareLink(context, url) }
+            if (url != null) QuickAction(MenuIcons.Share, stringResource(R.string.action_share)) { onDismiss(); shareLink(context, url) }
         }
         HorizontalDivider(color = Apple.colors.separator)
-        MenuRow(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.action_add_to_playlist)) {
+        MenuRow(MenuIcons.AddToPlaylist, stringResource(R.string.action_add_to_playlist)) {
             picking = true
             if (playlists == null) scope.launch {
                 playlists = runCatching { remote.api.playlists(limit = 100).items.filter { it.canEdit } }.getOrDefault(emptyList())
             }
         }
-        MenuRow(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.action_play_last)) { run { remote.api.queueAddLater(type, id) } }
+        MenuRow(MenuIcons.PlayLast, stringResource(R.string.action_play_last)) { run { remote.api.queueAddLater(type, id) } }
         val album = links?.album
         val artist = links?.artist
         if (album != null || artist != null) HorizontalDivider(color = Apple.colors.separator)
-        album?.let { MenuRow(Icons.Rounded.Album, stringResource(R.string.action_go_to_album), it.name) { onDismiss(); it.toRoute()?.let(open) } }
-        artist?.let { MenuRow(Icons.Rounded.Person, stringResource(R.string.action_go_to_artist), it.name) { onDismiss(); it.toRoute()?.let(open) } }
+        album?.let { MenuRow(MenuIcons.Album, stringResource(R.string.action_go_to_album), it.name) { onDismiss(); it.toRoute()?.let(open) } }
+        artist?.let { MenuRow(MenuIcons.Artist, stringResource(R.string.action_go_to_artist), it.name) { onDismiss(); it.toRoute()?.let(open) } }
     }
 }
 
+/** Esquinas de todos los menús de vidrio: 31 dp, como los de iOS 27 (decisión del usuario, 2026-11-28; antes 22). */
+val GlassMenuCorner = 31.dp
+
 /**
- * Menú emergente de vidrio líquido, con el mismo vidrio de Kyant que la barra de
- * pestañas (vibrancia, lente de 24 dp y brillo del canto; desenfoque algo mayor, 14 dp). El menú vive
- * en otra ventana, pero [SharedBackdrop] localiza la página por coordenadas de pantalla.
- * Sin fondo disponible, color plano.
+ * Menú emergente de vidrio líquido: sale de su botón cambiando de forma ([MorphMenu]), en **todos** los menús de
+ * la app (pedido por el usuario el 2026-11-28; antes solo el ⋮ de cabecera, y el resto era un `DropdownMenu`).
+ * Con [LocalMenuMorph] (el ⋮ de cabecera) usa ese ancla, que trae la copia del botón; si no, el ancla es el
+ * elemento que lo contiene, como en `DropdownMenu`: la caja con el botón, o un punto en la esquina de la fila.
+ * [offset] ya no se usa: el menú se coloca solo según dónde esté el botón.
  */
 @Composable
 fun GlassMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     width: Dp = 292.dp,
-    /** Como en `DropdownMenu`: desde la esquina inferior izquierda del ancla. */
-    offset: androidx.compose.ui.unit.DpOffset = androidx.compose.ui.unit.DpOffset(0.dp, 0.dp),
+    @Suppress("UNUSED_PARAMETER") offset: androidx.compose.ui.unit.DpOffset = androidx.compose.ui.unit.DpOffset(0.dp, 0.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // Desde un botón de vidrio de la cabecera: el menú crece desde él, como en iOS 26/27.
     LocalMenuMorph.current?.let { MorphMenu(expanded, onDismiss, it, width, content); return }
-    val glass = LocalGlassBackdrop.current
-    // Modo rendimiento: color liso del tema.
-    val backdrop = glass?.takeUnless { cider.remote.app.ui.Appearance.lite }?.let { rememberSharedBackdrop(it) }
-    // Mismo velo que la barra de Kyant.
-    val surface = if (Apple.colors.isDark) Color(0xFF121212).copy(alpha = 0.4f) else Color(0xFFFAFAFA).copy(alpha = 0.4f)
-    DropdownMenu(
-        expanded, onDismissRequest = onDismiss, offset = offset,
-        shape = RoundedCornerShape(22.dp), shadowElevation = 12.dp,
-        // Modo rendimiento: opaco (sin desenfoque, el texto de detrás se leía a través del menú).
-        containerColor = if (backdrop != null) Color.Transparent else if (cider.remote.app.ui.Appearance.lite) Apple.colors.bar.copy(alpha = 1f) else Apple.colors.bar,
-        modifier = Modifier.width(width).then(
-            if (backdrop != null) Modifier.drawBackdrop(
-                backdrop = backdrop,
-                shape = { RoundedRectangle(22.dp) },
-                effects = {
-                    vibrancy()
-                    blur(14.dp.toPx())
-                    lens(24.dp.toPx(), 24.dp.toPx())
-                },
-                highlight = { Highlight.Default },
-                onDrawSurface = { drawRect(surface) },
-            ) else Modifier,
-        ),
-        content = content,
+    val anchor = remember { MenuMorphAnchor() }
+    // Solo se sigue la posición con el menú a la vista: hay un menú por fila en las listas y medirlos todos en
+    // cada fotograma de desplazamiento costaría.
+    if (expanded || anchor.active) Box(
+        Modifier.onGloballyPositioned { c ->
+            c.parentLayoutCoordinates?.takeIf { it.isAttached }?.let { p ->
+                val at = p.positionOnScreen()
+                anchor.bounds = androidx.compose.ui.geometry.Rect(at.x, at.y, at.x + p.size.width, at.y + p.size.height)
+            }
+        },
     )
+    MorphMenu(expanded, onDismiss, anchor, width, content)
 }
 
 /** Acción rápida: círculo con icono y etiqueta debajo (fila de arriba del menú de iOS). */
@@ -205,17 +196,24 @@ private fun androidx.compose.foundation.layout.RowScope.QuickAction(icon: ImageV
     }
 }
 
-/** Fila de menú: icono, título y subtítulo opcional. */
+/**
+ * Fila de menú: icono, título y subtítulo opcional. El icono va siempre del color del texto ([color]; pedido por
+ * el usuario) y con los de [MenuIcons]. Desactivada, no atiende toques.
+ */
 @Composable
-fun MenuRow(icon: ImageVector, title: String, subtitle: String? = null, onClick: () -> Unit) {
+fun MenuRow(
+    icon: ImageVector, title: String, subtitle: String? = null,
+    color: Color = Apple.colors.label, enabled: Boolean = true, onClick: () -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).combinedClickableCompat(onClick = onClick)
-            .semantics { role = Role.Button }.padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .then(if (enabled) Modifier.combinedClickableCompat(onClick = onClick).semantics { role = Role.Button } else Modifier)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = Apple.colors.label, modifier = Modifier.size(22.dp))
+        Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
         Column(Modifier.padding(start = 14.dp)) {
-            Text(title, style = Apple.type.body, color = Apple.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = Apple.type.body, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
             subtitle?.let { Text(it, style = Apple.type.footnote, color = Apple.colors.secondaryLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
@@ -229,7 +227,7 @@ private fun PlaylistPicker(playlists: List<LibraryPlaylist>?, onBack: () -> Unit
         Text(stringResource(R.string.action_add_to_playlist), style = Apple.type.headline.copy(fontWeight = FontWeight.SemiBold), color = Apple.colors.label)
     }
     HorizontalDivider(color = Apple.colors.separator)
-    MenuRow(Icons.Rounded.Add, stringResource(R.string.playlist_new), onClick = onNew)
+    MenuRow(MenuIcons.Add, stringResource(R.string.playlist_new), onClick = onNew)
     when {
         playlists == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = Apple.colors.secondaryLabel, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))

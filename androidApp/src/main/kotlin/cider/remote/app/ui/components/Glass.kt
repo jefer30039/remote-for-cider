@@ -594,6 +594,8 @@ fun GlassMoreGroup(
     grow: () -> Float,
     /** Color de los iconos leído al dibujar (sustituye a [tint]); ver [GlassCircleButton]. */
     tintAt: (() -> Color)? = null,
+    /** Solo los iconos, sin vidrio ni sombra: la copia que el menú del ⋮ dibuja sobre su propio vidrio. */
+    bare: Boolean = false,
 ) {
     val lite = cider.remote.app.ui.Appearance.lite
     val shell = modifier
@@ -615,7 +617,8 @@ fun GlassMoreGroup(
             compositingStrategy = CompositingStrategy.ModulateAlpha
         }
         .drawWithContent { if (phase() > 0f) drawContent() }
-    val surface = if (backdrop == null || lite)
+    val surface = if (bare) shell
+    else if (backdrop == null || lite)
         shell.clip(CircleShape).background(Apple.colors.circle.copy(alpha = 0.85f))
     else shell.outerShadow()
         .clip(CircleShape).glass(backdrop, style = GlassStyle.button()).glassEdge(CircleShape)

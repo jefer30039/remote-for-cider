@@ -808,8 +808,8 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             }
             var opened by remember { mutableStateOf<Boolean?>(null) } // true: álbum/playlist; false: conexión
             val onCollection = current.route is Route.Collection
-            // Los menús del ⋮ crecen desde él (MorphMenu, como iOS 27): el botón (o la cápsula con Compartir) es
-            // otra gota que encoge bajo el menú y vuelve a crecer con un rebote al cerrarlo (headerMenu.form).
+            // Los menús del ⋮ salen de él (MorphMenu): el botón (o la cápsula con Compartir) cambia de forma hasta
+            // ser el menú y vuelve a ser el botón al cerrarlo.
             val headerMenu = remember { cider.remote.app.ui.components.MenuMorphAnchor() }
             // Mientras el menú está a la vista el botón lo dibuja el propio menú en su ventana (headerMenu.replica).
             val morePhase = remember(moreShown) { { if (headerMenu.replaced) 0f else moreShown() } }
@@ -821,15 +821,7 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                     .onGloballyPositioned { c ->
                         val p = c.positionOnScreen()
                         val w = c.size.width.toFloat()
-                        val r = with(density) { 20.dp.toPx() }
                         headerMenu.bounds = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + w, p.y + c.size.height)
-                        headerMenu.pivot = androidx.compose.ui.geometry.Offset(p.x + w - r, p.y + r)
-                    }
-                    // Después de medir (la forma no cambia dónde está el botón para el menú).
-                    .graphicsLayer {
-                        val f = headerMenu.form()
-                        scaleX = f.scale; scaleY = f.scale
-                        translationX = f.dx; translationY = f.dy
                     },
             ) {
                 val moreLabel = stringResource(R.string.action_more)
@@ -842,10 +834,11 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                     tintAt = moreTint,
                     backdrop = haze, phase = morePhase, grow = shareShown,
                 )
+                headerMenu.dark = remember(moreTint) { { moreTint().let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } > 0.5f } }
                 headerMenu.replica = {
                     GlassMoreGroup(
                         Icons.Outlined.MoreVert, moreLabel, {}, AppleIcons.Share, shareLabel, {},
-                        tintAt = moreTint, backdrop = haze, phase = moreShown, grow = shareShown,
+                        tintAt = moreTint, backdrop = haze, phase = moreShown, grow = shareShown, bare = true,
                     )
                 }
                 androidx.compose.runtime.CompositionLocalProvider(cider.remote.app.ui.components.LocalMenuMorph provides headerMenu) {
