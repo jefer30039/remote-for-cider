@@ -243,6 +243,13 @@ struct ConnectionMenuButton: View {
 
     var body: some View {
         Menu {
+            if let update = Updates.shared.update {
+                Section {
+                    Button("Update Available: \(update.version)", systemImage: "arrow.down.circle") {
+                        Updates.shared.install(update)
+                    }
+                }
+            }
             if let c = store.connection {
                 Section("Connected to") {
                     Text(verbatim: "\(c.host):\(c.port)")
@@ -286,8 +293,9 @@ struct AboutView: View {
 
     var body: some View {
         let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let version = Updates.shared.installed
         let build = info?["CFBundleVersion"] as? String ?? "?"
+        @Bindable var updates = Updates.shared
         NavigationStack {
             List {
                 Section {
@@ -302,6 +310,40 @@ struct AboutView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
+                }
+                Section {
+                    if let update = updates.update {
+                        Button {
+                            updates.install(update)
+                        } label: {
+                            Label("Update to \(update.version)", systemImage: "arrow.down.circle.fill")
+                        }
+                        .accessibilityIdentifier("installUpdate")
+                        SwiftUI.Link(destination: update.pageUrl) {
+                            Label("What's New", systemImage: "doc.text")
+                        }
+                    }
+                    Toggle("Check for Updates Automatically", isOn: $updates.enabled)
+                    Button {
+                        Task { await updates.check() }
+                    } label: {
+                        HStack {
+                            Text("Check Now")
+                            Spacer()
+                            if updates.checking {
+                                ProgressView()
+                            } else if let result = updates.lastResult {
+                                Text(result == .upToDate ? LocalizedStringKey("Up to date")
+                                     : result == .failed ? LocalizedStringKey("Couldn't check") : LocalizedStringKey("Update found"))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .disabled(updates.checking)
+                } header: {
+                    Text("Updates")
+                } footer: {
+                    Text("Updates install with SideStore.")
                 }
                 Section {
                     SwiftUI.Link(destination: Self.repo) {

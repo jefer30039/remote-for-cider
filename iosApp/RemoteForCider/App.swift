@@ -28,7 +28,11 @@ struct RootView: View {
             }
         }
         .onChange(of: phase) { old, new in
-            if new == .active, old != .active { store.onForeground() }
+            if new == .active, old != .active {
+                store.onForeground()
+                Updates.shared.checkIfDue()
+            }
         }
+        .task { Updates.shared.checkIfDue() }
     }
 }

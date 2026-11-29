@@ -311,6 +311,26 @@
         }
       }
     },
+    "Check Now": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobar ahora"
+          }
+        }
+      }
+    },
+    "Check for Updates Automatically": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar actualizaciones automáticamente"
+          }
+        }
+      }
+    },
     "Cider applies Dolby Atmos from the next song.": {
       "localizations": {
         "es": {
@@ -467,6 +487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo añadir: %@"
+          }
+        }
+      }
+    },
+    "Couldn't check": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo comprobar"
           }
         }
       }
@@ -1421,12 +1451,72 @@
         }
       }
     },
+    "Up to date": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Está al día"
+          }
+        }
+      }
+    },
+    "Update Available: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualización disponible: %@"
+          }
+        }
+      }
+    },
+    "Update found": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay una actualización"
+          }
+        }
+      }
+    },
+    "Update to %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizar a la %@"
+          }
+        }
+      }
+    },
     "Updated %@": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Actualizada %@"
+          }
+        }
+      }
+    },
+    "Updates": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizaciones"
+          }
+        }
+      }
+    },
+    "Updates install with SideStore.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las actualizaciones se instalan con SideStore."
           }
         }
       }
@@ -1467,6 +1557,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esperando a que lo permitas en Cider…"
+          }
+        }
+      }
+    },
+    "What's New": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novedades"
           }
         }
       }

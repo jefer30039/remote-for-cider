@@ -304,12 +304,14 @@ final class DemoFlows: XCTestCase {
 
     /// "Acerca de" desde el menú ⋮ de la biblioteca.
     func testAbout() {
-        let app = launch(["-demoTab", "library"])
+        // Se hace pasar por la 0.0.1: consulta GitHub de verdad y debería encontrar la alfa publicada.
+        let app = launch(["-demoTab", "library", "-demoAppVersion", "0.0.1"])
         let menu = app.buttons["connectionMenu"]
         guard menu.waitForExistence(timeout: 10) else { return }
-        sleep(2)
+        sleep(6)
         menu.tap()
         sleep(1)
+        save("79a-menu-actualizacion")
         let about = app.buttons["Acerca de Remote for Cider"]
         if about.waitForExistence(timeout: 3) {
             about.tap()

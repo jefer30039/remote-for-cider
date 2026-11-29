@@ -13,7 +13,10 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
+    # Versión completa con la etiqueta de alfa, la misma que la etiqueta de la release sin "ios-v":
+    # la usa el comprobador de actualizaciones (CFBundleShortVersionString solo admite números).
+    APP_VERSION_TAG: "0.1.0-alpha.2"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     # shared solo se compila para arm64 (iosArm64 + iosSimulatorArm64): sin x86_64 en el simulador.
@@ -38,6 +41,9 @@ targets:
         CFBundleLocalizations: [en, es]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppVersionTag: $(APP_VERSION_TAG)
+        # "Actualizar" abre SideStore con el enlace del .ipa (sidestore://install?url=…).
+        LSApplicationQueriesSchemes: [sidestore]
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
         # Silencio en bucle mientras hay conexión: mantiene vivo el socket y da el reproductor
