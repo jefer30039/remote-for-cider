@@ -1471,6 +1471,16 @@
         }
       }
     },
+    "Update available": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualización disponible"
+          }
+        }
+      }
+    },
     "Update found": {
       "localizations": {
         "es": {
@@ -1517,6 +1527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Las actualizaciones se instalan con SideStore."
+          }
+        }
+      }
+    },
+    "Version %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versión %@"
           }
         }
       }

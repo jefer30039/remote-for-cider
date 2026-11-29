@@ -1,40 +1,50 @@
 import SwiftUI
 
-/// Aviso de actualización como el de Android (UpdateBanner.kt): una sola vez por versión, a los
-/// 1,5 s de abrir la app baja una cápsula pequeña de vidrio bajo la fila de botones, con el icono de
-/// descarga en azul de acento y "Actualización disponible: X". Muelle al entrar con fundido; como
-/// mucho 6 s en pantalla contando la entrada, o
-/// deslizándola hacia arriba; tocarla hace lo mismo que la fila del menú (abre SideStore). No
-/// bloquea ni oscurece nada. Con "Reducir transparencia", superficie lisa en vez de vidrio.
+/// Aviso de actualización como el de Android (UpdateBanner.kt), con el formato del aviso de los AirPods
+/// de iOS: una sola vez por versión, a los 1,5 s de abrir la app baja una cápsula de vidrio pegada a la
+/// barra de estado (top + 6), con el icono de bandeja en acento a la izquierda y dos líneas centradas:
+/// "Actualización disponible" y "Versión X". Como mucho 6 s en pantalla contando la entrada (empieza a
+/// irse a los 5,6 s); deslizarla hacia arriba la quita; tocarla hace lo mismo que la fila del menú
+/// (abre SideStore). No bloquea ni oscurece nada. Con "Reducir transparencia", superficie lisa.
+/// Mientras espera o está a la vista, el punto del ⋮ no sale (`Updates.bannerActive`).
 struct UpdateBanner: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var shown: AppUpdate?
     @State private var drag: CGFloat = 0
     private let updates = Updates.shared
-    private static let announcedKey = "updates.announced"
 
     var body: some View {
         ZStack(alignment: .top) {
             if let update = shown {
                 Button { updates.install(update); hide() } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 0) {
                         Image(uiImage: UpdateIcon.image)
                             .renderingMode(.template)
                             .resizable()
-                            .frame(width: 20, height: 20)
+                            .frame(width: 26, height: 26)
                             .foregroundStyle(Color.appAccent)
-                        Text("Update Available: \(update.version)")
-                            .font(.system(size: 15))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
+                        VStack(spacing: 1) {
+                            Text("Update available")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text("Version \(update.version)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1)
+                        // Las líneas, centradas en lo que queda: con el icono y los márgenes, la cápsula
+                        // mide como mínimo 236 de ancho (18 + 26 + 10 + 156 + 26) y crece con el texto.
+                        .frame(minWidth: 156)
+                        .padding(.leading, 10)
                     }
-                    // Como Android: 40 de alto, 12 a la izquierda y 16 a la derecha, ancho según el texto.
-                    .padding(.leading, 12)
-                    .padding(.trailing, 16)
-                    .frame(height: 40)
-                    .fixedSize(horizontal: true, vertical: false)
+                    // Como Android: mín. 54 de alto, 18/26 a los lados y 7 arriba y abajo.
+                    .padding(.leading, 18)
+                    .padding(.trailing, 26)
+                    .padding(.vertical, 7)
+                    .frame(minHeight: 54)
+                    .fixedSize()
                     .modifier(BannerSurface(plain: reduceTransparency))
-                    .shadow(color: .black.opacity(0.22), radius: 10, y: 2)
+                    .shadow(color: .black.opacity(0.18), radius: 22, y: 6)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("updateBanner")
@@ -49,22 +59,28 @@ struct UpdateBanner: View {
                         }
                 )
                 .transition(.move(edge: .top).combined(with: .opacity))
-                .padding(.top, 58)
+                .padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity, alignment: .top)
         .task(id: updates.update?.version) {
-            guard let update = updates.update,
-                  UserDefaults.standard.string(forKey: Self.announcedKey) != update.version else { return }
+            guard let update = updates.update, updates.announced != update.version else { return }
+            updates.bannerActive = true
+            defer { updates.bannerActive = false }
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
-            UserDefaults.standard.set(update.version, forKey: Self.announcedKey)
+            updates.announced = update.version
             drag = 0
             // ζ 0,8 y rigidez 300, como en Android.
             withAnimation(.interpolatingSpring(stiffness: 300, damping: 2 * 0.8 * (300).squareRoot())) { shown = update }
             // Como mucho 6 s en pantalla contando la entrada: empieza a irse a los 5,6 s (0,3 s de salida).
             try? await Task.sleep(for: .seconds(5.6))
             hide()
+            try? await Task.sleep(for: .seconds(0.3))
+        }
+        .onChange(of: shown) { _, now in
+            // Quitada a mano (toque o deslizamiento): el punto puede salir ya.
+            if now == nil { updates.bannerActive = false }
         }
     }
 
@@ -85,13 +101,15 @@ private struct BannerSurface: ViewModifier {
     }
 }
 
-/// Punto rojo de insignia (#FF3B30, 11 pt con borde blanco de 1,5 pt) arriba a la derecha del ⋮
-/// mientras haya una versión nueva.
+/// Punto azul de acento (#0090FC, 11 pt con borde blanco de 1,5 pt) en la esquina del ⋮ mientras haya
+/// una versión nueva, solo cuando la cápsula ya se fue (ni mientras espera ni mientras está a la vista).
 struct UpdateDot: View {
+    private let updates = Updates.shared
+
     var body: some View {
-        if Updates.shared.update != nil {
+        if updates.update != nil, !updates.bannerActive {
             Circle()
-                .fill(Color(red: 1, green: 59 / 255, blue: 48 / 255))
+                .fill(Color.appAccent)
                 .frame(width: 11, height: 11)
                 .overlay(Circle().stroke(.white, lineWidth: 1.5))
                 .accessibilityHidden(true)

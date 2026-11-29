@@ -28,6 +28,12 @@ final class Updates {
     private let defaults = UserDefaults.standard
 
     private(set) var update: AppUpdate?
+    /// La cápsula del aviso está esperando para salir o a la vista (entonces el punto del ⋮ no sale).
+    var bannerActive = false
+    /// Última versión anunciada con la cápsula (una sola vez por versión).
+    var announced: String? = UserDefaults.standard.string(forKey: "updates.announced") {
+        didSet { defaults.set(announced, forKey: "updates.announced") }
+    }
     private(set) var checking = false
     /// Resultado de la última comprobación pedida a mano (para "Acerca de").
     private(set) var lastResult: Result?
