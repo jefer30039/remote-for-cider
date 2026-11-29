@@ -125,7 +125,7 @@ internal fun releaseNotes(body: String, spanish: Boolean, max: Int = 6): String 
 }
 
 @Composable
-private fun UpdateDialog(update: cider.remote.app.data.Update, onDismiss: () -> Unit) {
+internal fun UpdateDialog(update: cider.remote.app.data.Update, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val installer = context.app.installer
     val state by installer.state.collectAsStateWithLifecycle()

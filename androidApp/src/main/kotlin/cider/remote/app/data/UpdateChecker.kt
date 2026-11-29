@@ -21,8 +21,11 @@ import kotlinx.serialization.json.jsonPrimitive
 /** Versión publicada en GitHub más nueva que la instalada. */
 data class Update(val version: String, val pageUrl: String, val apkUrl: String?, val notes: String)
 
-/** Estado del comprobador para la interfaz. */
-data class UpdateStatus(val enabled: Boolean, val lastCheck: Long, val update: Update?)
+/**
+ * Estado del comprobador para la interfaz. [announced]: el aviso emergente de esta versión ya salió una vez
+ * (después solo queda el punto del ⋮ y la fila del menú).
+ */
+data class UpdateStatus(val enabled: Boolean, val lastCheck: Long, val update: Update?, val announced: Boolean = true)
 
 private val Context.updateStore by preferencesDataStore("actualizaciones")
 
@@ -38,6 +41,7 @@ class UpdateChecker(private val context: Context, private val http: HttpClient) 
     private val latestPage = stringPreferencesKey("latestPage")
     private val latestApk = stringPreferencesKey("latestApk")
     private val latestNotes = stringPreferencesKey("latestNotes")
+    private val announcedVersion = stringPreferencesKey("announcedVersion")
 
     val installedVersion: String by lazy {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "0"
@@ -49,7 +53,7 @@ class UpdateChecker(private val context: Context, private val http: HttpClient) 
         val update = if (version != null && page != null && compareVersions(version, installedVersion) > 0) {
             Update(version, page, prefs[latestApk], prefs[latestNotes] ?: "")
         } else null
-        UpdateStatus(prefs[enabled] ?: true, prefs[lastCheck] ?: 0L, update)
+        UpdateStatus(prefs[enabled] ?: true, prefs[lastCheck] ?: 0L, update, announced = update == null || prefs[announcedVersion] == update.version)
     }
 
     suspend fun setEnabled(value: Boolean) {
@@ -59,6 +63,11 @@ class UpdateChecker(private val context: Context, private val http: HttpClient) 
                 it.remove(latestVersion); it.remove(latestPage); it.remove(latestApk); it.remove(latestNotes)
             }
         }
+    }
+
+    /** Recuerda que el aviso emergente de [version] ya se enseñó (sale una sola vez por versión). */
+    suspend fun markAnnounced(version: String) {
+        context.updateStore.edit { it[announcedVersion] = version }
     }
 
     /** Comprueba si está activado y la última consulta tiene más de un día. */

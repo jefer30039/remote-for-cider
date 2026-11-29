@@ -101,6 +101,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cider.remote.app.app
 import cider.remote.CiderRemote
 import cider.remote.app.data.SavedConnection
 import cider.remote.app.ui.components.CircleButton
@@ -764,6 +765,17 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         // página que más se ve. En álbum/playlist se estira en cápsula con Compartir a su izquierda, como
         // la barra de iOS 26/27 (`GlassMoreGroup`). Fuera de la página: un botón de vidrio dentro de ella
         // dibujaría la página dentro de sí misma (ciclo en HWUI, desbordamiento de pila).
+        val updates = androidx.compose.ui.platform.LocalContext.current.app.updates
+        val updateStatus by updates.status.collectAsStateWithLifecycle(cider.remote.app.data.UpdateStatus(true, 0L, null))
+        var bannerUpdate by remember { mutableStateOf<cider.remote.app.data.Update?>(null) }
+        // Aviso de actualización: una vez por versión, una cápsula de vidrio arriba bajo la fila de los botones.
+        cider.remote.app.ui.components.UpdateBanner(
+            updateStatus.update, updateStatus.announced, haze, top = top + 64.dp,
+            onShown = { u -> navScope.launch { updates.markAnnounced(u.version) } },
+            onOpen = { bannerUpdate = it },
+            modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = SideMargin),
+        )
+        bannerUpdate?.let { cider.remote.app.ui.components.UpdateDialog(it) { bannerUpdate = null } }
         val rootMenu: (PageEntry) -> Boolean = { !it.nested && it.route != Route.Search }
         val isCollection: (PageEntry) -> Boolean = { it.route is Route.Collection }
         val hasMore: (PageEntry) -> Boolean = { isCollection(it) || rootMenu(it) }
@@ -811,6 +823,8 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             // Los menús del ⋮ salen de él (MorphMenu): el botón (o la cápsula con Compartir) cambia de forma hasta
             // ser el menú y vuelve a ser el botón al cerrarlo.
             val headerMenu = remember { cider.remote.app.ui.components.MenuMorphAnchor() }
+            // Punto de actualización en el ⋮ de las raíces (el que abre el menú con "Actualización disponible").
+            val rootShown = remember(transition, topEntry) { shownFor(rootMenu) }
             // Mientras el menú está a la vista el botón lo dibuja el propio menú en su ventana (headerMenu.replica).
             val morePhase = remember(moreShown) { { if (headerMenu.replaced) 0f else moreShown() } }
             val themeLabel = Apple.colors.label
@@ -833,6 +847,11 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                     // Leído al dibujar (ver el botón de volver).
                     tintAt = moreTint,
                     backdrop = haze, phase = morePhase, grow = shareShown,
+                )
+                if (updateStatus.update != null) Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-1).dp).size(11.dp)
+                        .graphicsLayer { alpha = if (headerMenu.replaced) 0f else rootShown() }
+                        .background(Color.White, CircleShape).padding(1.5.dp).background(UpdateDot, CircleShape),
                 )
                 headerMenu.dark = remember(moreTint) { { moreTint().let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } > 0.5f } }
                 headerMenu.replica = {
@@ -1149,3 +1168,6 @@ private fun TabBar(
         }
     }
 }
+
+/** Punto de actualización del ⋮ (rojo de las insignias de iOS). */
+private val UpdateDot = Color(0xFFFF3B30)
