@@ -772,7 +772,7 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         // Aviso de actualización: una vez por versión, una cápsula de vidrio pegada a la barra de estado (como el
         // aviso de los AirPods de iOS).
         // En tablet (pedido del usuario), a la izquierda del ⋮ y centrada con él; si entre la barra de pestañas y el ⋮
-        // no cabe (tablet en vertical), debajo del ⋮ alineada a su derecha.
+        // no cabe (tablet en vertical), centrada bajo la barra de pestañas.
         val besideMore = wide && with(density) {
             (rootSize.width - wideBarPx) / 2f - (SideMargin + 40.dp + 10.dp + 8.dp).toPx() >= 240.dp.toPx()
         }
@@ -784,7 +784,7 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             onVisible = { bannerShowing = it },
             modifier = when {
                 besideMore -> Modifier.align(Alignment.TopEnd).padding(end = SideMargin + 40.dp + 10.dp)
-                wide -> Modifier.align(Alignment.TopEnd).padding(end = SideMargin)
+                wide -> Modifier.align(Alignment.TopCenter).padding(horizontal = SideMargin)
                 else -> Modifier.align(Alignment.TopCenter).padding(horizontal = SideMargin)
             },
         )
