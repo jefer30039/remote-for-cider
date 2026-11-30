@@ -41,9 +41,6 @@ class MainActivity : ComponentActivity() {
         } else {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
         setContent {
             CiderTheme {
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -88,7 +85,14 @@ class MainActivity : ComponentActivity() {
                 session.save(it)
             })
             is SessionState.Paired -> {
-                LaunchedEffect(s.remote) { PlaybackService.start(this@MainActivity) }
+                LaunchedEffect(s.remote) {
+                    PlaybackService.start(this@MainActivity)
+                    // El permiso de notificaciones (controles en la notificación y la pantalla de bloqueo) se pide
+                    // ya conectado a Cider, no al abrir la app por primera vez encima de la bienvenida.
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
                 MainScreen(remote = s.remote, connection = s.connection, onForget = session::forget)
             }
         }
