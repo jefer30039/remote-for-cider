@@ -204,6 +204,19 @@ jobs:
           path: build/remote-for-cider-ios-unsigned.ipa
           retention-days: 30
 
+      # Para compilar en Linux con xtool (prueba): el XCFramework de shared (solo se puede generar en
+      # macOS) y el proyecto que genera XcodeGen, con su Info.plist.
+      - name: Upload xtool inputs
+        if: inputs.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: xtool-inputs
+          path: |
+            shared/build/XCFrameworks/release/Shared.xcframework
+            iosApp/RemoteForCider.xcodeproj
+            iosApp/RemoteForCider/Info.plist
+          retention-days: 14
+
       # Primero las capturas (artefacto pequeño, listo enseguida) y luego los recorridos con vídeo.
       - name: Simulator screenshots (demo Cider)
         env:
