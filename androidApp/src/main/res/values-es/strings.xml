@@ -238,4 +238,14 @@
     <string name="action_done">Listo</string>
     <string name="update_banner_title">Actualización disponible</string>
     <string name="update_banner_version">Versión %1$s</string>
+    <string name="pairing_found_at">Cider en %1$s</string>
+    <string name="news_title">Novedades de Remote for Cider</string>
+    <string name="news_continue">Continuar</string>
+    <string name="news_full_notes">Ver las notas completas en GitHub</string>
+    <string name="news_162_icon_title">Icono nuevo</string>
+    <string name="news_162_icon_body">Una nota musical cuya bandera se convierte en una onda de señal, en versión clara, oscura y temática.</string>
+    <string name="news_162_glass_title">Icono de vidrio</string>
+    <string name="news_162_glass_body">La bienvenida y Acerca de muestran el icono con el mismo vidrio que en iPhone.</string>
+    <string name="news_162_notification_title">Icono de la notificación</string>
+    <string name="news_162_notification_body">La notificación de reproducción también usa la nota nueva.</string>
 </resources>

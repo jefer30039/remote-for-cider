@@ -979,6 +979,24 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         var firstLook by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { if (!Appearance.chosen) { delay(1200); firstLook = true } }
         if ((firstLook && !Appearance.chosen) || Appearance.chooserOpen) AppearanceDialog(pageBackdrop)
+
+        // Novedades de la versión tras actualizar (como "What's New" de iOS), una vez por versión. Si es la
+        // primera vez y aún hay que elegir el modo, espera a que se elija.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val installed = context.app.updates.installedVersion
+        val news = remember { cider.remote.app.ui.components.WhatsNew.pending(context, installed) }
+        var newsReady by remember { mutableStateOf(false) }
+        var newsShown by remember { mutableStateOf(news.isNotEmpty()) }
+        LaunchedEffect(Unit) {
+            if (news.isEmpty()) cider.remote.app.ui.components.WhatsNew.markSeen(context, installed)
+            else { delay(900); newsReady = true }
+        }
+        if (newsShown && newsReady && Appearance.chosen && !Appearance.chooserOpen) {
+            cider.remote.app.ui.components.WhatsNewSheet(news, installed) {
+                newsShown = false
+                cider.remote.app.ui.components.WhatsNew.markSeen(context, installed)
+            }
+        }
     }
     }
 }

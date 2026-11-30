@@ -80,7 +80,11 @@ class MainActivity : ComponentActivity() {
             SessionState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            SessionState.NotPaired -> PairingScreen(onPaired = session::save)
+            SessionState.NotPaired -> PairingScreen(onPaired = {
+                // Quien empareja por primera vez no ve las novedades de la versión que acaba de instalar.
+                cider.remote.app.ui.components.WhatsNew.markSeen(this@MainActivity, app.updates.installedVersion)
+                session.save(it)
+            })
             is SessionState.Paired -> {
                 LaunchedEffect(s.remote) { PlaybackService.start(this@MainActivity) }
                 MainScreen(remote = s.remote, connection = s.connection, onForget = session::forget)
