@@ -404,17 +404,21 @@ struct CollectionView: View {
     }
 
     /// Botones bajo el título, como Apple Music en iOS 27: aleatorio (círculo), Reproducir (cápsula) y
-    /// "+"/"✓" para la biblioteca (círculo; sin el permiso de cuenta, reproducir al final).
+    /// "+"/"✓" para la biblioteca (círculo; sin el permiso de cuenta, reproducir al final). Fila compacta
+    /// y centrada, medida en una captura de Apple Music: cápsula ≈ 40 % del ancho de la pantalla (172 pt
+    /// en 440), círculos del alto de la cápsula (52 pt) y 16 pt entre piezas.
     private var actionRow: some View {
         let account = Account.shared
         let inside = account.inLibrary(type: route.kind, id: route.id)
-        return HStack(spacing: 14) {
+        return HStack(spacing: 16) {
             circleButton("Shuffle", systemImage: "shuffle", id: "shuffleCollection") { play(shuffle: true) }
             Button { play(shuffle: false) } label: {
                 Label("Play", systemImage: "play.fill")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(width: 172, height: 52)
                     .background(.white, in: Capsule())
                     .contentShape(Capsule())
             }
@@ -431,6 +435,7 @@ struct CollectionView: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity)
         .confirmationDialog("Remove from Library?", isPresented: $confirmingRemove, titleVisibility: .visible) {
             Button("Remove", role: .destructive) { account.removeFromLibrary(store.api, type: route.kind, id: route.id) }
             Button("Cancel", role: .cancel) {}
@@ -442,7 +447,7 @@ struct CollectionView: View {
             Image(systemName: systemImage)
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 50, height: 50)
+                .frame(width: 52, height: 52)
                 .background(.white.opacity(0.14), in: Circle())
                 .contentShape(Circle())
         }
