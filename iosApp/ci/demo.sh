@@ -68,6 +68,15 @@ shot() {
   echo "captura: $name.png"
 }
 
+# Parar una grabación sin esperarla para siempre: si `recordVideo` no termina de escribir en 30 s
+# tras SIGINT (pasó en la ejecución 46445168870: el trabajo se cortó a los 90 min), se mata.
+stop_rec() {
+  kill -INT "$1" 2>/dev/null || true
+  for _ in $(seq 150); do kill -0 "$1" 2>/dev/null || break; sleep 0.2; done
+  if kill -0 "$1" 2>/dev/null; then echo "grabación colgada: se mata"; kill -KILL "$1" 2>/dev/null || true; fi
+  wait "$1" 2>/dev/null || true
+}
+
 # video <nombre> <segundos> <argumentos de lanzamiento…>
 video() {
   local name=$1 seconds=$2
@@ -78,8 +87,7 @@ video() {
   sleep 1.5
   launch "$@"
   sleep "$seconds"
-  kill -INT $rec
-  wait $rec || true
+  stop_rec $rec
   echo "vídeo: $name.mp4"
 }
 
@@ -155,12 +163,12 @@ if [ -n "$XCTESTRUN" ] && [ "$PART" != capturas ]; then
       fi
       if [ -f "$FLOW/stop" ]; then
         rm -f "$FLOW/stop"
-        if [ -n "$rec" ]; then kill -INT "$rec" 2>/dev/null || true; wait "$rec" 2>/dev/null || true; rec=""; fi
+        if [ -n "$rec" ]; then stop_rec "$rec"; rec=""; fi
         rm -f "$FLOW/recording"
       fi
       sleep 0.2
     done
-    if [ -n "$rec" ]; then kill -INT "$rec" 2>/dev/null || true; wait "$rec" 2>/dev/null || true; fi
+    if [ -n "$rec" ]; then stop_rec "$rec"; fi
   ) &
   RECORDER=$!
   xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
