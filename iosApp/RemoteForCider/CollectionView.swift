@@ -84,7 +84,16 @@ struct CollectionView: View {
         .environment(\.colorScheme, .dark)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // Como Apple Music en iOS 27: arriba solo el "…" (compartir, añadir y favorito van en su menú).
+            // Como Apple Music en iOS 27: compartir y "…" arriba (la barra los agrupa en una cápsula);
+            // añadir y favorito van en la fila de botones y en el menú.
+            if let shareUrl {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareLink(item: shareUrl, subject: Text(route.title)) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                    .tint(.white)
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) { moreMenu.tint(.white) }
         }
         // Botones de la barra en blanco, como el texto de la página (sin el color de acento).
