@@ -47,6 +47,7 @@ struct CollectionView: View {
     @State private var renaming = false
     @State private var newName = ""
     @State private var addingToPlaylist = false
+    @State private var confirmingRemove = false
     /// Enlace de Apple Music para Compartir; sin enlace (playlist propia sin publicar) no hay botón.
     @State private var shareUrl: URL?
 
@@ -83,21 +84,7 @@ struct CollectionView: View {
         .environment(\.colorScheme, .dark)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // Compartir junto al "…": la barra los agrupa en una cápsula (iOS 27) y aparece al tener el enlace.
-            if let shareUrl {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: shareUrl, subject: Text(route.title)) {
-                        Label("Share", systemImage: "square.and.arrow.up")
-                    }
-                    .tint(.white)
-                }
-            }
-            // "+" / "✓": añadir a la biblioteca o quitar (con el permiso de cuenta).
-            if Account.shared.granted {
-                ToolbarItem(placement: .topBarTrailing) {
-                    LibraryToggleButton(type: route.kind, id: route.id).tint(.white)
-                }
-            }
+            // Como Apple Music en iOS 27: arriba solo el "…" (compartir, añadir y favorito van en su menú).
             ToolbarItem(placement: .topBarTrailing) { moreMenu.tint(.white) }
         }
         // Botones de la barra en blanco, como el texto de la página (sin el color de acento).
@@ -182,8 +169,7 @@ struct CollectionView: View {
                 .padding(.top, 6)
             }
 
-            PlayShuffleButtons(play: { play(shuffle: false) }, shuffle: { play(shuffle: true) },
-                               tint: .white, background: .white.opacity(0.14))
+            actionRow
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
                 .padding(.bottom, 14)
@@ -345,26 +331,115 @@ struct CollectionView: View {
     // MARK: Menú
 
     private var moreMenu: some View {
-        Menu {
-            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { store.playNext(type: route.kind, id: route.id) }
-            Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { store.playLast(type: route.kind, id: route.id) }
-            Button("Add to a Playlist…", systemImage: "text.badge.plus") { addingToPlaylist = true }
-                .disabled(tracks?.isEmpty ?? true)
-            if route.kind == "library-playlists" {
-                Button("Rename…", systemImage: "pencil") {
-                    newName = RenamedPlaylists.name(route.id) ?? route.title
-                    renaming = true
+        let account = Account.shared
+        let inside = account.inLibrary(type: route.kind, id: route.id)
+        let favorite = account.rating(type: route.kind, id: route.id)
+        return Menu {
+            // Fila de arriba (como Apple Music): añadir, favorito y compartir.
+            if account.granted || shareUrl != nil {
+                ControlGroup {
+                    if account.granted {
+                        Button(inside == true ? "In Library" : "Add", systemImage: inside == true ? "checkmark" : "plus") {
+                            if inside == true { confirmingRemove = true } else { account.addToLibrary(store.api, type: route.kind, id: route.id) }
+                        }
+                        .disabled(inside == nil)
+                        Button(favorite == .favorite ? "Favorited" : "Favorite", systemImage: favorite == .favorite ? "star.fill" : "star") {
+                            account.setRating(store.api, type: route.kind, id: route.id, favorite == .favorite ? .unrated : .favorite)
+                        }
+                    }
+                    if let shareUrl {
+                        ShareLink(item: shareUrl, subject: Text(route.title)) {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                        }
+                    }
                 }
             }
-            if !route.isPlaylist, route.subtitle != nil {
-                Button("Go to Artist", systemImage: "music.microphone") { toArtist() }
+            Section {
+                Button("Add to a Playlist…", systemImage: "text.badge.plus") { addingToPlaylist = true }
+                    .disabled(tracks?.isEmpty ?? true)
             }
-            // Favorito y sugerir menos (con el permiso de cuenta); añadir/quitar va en el "+"/"✓" de la barra.
-            AccountMenuItems(type: route.kind, id: route.id, showAdd: false)
+            Section {
+                Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { store.playNext(type: route.kind, id: route.id) }
+                Button { store.playLast(type: route.kind, id: route.id) } label: {
+                    Label { Text("Play Last"); Text(verbatim: route.title) } icon: { Image(systemName: "text.line.last.and.arrowtriangle.forward") }
+                }
+            }
+            if route.kind == "library-playlists" || (!route.isPlaylist && route.subtitle != nil) {
+                Section {
+                    if route.kind == "library-playlists" {
+                        Button("Rename…", systemImage: "pencil") {
+                            newName = RenamedPlaylists.name(route.id) ?? route.title
+                            renaming = true
+                        }
+                    }
+                    if !route.isPlaylist, route.subtitle != nil {
+                        Button("Go to Artist", systemImage: "music.microphone") { toArtist() }
+                    }
+                }
+            }
+            if account.granted {
+                Section {
+                    if favorite == .suggestLess {
+                        Button("Undo Suggest Less", systemImage: "hand.thumbsdown.fill") { account.setRating(store.api, type: route.kind, id: route.id, .unrated) }
+                    } else {
+                        Button("Suggest Less", systemImage: "hand.thumbsdown") { account.setRating(store.api, type: route.kind, id: route.id, .suggestLess) }
+                    }
+                }
+            }
         } label: {
             Image(systemName: "ellipsis")
         }
+        // La valoración se pide al tocar, para que el menú ya diga "Favorito" o no.
+        .simultaneousGesture(TapGesture().onEnded { account.loadRating(store.api, type: route.kind, id: route.id) })
         .accessibilityIdentifier("collectionMenu")
+    }
+
+    /// Botones bajo el título, como Apple Music en iOS 27: aleatorio (círculo), Reproducir (cápsula) y
+    /// "+"/"✓" para la biblioteca (círculo; sin el permiso de cuenta, reproducir al final).
+    private var actionRow: some View {
+        let account = Account.shared
+        let inside = account.inLibrary(type: route.kind, id: route.id)
+        return HStack(spacing: 14) {
+            circleButton("Shuffle", systemImage: "shuffle", id: "shuffleCollection") { play(shuffle: true) }
+            Button { play(shuffle: false) } label: {
+                Label("Play", systemImage: "play.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(.white, in: Capsule())
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("playCollection")
+            if account.granted {
+                circleButton(inside == true ? "In Library" : "Add to Library", systemImage: inside == true ? "checkmark" : "plus", id: "libraryToggle") {
+                    if inside == true { confirmingRemove = true } else { account.addToLibrary(store.api, type: route.kind, id: route.id) }
+                }
+                .disabled(inside == nil)
+            } else {
+                circleButton("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward", id: "playLastCollection") {
+                    store.playLast(type: route.kind, id: route.id)
+                }
+            }
+        }
+        .confirmationDialog("Remove from Library?", isPresented: $confirmingRemove, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) { account.removeFromLibrary(store.api, type: route.kind, id: route.id) }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private func circleButton(_ title: LocalizedStringKey, systemImage: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 50, height: 50)
+                .background(.white.opacity(0.14), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(id)
     }
 
     // MARK: Acciones

@@ -111,6 +111,16 @@
         }
       }
     },
+    "Add": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir"
+          }
+        }
+      }
+    },
     "Add to Library": {
       "localizations": {
         "es": {
@@ -736,7 +746,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Marcar como favorito"
+            "value": "Favorito"
           }
         }
       }
@@ -747,6 +757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Marca canciones, álbumes y playlists como favoritos, sugiere menos y añádelos o quítalos de tu biblioteca. Si emparejaste antes, se activa desde el menú ⋯."
+          }
+        }
+      }
+    },
+    "Favorited": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorito"
           }
         }
       }

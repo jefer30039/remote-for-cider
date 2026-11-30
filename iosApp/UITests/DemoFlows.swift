@@ -555,7 +555,7 @@ final class DemoFlows: XCTestCase {
             menu.tap()
             sleep(2)
             save("84d-cuenta-menu-album")
-            let fav = app.buttons["Marcar como favorito"]
+            let fav = app.buttons["Favorito"]
             if fav.exists { fav.tap(); sleep(1); save("84e-cuenta-favorito-aviso") }
             else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap() }
             sleep(2)
