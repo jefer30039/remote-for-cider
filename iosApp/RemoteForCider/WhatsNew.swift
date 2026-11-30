@@ -31,6 +31,11 @@ enum WhatsNew {
         ]),
     ]
 
+    struct Batch: Identifiable {
+        let id = UUID()
+        let items: [Item]
+    }
+
     private static let key = "whatsNew.lastSeen"
     static let maxItems = 5
 

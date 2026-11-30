@@ -13,8 +13,9 @@ struct MainTabs: View {
     @State private var sheet = PlayerSheet(open: UserDefaults.standard.bool(forKey: "demoOpenPlayer"))
 
     /// `-demoArtist <id de catálogo>` (CI): abre esa página de artista encima de la pestaña inicial.
-    @State private var whatsNew: [WhatsNew.Item] = []
-    @State private var showWhatsNew = false
+    /// Novedades pendientes; con `sheet(item:)` la hoja recibe la lista al presentarse (con
+    /// `isPresented` capturaba la lista vacía de antes y salía en blanco).
+    @State private var whatsNew: WhatsNew.Batch?
     @State private var paths: [AppTab: [Route]] = {
         guard let id = UserDefaults.standard.string(forKey: "demoArtist") else { return [:] }
         let tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "demoTab") ?? "") ?? .home
@@ -59,13 +60,12 @@ struct MainTabs: View {
         // Aviso de actualización (una vez por versión): flota bajo la fila de botones, sin tapar nada.
         .overlay(alignment: .top) { UpdateBanner() }
         // Novedades tras actualizar (una vez por versión; no a quien acaba de emparejar).
-        .sheet(isPresented: $showWhatsNew) { WhatsNewSheet(items: whatsNew) }
+        .sheet(item: $whatsNew) { batch in WhatsNewSheet(items: batch.items) }
         .task {
             let items = WhatsNew.pending()
             guard !items.isEmpty else { return }
             try? await Task.sleep(for: .milliseconds(600))
-            whatsNew = items
-            showWhatsNew = true
+            whatsNew = WhatsNew.Batch(items: items)
         }
     }
 
