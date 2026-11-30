@@ -112,6 +112,14 @@ for scheme in light dark; do
     shot "bienvenida/acerca-de-$lang-$scheme" 8 "${CONNECTED[@]}" "${L[@]}" -demoTab library -demoAbout YES
   done
 done
+# Icono en la pantalla de inicio (claro y oscuro): la app cerrada deja ver el escritorio.
+mkdir -p "$OUT/icono"
+for scheme in light dark; do
+  xcrun simctl ui "$UDID" appearance $scheme
+  xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
+  sleep 4
+  xcrun simctl io "$UDID" screenshot "$OUT/icono/inicio-$scheme.png" >/dev/null && echo "captura: icono/inicio-$scheme.png"
+done
 xcrun simctl ui "$UDID" appearance light
 video 10-arranque-hasta-reproduccion 10 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES
 video 11-arranque-biblioteca 8 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab library
