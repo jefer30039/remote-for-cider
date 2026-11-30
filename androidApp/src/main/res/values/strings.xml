@@ -229,7 +229,7 @@
     <string name="pairing_field_address">Computer Address</string>
     <string name="pairing_field_token">Token (optional)</string>
     <string name="pairing_connect_token">Connect with Token</string>
-    <string name="about_version_build">Version %1$s (%2$d)</string>
+    <string name="about_version_build">Version %1$s</string>
     <string name="about_source_code">Source Code on GitHub</string>
     <string name="about_report">Report a Problem</string>
     <string name="about_legal">Unofficial remote for Cider. Not affiliated with Cider Collective or Apple. Apple Music, Apple Digital Master and Apple Lossless are trademarks of Apple Inc.; Dolby Atmos is a trademark of Dolby Laboratories. MIT License © Jeferson Marín.</string>

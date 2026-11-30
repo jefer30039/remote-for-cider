@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generado desde el diseño de 1024 × 1024 (/tmp/icono/gen5.py): lo visible del icono adaptable son las 72
+     unidades del centro, así que el lienzo de 1024 se encaja en 18–90. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="18" android:translateY="18" android:scaleX="0.0703125" android:scaleY="0.0703125">
+        <group android:translateX="-72.83" android:translateY="7.06" android:scaleX="1.05" android:scaleY="1.05">
+            <path android:fillColor="#FFFFFF" android:pathData="M512,285.62 Q512,265.62 531.19,260.04 A138.0,138.0 0 0 1 697.81,387.78 A26.0,26.0 0 0 1 645.88,390.50 A86.0,86.0 0 0 0 564.00,309.09 L564,689.16 A130,96 -24.00 1 1 449.63,610.59 Q512,603.45 512,569.45 Z" />
+            <path android:fillColor="#0090FC" android:pathData="M572.56,155.33 A240.0,240.0 0 0 1 799.67,382.44 A26.0,26.0 0 0 1 747.74,385.16 A188.0,188.0 0 0 0 569.84,207.26 A26.0,26.0 0 0 1 572.56,155.33 Z" />
+        </group>
+    </group>
+</vector>

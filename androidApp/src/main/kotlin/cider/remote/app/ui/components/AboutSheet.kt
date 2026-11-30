@@ -42,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -87,14 +86,7 @@ fun AboutSheet(updates: UpdateChecker, status: UpdateStatus, onDismiss: () -> Un
 @Composable
 private fun AboutContent(updates: UpdateChecker, status: UpdateStatus, onDone: () -> Unit, onUpdate: (Update) -> Unit) {
     val uriHandler = LocalUriHandler.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val build = remember {
-        runCatching {
-            val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else @Suppress("DEPRECATION") info.versionCode
-        }.getOrDefault(0)
-    }
     var checking by remember { mutableStateOf(false) }
     // null = sin resultado todavía; true/false = resultado de "Comprobar ahora"
     var checked by remember { mutableStateOf<Boolean?>(null) }
@@ -127,7 +119,7 @@ private fun AboutContent(updates: UpdateChecker, status: UpdateStatus, onDone: (
             Spacer(Modifier.height(12.dp))
             Text("Remote for Cider", style = Apple.type.title2, color = Apple.colors.label)
             Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.about_version_build, updates.installedVersion, build), style = Apple.type.body, color = Apple.colors.secondaryLabel)
+            Text(stringResource(R.string.about_version_build, updates.installedVersion), style = Apple.type.body, color = Apple.colors.secondaryLabel)
             Spacer(Modifier.height(36.dp))
 
             Column(Modifier.widthIn(max = 560.dp)) {
