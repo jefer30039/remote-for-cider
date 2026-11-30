@@ -19,8 +19,8 @@ final class Splash {
 /// `LaunchNote`, centrada a su tamaño de 247 pt, el lienzo del icono completo), idéntica para que no haya
 /// salto, que se quita en cuanto la app tiene contenido (nunca se alarga a propósito), como Android:
 /// - Bienvenida: la nota se encoge y vuela hasta el icono de 80 pt (escala = ancho del icono / lienzo)
-///   en 480 ms con curva (0.32, 0, 0.12, 1) mientras el fondo se desvanece en 380 ms; al llegar, el icono
-///   aparece (180 ms) y la nota se funde.
+///   en 480 ms con curva (0.32, 0, 0.12, 1) mientras el fondo se desvanece en 380 ms; el icono aparece
+///   debajo desde los 280 ms (220 ms, con su sombra) y la nota se funde al llegar.
 /// - Ya emparejada: la nota crece a 1,12 y todo se desvanece en 300 ms.
 /// Con "Reducir movimiento", solo el fundido.
 struct SplashOverlay: View {
@@ -69,11 +69,12 @@ struct SplashOverlay: View {
                     scale = target.width / Self.canvas
                 }
                 withAnimation(.easeOut(duration: 0.38)) { backgroundOpacity = 0 }
-                try? await Task.sleep(for: .milliseconds(480))
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    splash.hideWelcomeIcon = false
-                    noteOpacity = 0
-                }
+                // El recuadro del icono (con su sombra) empieza a aparecer debajo a mitad del vuelo: si
+                // espera a que la nota llegue, se ve brusco (medido en Android).
+                try? await Task.sleep(for: .milliseconds(280))
+                withAnimation(.easeInOut(duration: 0.22)) { splash.hideWelcomeIcon = false }
+                try? await Task.sleep(for: .milliseconds(200))
+                withAnimation(.easeOut(duration: 0.18)) { noteOpacity = 0 }
                 try? await Task.sleep(for: .milliseconds(200))
                 splash.visible = false
                 return

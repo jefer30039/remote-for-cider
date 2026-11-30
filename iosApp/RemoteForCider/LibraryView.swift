@@ -241,6 +241,7 @@ struct ConnectionMenuButton: View {
     @State private var editing = false
     @State private var address = ""
     @State private var about = false
+    @State private var accountMessage: String?
 
     private static let forgetIcon = UIImage(systemName: "xmark.circle")!
         .withTintColor(.systemRed, renderingMode: .alwaysOriginal)
@@ -257,6 +258,14 @@ struct ConnectionMenuButton: View {
             if let c = store.connection {
                 Section("Connected to") {
                     Text(verbatim: "\(c.host):\(c.port)")
+                }
+            }
+            // Emparejado antes del permiso de cuenta: volver a pedirlo para favoritos y biblioteca.
+            if Account.shared.access == .needsPermission {
+                Section {
+                    Button("Enable Favorites and Library", systemImage: "star.circle") {
+                        Task { await enableAccount() }
+                    }
                 }
             }
             Button("Find the Computer on the Network", systemImage: "wifi") { store.searchNow() }
@@ -291,14 +300,47 @@ struct ConnectionMenuButton: View {
             Button("Save") { store.changeHost(address.trimmingCharacters(in: .whitespaces)) }
         }
         .sheet(isPresented: $about) { AboutView() }
+        .alert(accountMessage ?? "", isPresented: Binding(get: { accountMessage != nil }, set: { if !$0 { accountMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
         // `-demoAbout YES` (CI): abre "Acerca de" nada más aparecer, para las capturas.
         .onAppear { if UserDefaults.standard.bool(forKey: "demoAbout") { about = true } }
+    }
+
+    /// Vuelve a pedir el emparejamiento con el permiso de cuenta y cambia el token (como Android).
+    private func enableAccount() async {
+        guard let c = store.connection else { return }
+        accountMessage = String(localized: "Allow Remote for Cider in the dialog on your computer.")
+        let client = CiderPairingClient()
+        defer { client.close() }
+        do {
+            let result = try await client.request(host: c.host, port: Int32(c.port), appName: "Remote for Cider (iOS)")
+            switch onEnum(of: result) {
+            case .approved(let approved):
+                let updated = Connection(host: c.host, port: c.port, token: approved.token)
+                updated.save()
+                store.connect(updated)
+                accountMessage = nil
+                Account.shared.show("Favorites and Library Enabled")
+            case .denied:
+                accountMessage = String(localized: "Cider denied the request.")
+            case .timedOut:
+                accountMessage = String(localized: "Nobody answered in Cider within 2 minutes.")
+            case .tryLater:
+                accountMessage = String(localized: "Cider is busy. Try again in a few seconds.")
+            case .failed(let failed):
+                accountMessage = String(localized: "Couldn't reach Cider: \(failed.error.message ?? "")")
+            }
+        } catch {
+            accountMessage = error.localizedDescription
+        }
     }
 }
 
 /// "Acerca de": versión, repositorio y avisos de marcas (como en Android).
 struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var news: WhatsNew.Batch?
     private static let repo = URL(string: "https://github.com/jefer30039/remote-for-cider")!
 
     var body: some View {
@@ -315,7 +357,16 @@ struct AboutView: View {
                             .shadow(color: .black.opacity(0.22), radius: 7, y: 5)
                             .padding(.bottom, 6)
                         Text(verbatim: "Remote for Cider").font(.title2.bold())
-                        Text("Version \(version)").foregroundStyle(.secondary)
+                        // Tocar la versión abre sus novedades (como Android).
+                        Button { news = WhatsNew.Batch(items: WhatsNew.latest()) } label: {
+                            HStack(spacing: 3) {
+                                Text("Version \(version)")
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                            }
+                            .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("aboutVersion")
                     }
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
@@ -371,5 +422,6 @@ struct AboutView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+        .sheet(item: $news) { batch in WhatsNewSheet(items: batch.items) }
     }
 }

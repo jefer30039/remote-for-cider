@@ -14,12 +14,12 @@ enum WhatsNew {
     /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
     static let entries: [(version: String, items: [Item])] = [
         ("0.1.0-alpha.3", [
+            Item(symbol: "star",
+                 title: "Favorites and Library",
+                 text: "Favorite songs, albums and playlists, suggest less, and add or remove them from your library. Older pairings turn it on from the ⋯ menu."),
             Item(symbol: "sparkles",
-                 title: "New Welcome Screen",
-                 text: "Pairing now opens with soft moving lights, and the manual address has its own sheet."),
-            Item(symbol: "text.badge.star",
-                 title: "What's New",
-                 text: "After an update, this sheet shows what changed."),
+                 title: "New Welcome",
+                 text: "A launch screen with the glass note, and pairing that opens with soft moving lights."),
         ]),
         ("0.1.0-alpha.2", [
             Item(symbol: "music.note",
@@ -66,6 +66,13 @@ enum WhatsNew {
     private static var launchedByDemo: Bool {
         UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["ciderHost"] != nil
             || UserDefaults.standard.bool(forKey: "demoWhatsNew")
+    }
+
+    /// Las de la versión instalada (o la más reciente anterior), para "Versión X ›" de Acerca de.
+    @MainActor static func latest() -> [Item] {
+        let installed = Updates.shared.installed
+        let entry = entries.first { Updates.compare($0.version, installed) <= 0 } ?? entries.first
+        return Array((entry?.items ?? []).prefix(maxItems))
     }
 
     @MainActor static func markSeen() {

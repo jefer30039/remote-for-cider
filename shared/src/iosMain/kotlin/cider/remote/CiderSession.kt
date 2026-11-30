@@ -36,7 +36,7 @@ class CiderPairingClient {
     suspend fun request(host: String, port: Int, appName: String): PairingResult =
         CiderPairing(http).request(
             CiderEndpoint(host, port), appName,
-            setOf(Scope.Playback, Scope.Queue, Scope.Library, Scope.Audio),  // los mismos que Android
+            setOf(Scope.Playback, Scope.Queue, Scope.Library, Scope.Audio, Scope.Account),  // los mismos que Android (account: favoritos y biblioteca)
         )
 
     fun close() = http.close()

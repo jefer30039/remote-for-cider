@@ -53,6 +53,7 @@ private struct SongMenuModifier: ViewModifier {
 
 /// "…" visible al final de una fila de canción, con el mismo menú que al mantener pulsado.
 struct SongMoreButton: View {
+    @Environment(RemoteStore.self) private var store
     let type: String
     let id: String
     let name: String
@@ -69,6 +70,8 @@ struct SongMoreButton: View {
                 .frame(width: 36, height: 44)
                 .contentShape(Rectangle())
         }
+        // La valoración se pide al tocar, para que el menú ya diga "Favorito" o "Quitar de favoritos".
+        .simultaneousGesture(TapGesture().onEnded { Account.shared.loadRating(store.api, type: type, id: id) })
         .accessibilityLabel("More Options")
         .accessibilityIdentifier("songMore")
         .sheet(isPresented: $addingToPlaylist) {
@@ -95,6 +98,8 @@ struct SongMenuItems: View {
         Section {
             Button("Add to a Playlist…", systemImage: "text.badge.plus", action: addToPlaylist)
         }
+        // Biblioteca, favorito y sugerir menos (con el permiso de cuenta).
+        AccountMenuItems(type: type, id: id)
         Section {
             Button("Go to Album", systemImage: "square.stack") {
                 Task { if let r = await links()?.album?.route { openRoute(r) } }

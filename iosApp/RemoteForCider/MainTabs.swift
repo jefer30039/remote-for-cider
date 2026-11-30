@@ -23,7 +23,11 @@ struct MainTabs: View {
     }()
 
     var body: some View {
-        TabView(selection: $tab) {
+        TabView(selection: Binding(get: { tab }, set: { new in
+            // Tocar Buscar estando en Buscar enfoca el campo y abre el teclado (como Android).
+            if new == .search, tab == .search { SearchFocus.shared.request() }
+            tab = new
+        })) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 TabStack(path: path(.home)) { ShelvesPage(source: .home) }
             }
@@ -59,6 +63,8 @@ struct MainTabs: View {
         .environment(sheet)
         // Aviso de actualización (una vez por versión): flota bajo la fila de botones, sin tapar nada.
         .overlay(alignment: .top) { UpdateBanner() }
+        // Avisos breves de favoritos y biblioteca, por encima del miniplayer.
+        .overlay(alignment: .bottom) { AccountToast().padding(.bottom, 130).allowsHitTesting(false) }
         // Novedades tras actualizar (una vez por versión; no a quien acaba de emparejar).
         .sheet(item: $whatsNew) { batch in WhatsNewSheet(items: batch.items) }
         .task {

@@ -83,6 +83,7 @@ final class RemoteStore {
     func connect(_ connection: Connection) {
         disconnect()
         self.connection = connection
+        Account.shared.reset()
         let session = CiderSession(host: connection.host, port: Int32(connection.port), token: connection.token)
         self.session = session
         session.start()
@@ -122,6 +123,7 @@ final class RemoteStore {
         disconnect()
         connection = nil
         Connection.forget()
+        Account.shared.reset()
     }
 
     private func apply(_ state: PlayerState) {
@@ -130,6 +132,10 @@ final class RemoteStore {
         case .connecting: link = .connecting
         case .online: link = .online
         case .offline(let offline): link = .offline(offline.reason)
+        }
+        // Favoritos y biblioteca: se comprueba el permiso `account` en cuanto Cider responde.
+        if link == .online, Account.shared.access == .unknown {
+            Account.shared.refreshOnce(api: api)
         }
         // Silencio y reproductor del sistema mientras hay conexión (también con Cider en pausa).
         if link == .online {

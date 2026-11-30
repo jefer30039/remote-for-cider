@@ -61,6 +61,16 @@
         }
       }
     },
+    "A launch screen with the glass note, and pairing that opens with soft moving lights.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantalla de arranque con la nota de vidrio y un emparejamiento que se abre con luces suaves en movimiento."
+          }
+        }
+      }
+    },
     "A music note whose flag turns into a signal wave, made of Liquid Glass layers that follow the dark, clear and tinted Home Screen styles.": {
       "localizations": {
         "es": {
@@ -127,6 +137,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Añadir a una playlist…"
+          }
+        }
+      }
+    },
+    "Added to Favorites": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadido a favoritos"
+          }
+        }
+      }
+    },
+    "Added to Library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadido a la biblioteca"
           }
         }
       }
@@ -531,6 +561,16 @@
         }
       }
     },
+    "Couldn't Update Your Library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo actualizar tu biblioteca"
+          }
+        }
+      }
+    },
     "Couldn't add it: %@": {
       "localizations": {
         "es": {
@@ -661,6 +701,16 @@
         }
       }
     },
+    "Enable Favorites and Library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activar favoritos y biblioteca"
+          }
+        }
+      }
+    },
     "Enter the Address Manually": {
       "localizations": {
         "es": {
@@ -686,7 +736,37 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añadir a favoritos"
+            "value": "Marcar como favorito"
+          }
+        }
+      }
+    },
+    "Favorite songs, albums and playlists, suggest less, and add or remove them from your library. Older pairings turn it on from the ⋯ menu.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marca canciones, álbumes y playlists como favoritos, sugiere menos y añádelos o quítalos de tu biblioteca. Si emparejaste antes, se activa desde el menú ⋯."
+          }
+        }
+      }
+    },
+    "Favorites and Library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favoritos y biblioteca"
+          }
+        }
+      }
+    },
+    "Favorites and Library Enabled": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favoritos y biblioteca activados"
           }
         }
       }
@@ -787,6 +867,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cómo instalarlo"
+          }
+        }
+      }
+    },
+    "In Library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En la biblioteca"
           }
         }
       }
@@ -907,6 +997,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nueva playlist…"
+          }
+        }
+      }
+    },
+    "New Welcome": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bienvenida nueva"
           }
         }
       }
@@ -1211,6 +1311,36 @@
         }
       }
     },
+    "Remove from Library?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Quitar de la biblioteca?"
+          }
+        }
+      }
+    },
+    "Removed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitado"
+          }
+        }
+      }
+    },
+    "Removed from Library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitado de la biblioteca"
+          }
+        }
+      }
+    },
     "Rename": {
       "localizations": {
         "es": {
@@ -1441,6 +1571,16 @@
         }
       }
     },
+    "Suggest Less": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sugerir menos"
+          }
+        }
+      }
+    },
     "Switches EasyEffects on the computer between the Bocina and Normal presets.": {
       "localizations": {
         "es": {
@@ -1527,6 +1667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Activar aleatorio"
+          }
+        }
+      }
+    },
+    "Undo Suggest Less": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deshacer Sugerir menos"
           }
         }
       }
@@ -1717,6 +1867,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Al acabar la canción"
+          }
+        }
+      }
+    },
+    "You'll See Less Like This": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verás menos como esto"
           }
         }
       }

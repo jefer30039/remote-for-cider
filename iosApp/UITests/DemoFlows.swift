@@ -523,6 +523,71 @@ final class DemoFlows: XCTestCase {
     }
 
     /// Buscar: categorías, escribir, resultados y abrir uno.
+    /// Favoritos y biblioteca con la cuenta de demostración (`-demoAccount YES`, sin llamar a Apple): "✓" de un
+    /// álbum de la biblioteca y su confirmación, el menú "…" con favorito y sugerir menos, el aviso, el menú de
+    /// una canción y, al final, tocar Buscar dos veces (enfoca el campo).
+    func testAccount() {
+        record("29-recorrido-cuenta")
+        let app = launch(["-demoTab", "library", "-demoAccount", "YES"])
+        sleep(4)
+        let albums = app.buttons["library-albums"]
+        guard albums.waitForExistence(timeout: 5) else { return }
+        albums.tap()
+        sleep(3)
+        let tile = app.buttons.matching(identifier: "coverTile").firstMatch
+        guard tile.waitForExistence(timeout: 5) else { return }
+        tile.tap()
+        sleep(4)
+        save("84-cuenta-album")
+        let toggle = app.buttons["libraryToggle"]
+        if toggle.waitForExistence(timeout: 5) {
+            toggle.tap()
+            sleep(2)
+            save("84b-cuenta-quitar-confirmacion")
+            let remove = app.buttons["Quitar"]
+            if remove.exists { remove.tap() }
+            sleep(1)
+            save("84c-cuenta-quitado-aviso")
+            sleep(2)
+        }
+        let menu = app.buttons["collectionMenu"]
+        if menu.exists {
+            menu.tap()
+            sleep(2)
+            save("84d-cuenta-menu-album")
+            let fav = app.buttons["Marcar como favorito"]
+            if fav.exists { fav.tap(); sleep(1); save("84e-cuenta-favorito-aviso") }
+            else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap() }
+            sleep(2)
+        }
+        let more = app.buttons.matching(identifier: "songMore").element(boundBy: 1)
+        if more.exists {
+            more.tap()
+            sleep(2)
+            save("84f-cuenta-menu-cancion")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.08)).tap()
+            sleep(1)
+        }
+        let search = app.buttons["Buscar"].firstMatch
+        if search.exists {
+            search.tap()
+            sleep(2)
+            search.tap()
+            sleep(2)
+            save("84g-buscar-segundo-toque")
+        }
+        // Emparejado sin el permiso de cuenta: el ⋮ ofrece "Activar favoritos y biblioteca".
+        app.terminate()
+        let old = launch(["-demoTab", "library", "-demoAccount", "needs"])
+        sleep(4)
+        let connection = old.buttons["connectionMenu"]
+        if connection.waitForExistence(timeout: 5) {
+            connection.tap()
+            sleep(2)
+            save("84h-activar-cuenta")
+        }
+    }
+
     func testSearch() {
         record("27-recorrido-buscar")
         let app = launch(["-demoTab", "search"])

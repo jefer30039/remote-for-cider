@@ -36,6 +36,7 @@ struct SearchView: View {
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Search")
         .searchable(text: $term, isPresented: $focused, prompt: "Artists, Songs, Lyrics, and More")
+        .onChange(of: SearchFocus.shared.requests) { focused = true }
         .task(id: term) { await search() }
         .task(id: store.connection) {
             if categories.isEmpty, let api = store.api { categories = (try? await api.searchCategories()) ?? [] }
@@ -324,4 +325,13 @@ enum AppleMusicLink {
         else if parts.contains("artist") { self = .artist(id) }
         else { return nil }
     }
+}
+
+/// Petición de enfocar el campo de búsqueda (al volver a tocar la pestaña Buscar).
+@MainActor
+@Observable
+final class SearchFocus {
+    static let shared = SearchFocus()
+    private(set) var requests = 0
+    func request() { requests += 1 }
 }

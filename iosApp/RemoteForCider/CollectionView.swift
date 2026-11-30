@@ -92,11 +92,18 @@ struct CollectionView: View {
                     .tint(.white)
                 }
             }
+            // "+" / "✓": añadir a la biblioteca o quitar (con el permiso de cuenta).
+            if Account.shared.granted {
+                ToolbarItem(placement: .topBarTrailing) {
+                    LibraryToggleButton(type: route.kind, id: route.id).tint(.white)
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) { moreMenu.tint(.white) }
         }
         // Botones de la barra en blanco, como el texto de la página (sin el color de acento).
         .toolbarColorScheme(.dark, for: .navigationBar)
         .task(id: key) { await load() }
+        .task(id: key) { Account.shared.loadLibraryId(store.api, type: route.kind, id: route.id) }
         .task(id: key) {
             guard let api = store.api, shareUrl == nil else { return }
             let url = (try? await api.collectionUrl(kind: route.kind, id: route.id)).flatMap { $0.flatMap(URL.init(string:)) }
@@ -352,6 +359,8 @@ struct CollectionView: View {
             if !route.isPlaylist, route.subtitle != nil {
                 Button("Go to Artist", systemImage: "music.microphone") { toArtist() }
             }
+            // Favorito y sugerir menos (con el permiso de cuenta); añadir/quitar va en el "+"/"✓" de la barra.
+            AccountMenuItems(type: route.kind, id: route.id, showAdd: false)
         } label: {
             Image(systemName: "ellipsis")
         }

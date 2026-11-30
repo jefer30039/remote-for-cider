@@ -47,7 +47,11 @@ struct ConnectView: View {
         }
         .sheet(isPresented: $manual) { manualSheet }
         .task {
-            if let state = UserDefaults.standard.string(forKey: "demoWelcome") { demo(state) } else { await search() }
+            if let state = UserDefaults.standard.string(forKey: "demoWelcome") { demo(state); return }
+            // La búsqueda dispara el aviso de red local de iOS: que salga cuando la nota de arranque ya llegó
+            // al icono, no encima de la animación.
+            while Splash.shared.visible { try? await Task.sleep(for: .milliseconds(50)) }
+            await search()
         }
     }
 
