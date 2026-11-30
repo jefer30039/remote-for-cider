@@ -20,6 +20,8 @@ struct RemoteForCiderApp: App {
 struct RootView: View {
     @Environment(RemoteStore.self) private var store
     @Environment(\.scenePhase) private var phase
+    /// Al arrancar: sin PC guardado sale la bienvenida y la nota vuela hasta su icono.
+    @State private var splashWelcome = Connection.saved() == nil
 
     var body: some View {
         Group {
@@ -30,6 +32,12 @@ struct RootView: View {
                 ConnectView()
             } else {
                 MainTabs()
+            }
+        }
+        // Continuación de la launch screen: se quita en cuanto hay contenido (Splash.swift).
+        .overlay {
+            if Splash.shared.visible && !UserDefaults.standard.bool(forKey: "glassLab") {
+                SplashOverlay(welcome: splashWelcome)
             }
         }
         .onChange(of: phase) { old, new in

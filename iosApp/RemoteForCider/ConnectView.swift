@@ -57,6 +57,11 @@ struct ConnectView: View {
                 .resizable()
                 .frame(width: 80, height: 80)
                 .shadow(color: .black.opacity(0.22), radius: 7, y: 5)
+                // La nota de la pantalla de arranque vuela hasta aquí; el icono espera oculto (Splash.swift).
+                .opacity(Splash.shared.hideWelcomeIcon ? 0 : 1)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                    Splash.shared.welcomeIconFrame = $0
+                }
                 .padding(.bottom, 10)
             Text(verbatim: "Remote for Cider")
                 .font(.title2.bold())

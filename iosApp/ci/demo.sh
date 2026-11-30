@@ -125,6 +125,12 @@ done
 xcrun simctl ui "$UDID" appearance light
 video 10-arranque-hasta-reproduccion 10 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES
 video 11-arranque-biblioteca 8 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab library
+# Pantalla de arranque hasta la bienvenida (la nota vuela al icono), en claro y en oscuro.
+video 13-arranque-bienvenida 5 "${SPANISH[@]}" -demoWelcome notFound
+xcrun simctl ui "$UDID" appearance dark
+video 13-arranque-bienvenida-oscuro 5 "${SPANISH[@]}" -demoWelcome notFound
+video 13-arranque-emparejada-oscuro 5 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab home
+xcrun simctl ui "$UDID" appearance light
 fi
 
 # Recorridos de DemoFlows, todos en una sola tanda de xcodebuild (cada lanzamiento gastaba ~2 min en

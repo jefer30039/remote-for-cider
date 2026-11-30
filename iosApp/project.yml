@@ -50,7 +50,12 @@ targets:
         AppVersionTag: $(APP_VERSION_TAG)
         # "Actualizar" abre SideStore con el enlace del .ipa (sidestore://install?url=…).
         LSApplicationQueriesSchemes: [sidestore]
-        UILaunchScreen: {}
+        # Pantalla de arranque: fondo de la app y la nota de vidrio (lienzo de 247 pt, como Android);
+        # SplashOverlay la continúa sin salto y la lleva al icono de la bienvenida o la funde.
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchNote
+          UIImageRespectsSafeAreaInsets: false
         UIApplicationSupportsIndirectInputEvents: true
         # Silencio en bucle mientras hay conexión: mantiene vivo el socket y da el reproductor
         # de la pantalla de bloqueo (no va a la App Store).
