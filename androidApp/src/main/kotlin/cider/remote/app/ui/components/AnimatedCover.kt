@@ -192,17 +192,7 @@ class CoverPlayerPool(private val context: android.content.Context, private val 
     fun acquire(url: String, maxVideoSize: IntSize?): ExoPlayer {
         players.remove(url)?.let { players[url] = it; return it }
         while (players.size >= capacity) players.remove(players.keys.first())?.release()
-        return ExoPlayer.Builder(context).build().apply {
-            volume = 0f
-            repeatMode = Player.REPEAT_MODE_ONE
-            if (maxVideoSize != null) {
-                trackSelectionParameters = trackSelectionParameters.buildUpon()
-                    .setMaxVideoSize(maxVideoSize.width, maxVideoSize.height).build()
-            }
-            setMediaItem(MediaItem.fromUri(url))
-            prepare()
-            players[url] = this
-        }
+        return coverPlayer(context, url, maxVideoSize).also { players[url] = it }
     }
 
     fun releaseAll() { players.values.forEach { it.release() }; players.clear() }
@@ -260,16 +250,7 @@ fun AnimatedCover(
         val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(if (shown) 300 else 120), label = "portada")
         val attached = !paused || alpha > 0f
         val player = remember(url, pool) {
-            pool?.acquire(url, maxVideoSize) ?: ExoPlayer.Builder(context).build().apply {
-                volume = 0f
-                repeatMode = Player.REPEAT_MODE_ONE
-                if (maxVideoSize != null) {
-                    trackSelectionParameters = trackSelectionParameters.buildUpon()
-                        .setMaxVideoSize(maxVideoSize.width, maxVideoSize.height).build()
-                }
-                setMediaItem(MediaItem.fromUri(url))
-                prepare()
-            }
+            pool?.acquire(url, maxVideoSize) ?: coverPlayer(context, url, maxVideoSize)
         }
         // El primer fotograma en esta superficie (también al volver con un reproductor del pool).
         DisposableEffect(player) {
@@ -313,3 +294,31 @@ fun AnimatedCover(
         )
     }
 }
+
+/**
+ * Reproductor de una portada animada: sin sonido, en bucle y con un búfer **pequeño**. Con el de ExoPlayer por
+ * defecto (pensado para películas: hasta 50 s y ~131 MB por reproductor de vídeo, en trozos de 64 KB en la memoria de
+ * Java) la app se cerró por falta de memoria el 2026-11-30: dos vídeos HEVC de 1662 × 2216 a la vez más los del
+ * conjunto de Inicio, que siguen descargando aunque estén en pausa, llenaron los 256 MB del límite de Java. Para un
+ * vídeo mudo de 10–20 s en bucle bastan unos segundos por delante.
+ */
+internal fun coverPlayer(context: android.content.Context, url: String, maxVideoSize: IntSize?): ExoPlayer =
+    ExoPlayer.Builder(context).setLoadControl(CoverLoadControl()).build().apply {
+        volume = 0f
+        repeatMode = Player.REPEAT_MODE_ONE
+        if (maxVideoSize != null) {
+            trackSelectionParameters = trackSelectionParameters.buildUpon()
+                .setMaxVideoSize(maxVideoSize.width, maxVideoSize.height).build()
+        }
+        setMediaItem(MediaItem.fromUri(url))
+        prepare()
+    }
+
+/** Hasta 8 s o 6 MB por delante (lo primero que se alcance); arranca con 0,5 s. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun CoverLoadControl(): androidx.media3.exoplayer.LoadControl =
+    androidx.media3.exoplayer.DefaultLoadControl.Builder()
+        .setBufferDurationsMs(2_500, 8_000, 500, 1_000)
+        .setTargetBufferBytes(6 * 1024 * 1024)
+        .setPrioritizeTimeOverSizeThresholds(false)
+        .build()

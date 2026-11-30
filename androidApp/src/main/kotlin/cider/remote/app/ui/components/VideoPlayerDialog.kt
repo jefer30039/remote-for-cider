@@ -43,7 +43,11 @@ import cider.remote.app.R
 fun VideoPlayerDialog(url: String, title: String, preview: Boolean = false, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val player = remember(url) {
-        ExoPlayer.Builder(context).build().apply {
+        // Búfer acotado (32 MB): el de por defecto llega a ~131 MB de memoria de Java y se suma al de las portadas.
+        ExoPlayer.Builder(context).setLoadControl(
+            androidx.media3.exoplayer.DefaultLoadControl.Builder().setTargetBufferBytes(32 * 1024 * 1024)
+                .setPrioritizeTimeOverSizeThresholds(false).build(),
+        ).build().apply {
             setMediaItem(MediaItem.fromUri(url))
             prepare()
             playWhenReady = true
