@@ -980,6 +980,9 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         LaunchedEffect(Unit) { if (!Appearance.chosen) { delay(1200); firstLook = true } }
         if ((firstLook && !Appearance.chosen) || Appearance.chooserOpen) AppearanceDialog(pageBackdrop)
 
+        // Permiso `account` (favoritos y biblioteca): se mira al conectar y con cada token nuevo.
+        LaunchedEffect(remote) { cider.remote.app.ui.components.AccountGate.refresh(remote) }
+
         // Novedades de la versión tras actualizar (como "What's New" de iOS), una vez por versión. Si es la
         // primera vez y aún hay que elegir el modo, espera a que se elija.
         val context = androidx.compose.ui.platform.LocalContext.current

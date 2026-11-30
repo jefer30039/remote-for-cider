@@ -1,5 +1,10 @@
 package cider.remote.app.ui.library
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import cider.remote.app.ui.components.AccountRows
+import cider.remote.app.ui.components.IosRefreshBox
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -37,6 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
@@ -161,8 +167,13 @@ fun LibraryHome(
     // Con caché: se pintan al instante con lo último guardado y se refrescan detrás.
     val cache = LocalContext.current.app.contentCache
     val amItems = ListSerializer(AmItem.serializer())
-    val recent by cache.rememberCached(host, "recientes", amItems) { remote.api.recentlyAdded(10) }
-    val pinsOrNull by cache.rememberCached(host, "pins", amItems) { remote.api.libraryPins() }
+    // Deslizar hacia abajo arriba del todo vuelve a pedir fijados y agregados recientemente.
+    var version by remember { mutableIntStateOf(0) }
+    var pending by remember { mutableIntStateOf(0) }
+    var refreshing by remember { mutableStateOf(false) }
+    val loaded: () -> Unit = { if (pending > 0) pending-- }
+    val recent by cache.rememberCached(host, "recientes", amItems, version, loaded) { remote.api.recentlyAdded(10) }
+    val pinsOrNull by cache.rememberCached(host, "pins", amItems, version, loaded) { remote.api.libraryPins() }
     val pins = pinsOrNull.orEmpty()
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
@@ -193,6 +204,23 @@ fun LibraryHome(
             .onFailure { olderEnd = true }
         olderLoading = false
     }
+    LaunchedEffect(refreshing) {
+        if (!refreshing) return@LaunchedEffect
+        // La rueda se ve al menos 0,6 s (si no, en caché caliente es un parpadeo) y como mucho 15 s.
+        val started = System.currentTimeMillis()
+        withTimeoutOrNull(15_000) { snapshotFlow { pending }.first { it == 0 } }
+        delay((600 - (System.currentTimeMillis() - started)).coerceAtLeast(0))
+        refreshing = false
+    }
+    IosRefreshBox(
+        refreshing = refreshing,
+        onRefresh = {
+            older.clear(); olderEnd = false
+            pending = 2; refreshing = true; version++
+        },
+        top = contentPadding.calculateTopPadding(),
+        modifier = Modifier.fillMaxSize(),
+    ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(layout.columns(160.dp, 2)),
         state = homeGrid,
@@ -253,6 +281,7 @@ fun LibraryHome(
             }
             if (olderLoading) fullBleed { Loading() }
         }
+    }
     }
 }
 
@@ -573,6 +602,7 @@ fun PlayMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
         MenuRow(MenuIcons.PlayNext, stringResource(R.string.action_play_next)) { run { remote.api.queueAddNext(type, id) } }
         MenuRow(MenuIcons.PlayLast, stringResource(R.string.action_play_last)) { run { remote.api.queueAddLater(type, id) } }
         if (type == "library-playlists") MenuRow(MenuIcons.Edit, stringResource(R.string.playlist_rename)) { onDismiss(); renaming = true }
+        AccountRows(remote, expanded, type, id, onDismiss)
     }
 }
 
@@ -678,6 +708,7 @@ private suspend fun CiderApi.tracks(c: Route.Collection): List<TrackRow> = when 
  */
 @Composable
 private fun WideCollectionHeader(
+    remote: CiderRemote,
     route: Route.Collection,
     squareVideo: String?,
     count: Int?,
@@ -722,13 +753,70 @@ private fun WideCollectionHeader(
                         background = Color.White.copy(alpha = 0.1f), tint = Color.White, border = null, iconSize = 24.dp)
                     PillButton(stringResource(R.string.action_play), Icons.Filled.PlayArrow, onPlay, Modifier.width(160.dp),
                         background = Color.White, content = Color.Black)
-                    CircleButton(AppleIcons.PlayLast, stringResource(R.string.action_play_last), onAddLater, size = 48.dp,
-                        background = Color.White.copy(alpha = 0.1f), tint = Color.White, border = null, iconSize = 24.dp)
+                    LibraryHeaderButton(remote, route, route.title, info?.catalogId, onAddLater)
                 }
             }
         }
         Box(Modifier.padding(top = 40.dp).fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.14f)))
     }
+}
+
+/**
+ * Botón a la derecha de Reproducir en la cabecera de álbum y playlist. Con el permiso `account` es el de Apple Music:
+ * "+" añade a la biblioteca y "✓" dice que ya está; tocar "✓" pregunta y la quita (pedido por el usuario el
+ * 2026-11-30). Sin el permiso sigue siendo "Reproducir al final" (antes no se podía: el proxy de Cider es de lectura).
+ * [catalogId]: el del catálogo para volver a añadir algo abierto desde la biblioteca tras quitarlo.
+ */
+@Composable
+private fun LibraryHeaderButton(remote: CiderRemote, route: Route.Collection, name: String, catalogId: String?, onAddLater: () -> Unit) {
+    if (cider.remote.app.ui.components.AccountGate.access != cider.remote.AccountAccess.Granted) {
+        CircleButton(AppleIcons.PlayLast, stringResource(R.string.action_play_last), onAddLater, size = 48.dp,
+            background = Color.White.copy(alpha = 0.1f), tint = Color.White, border = null, iconSize = 24.dp)
+        return
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val fromLibrary = route.kind.startsWith("library-")
+    var inLibrary by remember(route.id) { mutableStateOf<Boolean?>(if (fromLibrary) true else null) }
+    var confirming by remember { mutableStateOf(false) }
+    LaunchedEffect(route.id) {
+        if (inLibrary == null) inLibrary = runCatching { remote.api.account.libraryId(route.kind, route.id) != null }.getOrNull()
+    }
+    fun toast(text: Int) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+    // Para añadir hace falta el elemento del catálogo: el de la ruta o, si se abrió desde la biblioteca, su catálogo.
+    val addType = route.kind.removePrefix("library-")
+    val addId = if (fromLibrary) catalogId else route.id
+    if (confirming) cider.remote.app.ui.components.ConfirmDialog(
+        title = stringResource(R.string.account_remove_title),
+        text = stringResource(R.string.account_remove_text, name),
+        confirm = stringResource(R.string.account_remove),
+        onDismiss = { confirming = false },
+    ) {
+        confirming = false
+        scope.launch {
+            inLibrary = false
+            val ok = runCatching { remote.api.account.removeFromLibrary(route.kind, route.id) }.isSuccess
+            if (!ok) inLibrary = true
+            toast(if (ok) R.string.account_removed_library else R.string.account_failed)
+        }
+    }
+    val added = inLibrary == true
+    CircleButton(
+        if (added) Icons.Filled.Check else Icons.Filled.Add,
+        stringResource(if (added) R.string.account_in_library else R.string.account_add_library),
+        {
+            when {
+                added -> confirming = true
+                addId != null -> scope.launch {
+                    inLibrary = true
+                    val ok = runCatching { remote.api.account.addToLibrary(addType, addId) }.isSuccess
+                    if (!ok) inLibrary = false
+                    toast(if (ok) R.string.account_added_library else R.string.account_failed)
+                }
+            }
+        },
+        size = 48.dp, background = Color.White.copy(alpha = 0.1f), tint = Color.White, border = null, iconSize = 24.dp,
+    )
 }
 
 /**
@@ -937,7 +1025,7 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
         LazyVerticalGrid(columns = GridCells.Fixed(1), state = grid, contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
             fullWidth {
                 if (wideScreen) WideCollectionHeader(
-                    route, cover?.square, tracks?.getOrNull()?.size, cover, trackTraits, onArtist = toArtist, secondary = secondary,
+                    remote, route, cover?.square, tracks?.getOrNull()?.size, cover, trackTraits, onArtist = toArtist, secondary = secondary,
                     onPlay = { play(false) }, onShuffle = { play(true) },
                     onAddLater = { scope.launch { runCatching { remote.api.queueAddLater(route.kind, route.id) } } },
                 ) else
@@ -1008,9 +1096,7 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
                                 background = Color.White.copy(alpha = 0.1f), tint = Color.White, border = null, iconSize = 24.dp)
                             PillButton(stringResource(R.string.action_play), Icons.Filled.PlayArrow, { play(false) }, Modifier.width(160.dp),
                                 background = Color.White, content = Color.Black)
-                            CircleButton(AppleIcons.PlayLast, stringResource(R.string.action_play_last),
-                                { scope.launch { runCatching { remote.api.queueAddLater(route.kind, route.id) } } }, size = 48.dp,
-                                background = Color.White.copy(alpha = 0.1f), tint = Color.White, border = null, iconSize = 24.dp)
+                            LibraryHeaderButton(remote, route, route.title, cover?.catalogId) { scope.launch { runCatching { remote.api.queueAddLater(route.kind, route.id) } } }
                         }
                         // Línea sobre la primera canción, de margen a margen.
                         Box(Modifier.padding(top = 18.dp).fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.14f)))

@@ -93,6 +93,11 @@ fun ConnectionMenu(host: String, onForget: () -> Unit, expanded: Boolean, onDism
         updateStatus.update?.let { update ->
             MenuRow(MenuIcons.Update, stringResource(R.string.update_available, update.version), color = Apple.colors.accent) { onDismiss(); updating = update }
         }
+        // Conexiones de antes del permiso `account`: una sola aprobación en Cider activa favoritos y biblioteca.
+        if (AccountGate.access == cider.remote.AccountAccess.NeedsPermission) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            MenuRow(MenuIcons.Star, stringResource(R.string.account_enable), color = Apple.colors.accent) { onDismiss(); AccountGate.request(context) }
+        }
         MenuRow(MenuIcons.Performance, stringResource(R.string.look_menu)) { onDismiss(); cider.remote.app.ui.Appearance.chooserOpen = true }
         MenuRow(MenuIcons.Info, stringResource(R.string.about_title)) { onDismiss(); about = true }
     }

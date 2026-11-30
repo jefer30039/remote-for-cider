@@ -184,6 +184,19 @@ class RemoteSession(
         scope.launch { store.save(paired.connection.copy(endpoint = paired.connection.endpoint.copy(host = clean))) }
     }
 
+    /**
+     * Vuelve a pedir permiso a Cider con [scopes] (para añadir `account`: favoritos y biblioteca) y, si se aprueba,
+     * guarda el token nuevo con la misma dirección. Mientras no se apruebe sigue la conexión de siempre.
+     */
+    fun requestScopes(scopes: Set<cider.remote.Scope>, onResult: (cider.remote.PairingResult) -> Unit) {
+        val paired = state.value as? SessionState.Paired ?: return
+        scope.launch {
+            val result = cider.remote.CiderPairing(http).request(paired.connection.endpoint, "Remote for Cider (Android)", scopes)
+            if (result is cider.remote.PairingResult.Approved) store.save(paired.connection.copy(token = result.token))
+            kotlinx.coroutines.withContext(Dispatchers.Main) { onResult(result) }
+        }
+    }
+
     fun save(connection: SavedConnection) {
         scope.launch { store.save(connection) }
     }

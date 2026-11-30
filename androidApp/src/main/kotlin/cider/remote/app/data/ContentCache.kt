@@ -62,12 +62,17 @@ fun <T : Any> ContentCache.rememberCached(
     scope: String,
     key: String,
     serializer: KSerializer<T>,
+    /** Cambiarlo vuelve a pedir el contenido (deslizar para actualizar); lo que hay se sigue viendo mientras. */
+    version: Int = 0,
+    /** Al terminar de cargar (bien o mal). */
+    onLoaded: (() -> Unit)? = null,
     load: suspend () -> T,
-): State<T?> = produceState(peek<T>(scope, key), scope, key) {
+): State<T?> = produceState(peek<T>(scope, key), scope, key, version) {
     // produceState solo usa el valor inicial la primera vez: con otra clave hay que releerlo.
     value = peek<T>(scope, key) ?: read(scope, key, serializer)
     runCatching { load() }.onSuccess {
         value = it
         write(scope, key, serializer, it)
     }
+    onLoaded?.invoke()
 }

@@ -81,8 +81,8 @@ private val linksCache = ConcurrentHashMap<String, SongLinks>()
 /**
  * Menú de canción como el de Apple Music en iOS 27: fila de acciones rápidas
  * (reproducir, a continuación, compartir) y lista con añadir a playlist, al final de la
- * cola, ir al álbum e ir al artista. Lo que Cider no permite (añadir a la biblioteca o
- * marcar favorita una canción que no suena, crear emisora, créditos) no aparece.
+ * cola, ir al álbum e ir al artista; con el permiso `account`, también añadir a la biblioteca, favorito y
+ * "sugerir menos" ([AccountRows]). Crear emisora y créditos no aparecen.
  */
 @Composable
 fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type: String, id: String) {
@@ -140,6 +140,7 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
             }
         }
         MenuRow(MenuIcons.PlayLast, stringResource(R.string.action_play_last)) { run { remote.api.queueAddLater(type, id) } }
+        AccountRows(remote, expanded, type, id, onDismiss)
         val album = links?.album
         val artist = links?.artist
         if (album != null || artist != null) HorizontalDivider(color = Apple.colors.separator)

@@ -252,4 +252,24 @@
     <string name="news_163_news_body">After each update you\'ll see what changed right here. You can open it again from About by tapping the version.</string>
     <string name="news_163_welcome_title">New Welcome Screen</string>
     <string name="news_163_welcome_body">Pairing a computer now starts with soft moving lights and the Pair button at the bottom. Notifications are requested once you\'re connected.</string>
+    <string name="account_add_library">Add to Library</string>
+    <string name="account_added_library">Added to your library</string>
+    <string name="account_favorite">Favorite</string>
+    <string name="account_unfavorite">Undo Favorite</string>
+    <string name="account_favorited">Added to your favorites</string>
+    <string name="account_unfavorited">Removed from your favorites</string>
+    <string name="account_suggest_less">Suggest Less</string>
+    <string name="account_undo_suggest_less">Undo Suggest Less</string>
+    <string name="account_suggested_less">You\'ll get fewer suggestions like this</string>
+    <string name="account_unsuggested_less">Suggest Less undone</string>
+    <string name="account_failed">Couldn\'t update your Apple Music account</string>
+    <string name="account_enable">Enable Favorites and Library</string>
+    <string name="account_enable_hint">Allow the request in Cider on your computer.</string>
+    <string name="account_enabled">Favorites and library enabled</string>
+    <string name="account_enable_failed">Cider didn\'t grant the permission.</string>
+    <string name="account_in_library">In Your Library</string>
+    <string name="account_remove_title">Remove from Library?</string>
+    <string name="account_remove_text">“%1$s” will be removed from your Apple Music library.</string>
+    <string name="account_remove">Remove</string>
+    <string name="account_removed_library">Removed from your library</string>
 </resources>

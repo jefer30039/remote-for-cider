@@ -94,7 +94,8 @@ import kotlinx.coroutines.launch
 /** Puerto del puente en el PC (puente/cider-puente@.service), no el de Cider. */
 private const val BRIDGE_PORT = 10768
 
-private val SCOPES = setOf(Scope.Playback, Scope.Queue, Scope.Library, Scope.Audio)
+/** Permisos que se piden a Cider; `account` da las credenciales de MusicKit para favoritos y biblioteca (2026-11-30). */
+val PairingScopes = setOf(Scope.Playback, Scope.Queue, Scope.Library, Scope.Audio, Scope.Account)
 
 /**
  * Bienvenida y emparejamiento como pantalla de presentación (pedido del usuario el 2026-11-29: "igual que Acerca
@@ -137,7 +138,7 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
         val endpoint = endpoint()
         message = resources.getString(R.string.pairing_allow_hint)
         job = scope.launch {
-            val result = CiderPairing(http).request(endpoint, "Remote for Cider (Android)", SCOPES)
+            val result = CiderPairing(http).request(endpoint, "Remote for Cider (Android)", PairingScopes)
             job = null
             message = when (result) {
                 is PairingResult.Approved -> { onPaired(SavedConnection(endpoint, result.token)); null }

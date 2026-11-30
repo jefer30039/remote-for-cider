@@ -254,4 +254,24 @@
     <string name="news_163_news_body">Después de cada actualización verás aquí lo nuevo. Puedes volver a abrirlo desde Acerca de tocando la versión.</string>
     <string name="news_163_welcome_title">Bienvenida nueva</string>
     <string name="news_163_welcome_body">Emparejar un equipo empieza ahora con luces de colores suaves y el botón de emparejar abajo. El permiso de notificaciones se pide ya conectado.</string>
+    <string name="account_add_library">Añadir a la biblioteca</string>
+    <string name="account_added_library">Añadido a tu biblioteca</string>
+    <string name="account_favorite">Marcar como favorito</string>
+    <string name="account_unfavorite">Quitar de favoritos</string>
+    <string name="account_favorited">Añadido a tus favoritos</string>
+    <string name="account_unfavorited">Quitado de tus favoritos</string>
+    <string name="account_suggest_less">Sugerir menos</string>
+    <string name="account_undo_suggest_less">Deshacer Sugerir menos</string>
+    <string name="account_suggested_less">Verás menos sugerencias como esta</string>
+    <string name="account_unsuggested_less">Se deshizo Sugerir menos</string>
+    <string name="account_failed">No se pudo actualizar tu cuenta de Apple Music</string>
+    <string name="account_enable">Activar favoritos y biblioteca</string>
+    <string name="account_enable_hint">Acepta la solicitud en Cider, en tu computadora.</string>
+    <string name="account_enabled">Favoritos y biblioteca activados</string>
+    <string name="account_enable_failed">Cider no concedió el permiso.</string>
+    <string name="account_in_library">En tu biblioteca</string>
+    <string name="account_remove_title">¿Quitar de la biblioteca?</string>
+    <string name="account_remove_text">Se quitará «%1$s» de tu biblioteca de Apple Music.</string>
+    <string name="account_remove">Quitar</string>
+    <string name="account_removed_library">Quitado de tu biblioteca</string>
 </resources>
