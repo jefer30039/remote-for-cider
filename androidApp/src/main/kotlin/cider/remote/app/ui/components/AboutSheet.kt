@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Feedback
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -90,6 +91,7 @@ private fun AboutContent(updates: UpdateChecker, status: UpdateStatus, onDone: (
     var checking by remember { mutableStateOf(false) }
     // null = sin resultado todavía; true/false = resultado de "Comprobar ahora"
     var checked by remember { mutableStateOf<Boolean?>(null) }
+    var showNews by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         // Cabecera: título centrado y "Listo" en cápsula a la derecha.
@@ -119,7 +121,23 @@ private fun AboutContent(updates: UpdateChecker, status: UpdateStatus, onDone: (
             Spacer(Modifier.height(12.dp))
             Text("Remote for Cider", style = Apple.type.title2, color = Apple.colors.label)
             Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.about_version_build, updates.installedVersion), style = Apple.type.body, color = Apple.colors.secondaryLabel)
+            // "Versión X ›" abre las novedades de esta versión (si tiene), como pidió el usuario.
+            val news = remember { WhatsNew.latest(updates.installedVersion) }
+            Row(
+                Modifier.clip(CircleShape)
+                    .then(if (news.isNotEmpty()) Modifier.combinedClickableCompat(onClick = { showNews = true }).semantics { role = Role.Button } else Modifier)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.about_version_build, updates.installedVersion), style = Apple.type.body, color = Apple.colors.secondaryLabel)
+                if (news.isNotEmpty()) {
+                    Icon(
+                        Icons.Rounded.ChevronRight, stringResource(R.string.news_title), tint = Apple.colors.secondaryLabel,
+                        modifier = Modifier.padding(start = 2.dp).size(20.dp),
+                    )
+                }
+            }
+            if (showNews) WhatsNewSheet(news, updates.installedVersion) { showNews = false }
             Spacer(Modifier.height(36.dp))
 
             Column(Modifier.widthIn(max = 560.dp)) {

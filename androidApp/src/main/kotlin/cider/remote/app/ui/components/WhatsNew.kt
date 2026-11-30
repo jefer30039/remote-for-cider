@@ -90,6 +90,10 @@ object WhatsNew {
             .take(MaxItems)
     }
 
+    /** Las de la versión más reciente con entrada que no pase de la instalada (para abrirlas desde Acerca de). */
+    fun latest(installed: String): List<NewsItem> =
+        releases.firstOrNull { UpdateChecker.compareVersions(it.first, installed) <= 0 }?.second.orEmpty()
+
     fun markSeen(context: Context, installed: String) {
         context.getSharedPreferences(Prefs, Context.MODE_PRIVATE).edit().putString(Seen, installed).apply()
     }

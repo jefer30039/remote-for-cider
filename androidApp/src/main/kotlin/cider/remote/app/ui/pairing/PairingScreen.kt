@@ -146,7 +146,7 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
 
     val background = if (Apple.colors.isDark) Color.Black else Apple.colors.groupedBackground
     Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.TopCenter) {
-        WelcomeGlow(Modifier.fillMaxWidth().fillMaxHeight(0.62f))
+        WelcomeGlow(Modifier.fillMaxWidth().fillMaxHeight(0.7f))
         // En tablet, ancho de lectura (HIG layout.md › Adaptability).
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()
@@ -290,12 +290,15 @@ private fun WelcomeGlow(modifier: Modifier) {
                 val th = t * (2f * PI.toFloat() / GlowPeriods[i]) + GlowPhases[i]
                 val cx = w * (0.5f + 0.42f * cos(th))
                 val cy = h * (0.3f + 0.22f * sin(th * 1.3f + GlowPhases[i]))
-                val r = w * (0.62f + 0.12f * sin(th * 0.7f))
+                // En tablet apaisada el ancho es mucho mayor que el alto de la zona: con el radio según el ancho las
+                // manchas la llenaban entera y el fundido se veía como una línea. Se acota con el alto.
+                val r = minOf(w * 0.62f, h * 0.75f) * (1f + 0.19f * sin(th * 0.7f))
                 val c = GlowColors[i]
                 drawCircle(Brush.radialGradient(listOf(c.copy(alpha = alpha), c.copy(alpha = 0f)), Offset(cx, cy), r), r, Offset(cx, cy))
             }
-            // Se funde con el fondo hacia abajo.
-            drawRect(Brush.verticalGradient(0f to Color.Black, 0.45f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+            // Se funde con el fondo hacia abajo con una curva suave de muchos tramos: con dos tramos rectos (opaco
+            // hasta el 45 % y luego lineal) el quiebre se veía como una línea, sobre todo en tablet en oscuro.
+            drawRect(Brush.verticalGradient(colorStops = GlowMask), blendMode = BlendMode.DstIn)
         },
     )
 }
@@ -303,6 +306,13 @@ private fun WelcomeGlow(modifier: Modifier) {
 private val GlowColors = listOf(Color(0xFF0090FC), Color(0xFF8A5CFF), Color(0xFFFF4F8B), Color(0xFF3FD0FF))
 private val GlowPeriods = floatArrayOf(17f, 23f, 13f, 19f)
 private val GlowPhases = floatArrayOf(0f, 2.1f, 4.0f, 5.3f)
+/** Máscara del fundido: 1 − smoothstep(0,1; 1) en 25 tramos. */
+private val GlowMask: Array<Pair<Float, Color>> = Array(25) { i ->
+    val f = i / 24f
+    val x = ((f - 0.1f) / 0.9f).coerceIn(0f, 1f)
+    val k = 1f - x * x * (3f - 2f * x)
+    f to Color.Black.copy(alpha = k)
+}
 
 /** "Emparejar con Cider" en cápsula de 50 dp (iOS: `.glassProminent` con el acento); esperando, gris con rueda. */
 @Composable
