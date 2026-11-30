@@ -302,9 +302,7 @@ struct AboutView: View {
     private static let repo = URL(string: "https://github.com/jefer30039/remote-for-cider")!
 
     var body: some View {
-        let info = Bundle.main.infoDictionary
         let version = Updates.shared.installed
-        let build = info?["CFBundleVersion"] as? String ?? "?"
         @Bindable var updates = Updates.shared
         NavigationStack {
             List {
@@ -314,9 +312,11 @@ struct AboutView: View {
                             .resizable()
                             .frame(width: 80, height: 80)
                             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            // Sombra suave como en Android (negro 22 %, desenfoque 14 pt, 5 pt abajo).
+                            .shadow(color: .black.opacity(0.22), radius: 7, y: 5)
                             .padding(.bottom, 6)
                         Text(verbatim: "Remote for Cider").font(.title2.bold())
-                        Text("Version \(version) (\(build))").foregroundStyle(.secondary)
+                        Text("Version \(version)").foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)

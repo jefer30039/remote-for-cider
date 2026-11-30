@@ -32,6 +32,7 @@ struct ConnectView: View {
                         .resizable()
                         .frame(width: 88, height: 88)
                         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .shadow(color: .black.opacity(0.22), radius: 7, y: 5)
                         .padding(.top, 40)
                     VStack(spacing: 8) {
                         Text("Remote for Cider")
