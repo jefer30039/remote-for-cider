@@ -18,9 +18,11 @@ import androidx.core.splashscreen.SplashScreenViewProvider
  * - **Resto:** la nota crece un poco y todo se desvanece (~0,3 s).
  */
 object SplashExit {
-    /** Lado del lienzo de 1024 del icono dentro del dibujo de 288 dp de la pantalla de arranque. */
+    /** Lado del lienzo de 1024 del icono dentro del dibujo de 288 dp de la pantalla de arranque (`splash_icon.xml`). */
     private const val CanvasDp = 247f
-    private const val ViewportDp = 288f
+    /** Lo que se ve del dibujo de 288 dp: el círculo central de 192 dp. */
+    private const val VisibleDp = 192f
+    private const val FlightMs = 480L
 
     /** Icono de la bienvenida en coordenadas de la ventana, si está en pantalla. */
     var target: RectF? = null
@@ -46,20 +48,23 @@ object SplashExit {
         }
         val loc = IntArray(2)
         icon.getLocationInWindow(loc)
-        val canvas = icon.width * CanvasDp / ViewportDp
+        // La vista del icono es solo el círculo visible de 192 dp, con el dibujo de 288 dp a tamaño real recortado
+        // (medido en el POCO y la Xiaomi Pad: vista de 192 dp con un mapa de bits del mismo tamaño). Así que el lienzo
+        // de 247 dp mide 247/192 de la vista.
+        val canvas = icon.width * CanvasDp / VisibleDp
         val scale = goal.width() / canvas
         hideTarget.value = true
         icon.animate()
             .scaleX(scale).scaleY(scale)
             .translationX(goal.centerX() - (loc[0] + icon.width / 2f))
             .translationY(goal.centerY() - (loc[1] + icon.height / 2f))
-            .setDuration(480).setInterpolator(ease)
-            .withEndAction {
-                // El icono de vidrio aparece debajo (Compose, 180 ms) y la nota se funde con él.
-                hideTarget.value = false
-                view.animate().alpha(0f).setDuration(180).withEndAction { provider.remove() }.start()
-            }
+            .setDuration(FlightMs).setInterpolator(ease)
             .start()
+        // El recuadro de vidrio del icono empieza a aparecer debajo antes de que la nota llegue (Compose, 280 ms) y la
+        // nota se funde con él al llegar: antes salía de golpe con la nota ya quieta y se notaba el salto.
+        view.postDelayed({ hideTarget.value = false }, (FlightMs * 0.55f).toLong())
+        view.animate().alpha(0f).setStartDelay((FlightMs * 0.8f).toLong()).setDuration(220)
+            .withEndAction { provider.remove() }.start()
         // El fondo se desvanece mientras la nota vuela (la nota sigue opaca).
         view.background?.mutate()?.let { bg ->
             ValueAnimator.ofInt(255, 0).apply {

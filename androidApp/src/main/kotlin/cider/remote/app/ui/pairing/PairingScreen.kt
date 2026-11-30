@@ -168,7 +168,7 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
             ) {
                 // Destino de la nota de la pantalla de arranque: espera oculto mientras vuela hacia aquí.
                 val hidden = SplashExit.hideTarget.value
-                val iconAlpha by animateFloatAsState(if (hidden) 0f else 1f, if (hidden) snap() else tween(180), label = "icono")
+                val iconAlpha by animateFloatAsState(if (hidden) 0f else 1f, if (hidden) snap() else tween(280), label = "icono")
                 DisposableEffect(Unit) { onDispose { SplashExit.target = null } }
                 AppIcon(
                     80.dp, 18.dp,
