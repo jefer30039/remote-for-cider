@@ -311,7 +311,6 @@ struct AboutView: View {
                         Image("AboutIcon")
                             .resizable()
                             .frame(width: 80, height: 80)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                             // Sombra suave como en Android (negro 22 %, desenfoque 14 pt, 5 pt abajo).
                             .shadow(color: .black.opacity(0.22), radius: 7, y: 5)
                             .padding(.bottom, 6)
