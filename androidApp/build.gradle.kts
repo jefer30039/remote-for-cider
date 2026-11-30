@@ -82,6 +82,7 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.ui)
     implementation(libs.core.ktx)
+    implementation(libs.core.splashscreen)
     implementation(libs.reorderable)
     implementation(libs.haze.blur)
     implementation(libs.kyant.backdrop)

@@ -34,7 +34,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import cider.remote.app.ui.SplashExit
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -159,7 +166,15 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                AppIcon(80.dp, 18.dp)
+                // Destino de la nota de la pantalla de arranque: espera oculto mientras vuela hacia aquí.
+                val hidden = SplashExit.hideTarget.value
+                val iconAlpha by animateFloatAsState(if (hidden) 0f else 1f, if (hidden) snap() else tween(180), label = "icono")
+                DisposableEffect(Unit) { onDispose { SplashExit.target = null } }
+                AppIcon(
+                    80.dp, 18.dp,
+                    Modifier.graphicsLayer { alpha = iconAlpha }
+                        .onGloballyPositioned { SplashExit.target = it.boundsInWindow().let { b -> android.graphics.RectF(b.left, b.top, b.right, b.bottom) } },
+                )
                 Spacer(Modifier.height(12.dp))
                 Text("Remote for Cider", style = Apple.type.title2, color = Apple.colors.label, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(6.dp))

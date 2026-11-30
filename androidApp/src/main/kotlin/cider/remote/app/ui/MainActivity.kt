@@ -30,6 +30,8 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Antes de super.onCreate: la pantalla de arranque sigue mientras la sesión carga.
+        SplashExit.install(this) { app.session.state.value == SessionState.Loading }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) AppleMusicLinks.from(intent)?.let { AppleMusicLinks.pending.value = it }

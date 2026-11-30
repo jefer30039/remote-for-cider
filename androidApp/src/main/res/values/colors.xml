@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fondo agrupado de iOS (el de la bienvenida y Acerca de) y colores de la nota del icono. -->
+    <color name="splash_background">#FFF2F2F7</color>
+    <color name="splash_note">#FF1C1C1E</color>
+    <color name="splash_wave">#FF0070D0</color>
+</resources>
