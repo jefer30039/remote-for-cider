@@ -1,10 +1,12 @@
 import Shared
 import SwiftUI
 
-/// Emparejamiento con el PC: al abrir busca solo el Cider de la red (el puente responde que falta el
-/// token) y rellena la dirección; "Emparejar" pide permiso a Cider, que muestra un diálogo en el PC.
-/// Si no aparece, sugiere instalar el puente (con enlace al README). También se puede escribir la
-/// dirección o pegar un token a mano.
+/// Bienvenida y emparejamiento, como presentación (igual que Android): fondo agrupado, luces de colores
+/// que se mueven arriba, icono y nombre en el centro y, abajo, el estado de la búsqueda, "Emparejar con
+/// Cider" y un enlace que abre una hoja para escribir la dirección a mano. Al abrir busca solo el Cider
+/// de la red (el puente responde que falta el token) y rellena la dirección; "Emparejar" pide permiso a
+/// Cider, que muestra un diálogo en el PC. Si no aparece, sugiere instalar el puente (tarjeta encima del
+/// estado, con enlace al README).
 struct ConnectView: View {
     @Environment(RemoteStore.self) private var store
     @State private var host = ""
@@ -25,69 +27,62 @@ struct ConnectView: View {
     private static let bridgeHelpEs = URL(string: "https://github.com/jefer30039/remote-for-cider/blob/main/README.es.md#1-instalar-el-puente-en-la-computadora")!
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 22) {
-                    Image("AboutIcon")
-                        .resizable()
-                        .frame(width: 88, height: 88)
-                        .shadow(color: .black.opacity(0.22), radius: 7, y: 5)
-                        .padding(.top, 40)
-                    VStack(spacing: 8) {
-                        Text("Remote for Cider")
-                            .font(.largeTitle.bold())
-                        Text("Control Cider on your computer from your iPhone.")
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-
-                    statusCard
-
-                    Button {
-                        Task { await pair() }
-                    } label: {
-                        HStack(spacing: 8) {
-                            if pairing { ProgressView().tint(.white) }
-                            Text(pairing ? LocalizedStringKey("Waiting for Cider…") : LocalizedStringKey("Pair with Cider"))
-                        }
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .tint(.appAccent)
-                    .disabled(host.isEmpty || pairing)
-                    .accessibilityIdentifier("pairButton")
-
-                    if let message {
-                        Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-
-                    if notFound { bridgeCard }
-
-                    DisclosureGroup("Enter the Address Manually", isExpanded: $manual) {
-                        VStack(spacing: 12) {
-                            field("Computer Address", text: $host, keyboard: .numbersAndPunctuation)
-                            field("Port", text: $port, keyboard: .numberPad)
-                            SecureField("Token (optional)", text: $token)
-                                .textFieldStyle(.roundedBorder)
-                            Button("Connect with Token") { finish(token: token) }
-                                .disabled(host.isEmpty || token.isEmpty)
-                        }
-                        .padding(.top, 12)
-                    }
-                    .tint(.primary)
-                    .padding(.top, 8)
+        GeometryReader { geo in
+            let full = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+            ZStack(alignment: .top) {
+                Color(.systemGroupedBackground)
+                WelcomeGlow()
+                    .frame(height: full * 0.62)
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    header
+                    Spacer(minLength: 24)
+                    bottom
                 }
-                .padding(.horizontal, 28)
-                .padding(.bottom, 40)
+                .padding(.horizontal, 24)
+                .padding(.top, geo.safeAreaInsets.top)
+                .padding(.bottom, geo.safeAreaInsets.bottom + 8)
             }
+            .ignoresSafeArea()
         }
+        .sheet(isPresented: $manual) { manualSheet }
         .task {
             if let state = UserDefaults.standard.string(forKey: "demoWelcome") { demo(state) } else { await search() }
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 8) {
+            Image("AboutIcon")
+                .resizable()
+                .frame(width: 80, height: 80)
+                .shadow(color: .black.opacity(0.22), radius: 7, y: 5)
+                .padding(.bottom, 10)
+            Text(verbatim: "Remote for Cider")
+                .font(.title2.bold())
+            Text("Control Cider on your computer from your iPhone.")
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private var bottom: some View {
+        VStack(spacing: 16) {
+            if notFound { bridgeCard }
+            statusLine
+            if let message {
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            pairButton
+            Button("Enter the Address Manually") { manual = true }
+                .font(.body)
+                .tint(.appAccent)
+                .padding(.vertical, 6)
+                .accessibilityIdentifier("manualButton")
         }
     }
 
@@ -116,43 +111,114 @@ struct ConnectView: View {
         }
     }
 
-    @ViewBuilder private var statusCard: some View {
-        HStack(spacing: 12) {
-            if searching {
-                ProgressView()
-                Text("Looking for your computer…")
-            } else if !host.isEmpty {
-                Image(systemName: "desktopcomputer").foregroundStyle(Color.appAccent)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Cider found").font(.headline)
-                    Text(verbatim: "\(host):\(port)").font(.subheadline).foregroundStyle(.secondary)
+    /// Estado de la búsqueda en una línea: indicador o icono, texto y recargar.
+    private var statusLine: some View {
+        HStack(spacing: 10) {
+            Group {
+                if searching {
+                    ProgressView()
+                } else if !host.isEmpty {
+                    Image(systemName: "desktopcomputer").foregroundStyle(Color.appAccent)
+                } else {
+                    Image(systemName: "wifi.slash").foregroundStyle(.secondary)
                 }
-            } else {
-                Image(systemName: "wifi.exclamationmark").foregroundStyle(.secondary)
-                Text("Couldn't find Cider on this network.")
             }
+            .frame(width: 24)
+            Group {
+                if searching {
+                    Text("Looking for your computer…")
+                } else if !host.isEmpty {
+                    Text("Cider found") + Text(verbatim: " · \(host):\(port)").foregroundStyle(.secondary)
+                } else {
+                    Text("Couldn't find Cider on this network.")
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
             Spacer(minLength: 0)
             if !searching {
-                Button { Task { await search() } } label: { Image(systemName: "arrow.clockwise") }
-                    .accessibilityLabel("Search Again")
+                Button { Task { await search() } } label: {
+                    Image(systemName: "arrow.clockwise").font(.body.weight(.semibold))
+                }
+                .tint(.appAccent)
+                .accessibilityLabel("Search Again")
             }
         }
-        .padding(16)
-        .glassEffect(in: .rect(cornerRadius: 18))
+        .padding(.horizontal, 8)
     }
 
+    private var pairButton: some View {
+        Button {
+            Task { await pair() }
+        } label: {
+            HStack(spacing: 8) {
+                if pairing { ProgressView().tint(.white) }
+                Text(pairing ? LocalizedStringKey("Waiting for Cider…") : LocalizedStringKey("Pair with Cider"))
+            }
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 50)
+        }
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.capsule)
+        .tint(.appAccent)
+        .disabled(host.isEmpty || pairing)
+        .accessibilityIdentifier("pairButton")
+    }
+
+    /// Tarjeta del puente: blanca en claro, gris elevado en oscuro, esquinas de 22 (como Android).
     private var bridgeCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text("Did you install the bridge?").font(.headline)
             Text("Cider only listens on the computer itself. The bridge lets your iPhone reach it on port 10768.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Link("How to install it", destination: Locale.current.language.languageCode?.identifier == "es" ? Self.bridgeHelpEs : Self.bridgeHelp)
+            SwiftUI.Link("How to install it", destination: Locale.current.language.languageCode?.identifier == "es" ? Self.bridgeHelpEs : Self.bridgeHelp)
                 .font(.subheadline.weight(.semibold))
+                .tint(.appAccent)
+                .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(20)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    /// Hoja "Escribir la dirección a mano": dirección, puerto y token; emparejar o conectar con token.
+    private var manualSheet: some View {
+        VStack(spacing: 14) {
+            Text("Enter the Address Manually")
+                .font(.headline)
+                .padding(.top, 24)
+                .padding(.bottom, 6)
+            field("Computer Address", text: $host, keyboard: .numbersAndPunctuation)
+            field("Port", text: $port, keyboard: .numberPad)
+            SecureField("Token (optional)", text: $token)
+                .padding(.horizontal, 16)
+                .frame(height: 50)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Button {
+                manual = false
+                Task { await pair() }
+            } label: {
+                Text("Pair with Cider")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+            }
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.capsule)
+            .tint(.appAccent)
+            .disabled(host.isEmpty || pairing)
+            .padding(.top, 10)
+            Button("Connect with Token") { finish(token: token) }
+                .tint(.appAccent)
+                .disabled(host.isEmpty || token.isEmpty)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .background(Color(.systemGroupedBackground))
+        .presentationDetents([.medium])
+        .presentationBackground(Color(.systemGroupedBackground))
     }
 
     private func field(_ title: LocalizedStringKey, text: Binding<String>, keyboard: UIKeyboardType) -> some View {
@@ -160,7 +226,9 @@ struct ConnectView: View {
             .keyboardType(keyboard)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .textFieldStyle(.roundedBorder)
+            .padding(.horizontal, 16)
+            .frame(height: 50)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func search() async {
@@ -206,5 +274,50 @@ struct ConnectView: View {
         let connection = Connection(host: host, port: Int(port) ?? Connection.defaultPort, token: token)
         connection.save()
         store.connect(connection)
+    }
+}
+
+/// Luces de colores suaves que se mueven detrás del icono (los valores de Android): cuatro manchas
+/// radiales, radio 0,62 ± 0,12 del ancho, centros x = 0,5 + 0,42·cos θ y y = 0,3 + 0,22·sin(1,3θ + fase)
+/// del alto de la zona, periodos 17/23/13/19 s; alfa 0,32 en claro y 0,28 en oscuro, fundidas hacia abajo
+/// (opacas hasta el 45 %, transparentes al 100 %). A 24 fps; con "Reducir movimiento", quietas.
+struct WelcomeGlow: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private struct Blob {
+        let color: Color
+        let period: Double
+        let phase: Double
+    }
+
+    private static let blobs = [
+        Blob(color: Color(red: 0x00 / 255, green: 0x90 / 255, blue: 0xFC / 255), period: 17, phase: 0),
+        Blob(color: Color(red: 0x8A / 255, green: 0x5C / 255, blue: 0xFF / 255), period: 23, phase: 2.1),
+        Blob(color: Color(red: 0xFF / 255, green: 0x4F / 255, blue: 0x8B / 255), period: 13, phase: 4.0),
+        Blob(color: Color(red: 0x3F / 255, green: 0xD0 / 255, blue: 0xFF / 255), period: 19, phase: 5.3),
+    ]
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion)) { context in
+            let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
+            Canvas { ctx, size in
+                let alpha = scheme == .dark ? 0.28 : 0.32
+                for blob in Self.blobs {
+                    let theta = 2 * Double.pi * t / blob.period
+                    let center = CGPoint(x: size.width * (0.5 + 0.42 * cos(theta)),
+                                         y: size.height * (0.3 + 0.22 * sin(1.3 * theta + blob.phase)))
+                    let radius = size.width * (0.62 + 0.12 * sin(theta + blob.phase))
+                    let rect = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
+                    ctx.fill(Path(ellipseIn: rect), with: .radialGradient(
+                        Gradient(colors: [blob.color.opacity(alpha), blob.color.opacity(0)]),
+                        center: center, startRadius: 0, endRadius: radius))
+                }
+            }
+        }
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0.45), .init(color: .clear, location: 1)],
+                             startPoint: .top, endPoint: .bottom))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

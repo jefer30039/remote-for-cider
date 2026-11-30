@@ -110,6 +110,8 @@ for scheme in light dark; do
       shot "bienvenida/$state-$lang-$scheme" 4 "${L[@]}" -demoWelcome $state
     done
     shot "bienvenida/acerca-de-$lang-$scheme" 8 "${CONNECTED[@]}" "${L[@]}" -demoTab library -demoAbout YES
+    # Novedades tras actualizar (como si viniera de la alfa 1).
+    shot "bienvenida/novedades-$lang-$scheme" 6 "${CONNECTED[@]}" "${L[@]}" -demoTab home -demoWhatsNew YES
   done
 done
 # Icono en la pantalla de inicio (claro y oscuro): la app cerrada deja ver el escritorio.

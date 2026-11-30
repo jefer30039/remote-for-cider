@@ -61,6 +61,16 @@
         }
       }
     },
+    "A music note whose flag turns into a signal wave, made of Liquid Glass layers that follow the dark, clear and tinted Home Screen styles.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una nota musical cuya bandera se convierte en una onda de señal, hecha con capas de Liquid Glass que siguen los estilos oscuro, transparente y tintado de la pantalla de inicio."
+          }
+        }
+      }
+    },
     "About": {
       "localizations": {
         "es": {
@@ -117,6 +127,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Añadir a una playlist…"
+          }
+        }
+      }
+    },
+    "After an update, this sheet shows what changed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tras actualizar, esta hoja enseña lo que ha cambiado."
           }
         }
       }
@@ -491,6 +511,16 @@
         }
       }
     },
+    "Continue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar"
+          }
+        }
+      }
+    },
     "Control Cider on your computer from your iPhone.": {
       "localizations": {
         "es": {
@@ -851,6 +881,16 @@
         }
       }
     },
+    "New Icon": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icono nuevo"
+          }
+        }
+      }
+    },
     "New Playlist": {
       "localizations": {
         "es": {
@@ -867,6 +907,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nueva playlist…"
+          }
+        }
+      }
+    },
+    "New Welcome Screen": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bienvenida nueva"
           }
         }
       }
@@ -957,6 +1007,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Emparejar con Cider"
+          }
+        }
+      }
+    },
+    "Pairing now opens with soft moving lights, and the manual address has its own sheet.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El emparejamiento se abre ahora con luces suaves en movimiento, y la dirección a mano tiene su propia hoja."
           }
         }
       }
@@ -1241,6 +1301,16 @@
         }
       }
     },
+    "See the full release notes on GitHub": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver las notas completas en GitHub"
+          }
+        }
+      }
+    },
     "Share": {
       "localizations": {
         "es": {
@@ -1391,6 +1461,16 @@
         }
       }
     },
+    "The app tells you when a new version is out, and Update opens SideStore to install it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La app te avisa cuando sale una versión nueva, y Actualizar abre SideStore para instalarla."
+          }
+        }
+      }
+    },
     "Token": {
       "localizations": {
         "es": {
@@ -1487,6 +1567,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Actualización disponible: %@"
+          }
+        }
+      }
+    },
+    "Update Notices": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avisos de actualización"
           }
         }
       }
@@ -1607,6 +1697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Novedades"
+          }
+        }
+      }
+    },
+    "What's New in Remote for Cider": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novedades de Remote for Cider"
           }
         }
       }

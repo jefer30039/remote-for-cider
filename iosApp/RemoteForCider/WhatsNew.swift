@@ -1,0 +1,132 @@
+import SwiftUI
+
+/// "Novedades" tras actualizar, como "What's New in Apple Music" (igual que Android, WhatsNew.kt): una
+/// hoja con las novedades de las versiones que el usuario no ha visto (como mucho 5), una vez por
+/// versión. No sale a quien empareja por primera vez. Las entradas se escriben a mano por versión.
+enum WhatsNew {
+    struct Item: Identifiable {
+        let id = UUID()
+        let symbol: String
+        let title: LocalizedStringKey
+        let text: LocalizedStringKey
+    }
+
+    /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
+    static let entries: [(version: String, items: [Item])] = [
+        ("0.1.0-alpha.3", [
+            Item(symbol: "sparkles",
+                 title: "New Welcome Screen",
+                 text: "Pairing now opens with soft moving lights, and the manual address has its own sheet."),
+            Item(symbol: "text.badge.star",
+                 title: "What's New",
+                 text: "After an update, this sheet shows what changed."),
+        ]),
+        ("0.1.0-alpha.2", [
+            Item(symbol: "music.note",
+                 title: "New Icon",
+                 text: "A music note whose flag turns into a signal wave, made of Liquid Glass layers that follow the dark, clear and tinted Home Screen styles."),
+            Item(symbol: "arrow.down.app.fill",
+                 title: "Update Notices",
+                 text: "The app tells you when a new version is out, and Update opens SideStore to install it."),
+        ]),
+    ]
+
+    private static let key = "whatsNew.lastSeen"
+    static let maxItems = 5
+
+    /// Al arrancar: la primera vez que esta versión de la app corre, decide desde dónde contar. Si ya había
+    /// un PC guardado (venía de una versión anterior sin esta hoja) se cuenta desde la alfa 1; si no, el
+    /// usuario es nuevo y no hay nada que enseñar.
+    @MainActor static func prepare() {
+        let d = UserDefaults.standard
+        guard !launchedByDemo, d.string(forKey: key) == nil else { return }
+        d.set(Connection.saved() != nil ? "0.1.0-alpha.1" : Updates.shared.installed, forKey: key)
+    }
+
+    /// Novedades de las versiones posteriores a la última vista y no más nuevas que la instalada.
+    @MainActor static func pending() -> [Item] {
+        // `-demoWhatsNew YES` (CI): como si viniera de la alfa 1, sin guardar nada. Los demás arranques
+        // de demostración (conexión por argumentos) nunca la enseñan, para no tapar las capturas.
+        let demo = UserDefaults.standard.bool(forKey: "demoWhatsNew")
+        if launchedByDemo && !demo { return [] }
+        guard let seen = demo ? "0.1.0-alpha.1" : UserDefaults.standard.string(forKey: key) else { return [] }
+        let installed = Updates.shared.installed
+        let items = entries
+            .filter { Updates.compare($0.version, seen) > 0 && Updates.compare($0.version, installed) <= 0 }
+            .flatMap(\.items)
+        return Array(items.prefix(maxItems))
+    }
+
+    /// Arranque de CI: la conexión llega por argumentos de lanzamiento (`-ciderHost …`).
+    private static var launchedByDemo: Bool {
+        UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["ciderHost"] != nil
+            || UserDefaults.standard.bool(forKey: "demoWhatsNew")
+    }
+
+    @MainActor static func markSeen() {
+        guard !launchedByDemo else { return }
+        UserDefaults.standard.set(Updates.shared.installed, forKey: key)
+    }
+}
+
+/// La hoja de novedades: título a la izquierda, filas con icono en el acento, enlace a las notas
+/// completas y "Continuar" en cápsula.
+struct WhatsNewSheet: View {
+    let items: [WhatsNew.Item]
+    @Environment(\.dismiss) private var dismiss
+
+    private var notesUrl: URL {
+        URL(string: "https://github.com/jefer30039/remote-for-cider/releases/tag/ios-v\(Updates.shared.installed)")!
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 34) {
+                    Text("What's New in Remote for Cider")
+                        .font(.title2.bold())
+                        .padding(.top, 56)
+                        .padding(.bottom, 6)
+                    ForEach(items) { item in
+                        HStack(alignment: .top, spacing: 18) {
+                            Image(systemName: item.symbol)
+                                .symbolVariant(.fill)
+                                .font(.system(size: 30))
+                                .foregroundStyle(Color.appAccent)
+                                .frame(width: 44)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.title).font(.headline)
+                                Text(item.text)
+                                    .font(.body)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            VStack(alignment: .leading, spacing: 18) {
+                SwiftUI.Link("See the full release notes on GitHub", destination: notesUrl)
+                    .font(.subheadline)
+                    .tint(.appAccent)
+                Button {
+                    dismiss()
+                } label: {
+                    Text("Continue")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .tint(.appAccent)
+                .accessibilityIdentifier("whatsNewContinue")
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 12)
+        }
+        .padding(.horizontal, 32)
+        .onDisappear { WhatsNew.markSeen() }
+    }
+}

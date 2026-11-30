@@ -4,6 +4,11 @@ import SwiftUI
 struct RemoteForCiderApp: App {
     @State private var store = RemoteStore()
 
+    init() {
+        // Antes de que el emparejamiento guarde un PC: así se distingue a quien actualiza de quien es nuevo.
+        WhatsNew.prepare()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
