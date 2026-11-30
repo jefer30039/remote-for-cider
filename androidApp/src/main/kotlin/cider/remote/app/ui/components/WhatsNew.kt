@@ -25,6 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -67,6 +70,11 @@ data class NewsItem(val icon: ImageVector, @StringRes val title: Int, @StringRes
 object WhatsNew {
     /** Novedades por versión (`versionName`), la más nueva primero. */
     private val releases: List<Pair<String, List<NewsItem>>> = listOf(
+        "1.6.4" to listOf(
+            NewsItem(Icons.Filled.Star, R.string.news_164_favorites_title, R.string.news_164_favorites_body),
+            NewsItem(Icons.Filled.LibraryAdd, R.string.news_164_library_title, R.string.news_164_library_body),
+            NewsItem(Icons.Filled.Refresh, R.string.news_164_refresh_title, R.string.news_164_refresh_body),
+        ),
         "1.6.3" to listOf(
             NewsItem(Icons.Filled.MusicNote, R.string.news_163_launch_title, R.string.news_163_launch_body),
             NewsItem(Icons.Filled.NewReleases, R.string.news_163_news_title, R.string.news_163_news_body),

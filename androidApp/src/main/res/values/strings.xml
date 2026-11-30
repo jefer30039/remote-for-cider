@@ -272,4 +272,10 @@
     <string name="account_remove_text">“%1$s” will be removed from your Apple Music library.</string>
     <string name="account_remove">Remove</string>
     <string name="account_removed_library">Removed from your library</string>
+    <string name="news_164_favorites_title">Favorites</string>
+    <string name="news_164_favorites_body">Favorite any song, album or playlist, or choose Suggest Less, from its menu. If you paired before this version, turn it on from ⋮ › Enable Favorites and Library.</string>
+    <string name="news_164_library_title">Add to Your Library</string>
+    <string name="news_164_library_body">Albums and playlists now have + next to Play to add them to your library, and ✓ to remove them.</string>
+    <string name="news_164_refresh_title">Pull to Refresh</string>
+    <string name="news_164_refresh_body">Pull down in Library to reload your pinned items and recently added music.</string>
 </resources>

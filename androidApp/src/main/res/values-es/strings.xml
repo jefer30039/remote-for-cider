@@ -274,4 +274,10 @@
     <string name="account_remove_text">Se quitará «%1$s» de tu biblioteca de Apple Music.</string>
     <string name="account_remove">Quitar</string>
     <string name="account_removed_library">Quitado de tu biblioteca</string>
+    <string name="news_164_favorites_title">Favoritos</string>
+    <string name="news_164_favorites_body">Marca como favorito cualquier canción, álbum o playlist, o elige Sugerir menos, desde su menú. Si emparejaste antes de esta versión, actívalo en ⋮ › Activar favoritos y biblioteca.</string>
+    <string name="news_164_library_title">Añadir a tu biblioteca</string>
+    <string name="news_164_library_body">Los álbumes y las playlists tienen ahora + junto a Reproducir para añadirlos a tu biblioteca, y ✓ para quitarlos.</string>
+    <string name="news_164_refresh_title">Desliza para actualizar</string>
+    <string name="news_164_refresh_body">Desliza hacia abajo en Biblioteca para recargar los fijados y lo agregado recientemente.</string>
 </resources>
