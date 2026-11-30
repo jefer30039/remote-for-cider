@@ -172,7 +172,9 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
                 DisposableEffect(Unit) { onDispose { SplashExit.target = null } }
                 AppIcon(
                     80.dp, 18.dp,
-                    Modifier.graphicsLayer { alpha = iconAlpha }
+                    // Sin capa intermedia: con alfa < 1 la capa normal recorta la sombra (que se sale del icono) y al
+                    // llegar a 1 la sombra entera aparecía de golpe (se veía en claro).
+                    Modifier.graphicsLayer { alpha = iconAlpha; compositingStrategy = CompositingStrategy.ModulateAlpha }
                         .onGloballyPositioned { SplashExit.target = it.boundsInWindow().let { b -> android.graphics.RectF(b.left, b.top, b.right, b.bottom) } },
                 )
                 Spacer(Modifier.height(12.dp))
