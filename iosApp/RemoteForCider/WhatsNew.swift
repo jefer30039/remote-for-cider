@@ -13,7 +13,7 @@ enum WhatsNew {
 
     /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
     static let entries: [(version: String, items: [Item])] = [
-        ("0.1.0-alpha.3", [
+        ("0.2.0-alpha.1", [
             Item(symbol: "star",
                  title: "Favorites and Library",
                  text: "Favorite songs, albums and playlists, suggest less, and add or remove them from your library. Older pairings turn it on from the ⋯ menu."),
