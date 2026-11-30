@@ -126,7 +126,7 @@ fun AppearanceDialog(backdrop: Backdrop?) {
 }
 
 @Composable
-private fun RowScope.DialogCapsule(label: String, color: Color, background: Color, onClick: () -> Unit) {
+internal fun RowScope.DialogCapsule(label: String, color: Color, background: Color, onClick: () -> Unit) {
     Row(
         Modifier.clip(Capsule()).background(background)
             .combinedClickableCompat(onClick = onClick)
@@ -136,5 +136,70 @@ private fun RowScope.DialogCapsule(label: String, color: Color, background: Colo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicText(label, style = Apple.type.body.copy(color = color, fontSize = 16.sp), maxLines = 1)
+    }
+}
+
+/**
+ * Tarjeta de vidrio de los diálogos (la del aviso de modo, sacada para reutilizarla): oscurecido que cierra al
+ * tocarlo, tarjeta de 48 dp de vidrio de Kyant o, sin [backdrop] (modo rendimiento), lisa y opaca; título, texto y
+ * dos cápsulas: [secondary] neutra y [primary] con su color de fondo y texto blanco.
+ */
+@Composable
+internal fun GlassDialogCard(
+    backdrop: Backdrop?,
+    dark: Boolean,
+    container: Color,
+    dim: Color,
+    onDismiss: () -> Unit,
+    title: String,
+    text: String,
+    content: Color,
+    secondary: Pair<String, () -> Unit>,
+    primary: Triple<String, Color, () -> Unit>,
+) {
+    val shape = RoundedCornerShape(48.dp)
+    Box(
+        Modifier.fillMaxSize().background(dim).pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.widthIn(max = 480.dp).padding(40.dp)
+                .then(
+                    if (backdrop == null) Modifier.shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.3f))
+                        .clip(shape).background(if (dark) Color(0xFF1C1C1E) else Color(0xFFF9F9F9))
+                    else Modifier.drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { RoundedRectangle(48.dp) },
+                        effects = {
+                            vibrancy()
+                            blur(if (dark) 8.dp.toPx() else 16.dp.toPx())
+                            lens(24.dp.toPx(), 48.dp.toPx(), depthEffect = true)
+                        },
+                        highlight = { Highlight.Plain },
+                        onDrawSurface = { drawRect(container) },
+                    ),
+                )
+                .fillMaxWidth()
+                .pointerInput(Unit) { detectTapGestures { } },
+        ) {
+            BasicText(
+                title, Modifier.padding(28.dp, 24.dp, 28.dp, 12.dp),
+                style = Apple.type.body.copy(color = content, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Medium),
+            )
+            BasicText(
+                text,
+                Modifier.then(if (dark && backdrop != null) Modifier.graphicsLayer(blendMode = BlendMode.Plus) else Modifier)
+                    .padding(28.dp, 0.dp, 28.dp, 12.dp),
+                style = Apple.type.body.copy(color = content.copy(alpha = 0.68f), fontSize = 15.sp, lineHeight = 20.sp),
+            )
+            Row(
+                Modifier.padding(24.dp, 12.dp, 24.dp, 24.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DialogCapsule(secondary.first, content, if (backdrop == null) content.copy(alpha = 0.08f) else container.copy(alpha = 0.2f), secondary.second)
+                DialogCapsule(primary.first, Color.White, primary.second, primary.third)
+            }
+        }
     }
 }

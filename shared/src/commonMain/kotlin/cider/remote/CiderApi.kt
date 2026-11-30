@@ -76,6 +76,13 @@ class CiderApi(
     @Throws(Throwable::class)
     suspend fun clientInfo(): ClientInfo = get("/client/info")
 
+    /** Credenciales de MusicKit (permiso `account`). Sin el permiso, 403; en versiones de Cider sin la ruta, 404. */
+    @Throws(Throwable::class)
+    suspend fun musicKitTokens(): MusicKitTokens = get("/client/tokens")
+
+    /** Escritura en la cuenta de Apple Music (favoritos, biblioteca) con las credenciales de [musicKitTokens]. */
+    val account: AppleMusicAccount by lazy { AppleMusicAccount(client) { musicKitTokens() } }
+
     // --- Reproducción ---
     @Throws(Throwable::class)
     suspend fun playback(): PlaybackSnapshot = get("/playback")

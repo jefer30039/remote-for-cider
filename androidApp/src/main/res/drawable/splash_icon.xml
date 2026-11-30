@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono de la pantalla de arranque: la nota y la onda con el vidrio de iOS, sin el fondo del icono
+     (`drawable(-night)-nodpi/splash_note_glass.webp`, render de ictool de la sesión de iOS, 2026-11-30). Android lo
+     enseña en 288 dp y solo se ve el círculo central de 192 dp; el lienzo de 1024 del diseño (todo a ≤ 398 px del
+     centro) va a 247 dp, centrado (20,5 dp de margen), en las mismas coordenadas que el icono completo para que al
+     salir encaje sobre el de la bienvenida (SplashExit.CanvasDp). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:left="20.5dp" android:top="20.5dp" android:right="20.5dp" android:bottom="20.5dp"
+        android:drawable="@drawable/splash_note_glass" />
+</layer-list>

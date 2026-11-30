@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.CiderRemote" parent="android:Theme.Material.NoActionBar" />
+    <!-- Fondo de la ventana del color de la app (antes, el negro de Theme.Material también en modo claro). -->
+    <style name="Theme.CiderRemote" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/splash_background</item>
+    </style>
+
+    <!-- Pantalla de arranque (androidx SplashScreen, igual desde Android 8): fondo de la app y la nota con la
+         onda grande en el centro. MainActivity la quita en cuanto la app tiene algo que enseñar. -->
+    <style name="Theme.CiderRemote.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+        <item name="postSplashScreenTheme">@style/Theme.CiderRemote</item>
+    </style>
 </resources>

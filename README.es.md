@@ -2,6 +2,12 @@
 
 <p align="center"><img src="docs/capturas/mockup.png" width="900" alt="Remote for Cider en un teléfono junto a Cider en un portátil"></p>
 
+<p align="center">
+  <a href="https://github.com/jefer30039/remote-for-cider/releases/latest"><img src="https://img.shields.io/badge/Android-Descargar-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android"></a>
+  <a href="https://github.com/jefer30039/remote-for-cider/releases?q=prerelease%3Atrue&expanded=true"><img src="https://img.shields.io/badge/iPhone-Alfa-000000?style=for-the-badge&logo=apple&logoColor=white" alt="iPhone"></a>
+</p>
+<p align="center"><sub>La versión para iPhone es una alfa temprana: sin firmar, se instala con <a href="https://sidestore.io">SideStore</a> y aún no se ha probado en un iPhone real.</sub></p>
+
 [English](README.md)
 
 Control remoto nativo para Android de [Cider](https://cider.sh), el cliente de Apple Music para escritorio. Controla la reproducción, explora tu biblioteca, lee letras sincronizadas y maneja la cola desde el teléfono o la tablet, con una interfaz inspirada en Apple Music.

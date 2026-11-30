@@ -27,7 +27,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.drawWithContent
@@ -523,6 +525,12 @@ fun GlassCircleButton(
     tint: Color = Apple.colors.label,
     backdrop: GlassBackdrop? = LocalGlassBackdrop.current,
     /**
+     * Color del icono leído al dibujar (sustituye a [tint]). El tono de los botones de cabecera cambia a mitad
+     * de las transiciones con una animación de 250 ms: leído en composición, recomponía la pantalla principal
+     * en cada fotograma y el vidrio del botón se rehacía (13 pasadas de GPU más por fotograma).
+     */
+    tintAt: (() -> Color)? = null,
+    /**
      * Cuánto se ha materializado (0 = no está, 1 = en reposo), leído al dibujar. Como los botones de
      * barra de iOS 26 (docs/botones-vidrio-ios.md): no es un fundido; el vidrio llega primero, encogiendo
      * de 1,15 a 1 hacia [anchor], y el icono después, borroso, enfocándose al final. Al irse, al revés:
@@ -553,14 +561,14 @@ fun GlassCircleButton(
     }
     // Sin fondo de vidrio o en modo rendimiento: círculo liso.
     if (backdrop == null || lite) {
-        CircleButton(icon, contentDescription, onClick, shell, background = Apple.colors.circle.copy(alpha = 0.85f), tint = tint, iconLayer = iconLayer)
+        CircleButton(icon, contentDescription, onClick, shell, background = Apple.colors.circle.copy(alpha = 0.85f), tint = tint, iconLayer = iconLayer, tintAt = tintAt)
         return
     }
     CircleButton(
         icon, contentDescription, onClick,
-        modifier = shell.shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.3f))
+        modifier = shell.outerShadow()
             .clip(CircleShape).glass(backdrop, style = GlassStyle.button()).glassEdge(CircleShape),
-        background = Color.Transparent, border = null, tint = tint, iconLayer = iconLayer,
+        background = Color.Transparent, border = null, tint = tint, iconLayer = iconLayer, tintAt = tintAt,
     )
 }
 
@@ -584,6 +592,10 @@ fun GlassMoreGroup(
     backdrop: GlassBackdrop? = LocalGlassBackdrop.current,
     phase: () -> Float,
     grow: () -> Float,
+    /** Color de los iconos leído al dibujar (sustituye a [tint]); ver [GlassCircleButton]. */
+    tintAt: (() -> Color)? = null,
+    /** Solo los iconos, sin vidrio ni sombra: la copia que el menú del ⋮ dibuja sobre su propio vidrio. */
+    bare: Boolean = false,
 ) {
     val lite = cider.remote.app.ui.Appearance.lite
     val shell = modifier
@@ -605,9 +617,10 @@ fun GlassMoreGroup(
             compositingStrategy = CompositingStrategy.ModulateAlpha
         }
         .drawWithContent { if (phase() > 0f) drawContent() }
-    val surface = if (backdrop == null || lite)
+    val surface = if (bare) shell
+    else if (backdrop == null || lite)
         shell.clip(CircleShape).background(Apple.colors.circle.copy(alpha = 0.85f))
-    else shell.shadow(8.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.3f))
+    else shell.outerShadow()
         .clip(CircleShape).glass(backdrop, style = GlassStyle.button()).glassEdge(CircleShape)
     // Icono con su propia capa (opacidad y desenfoque leídos al dibujar), a todo el círculo de 40 dp;
     // [blur] en fracción del desenfoque de materializar.
@@ -620,14 +633,14 @@ fun GlassMoreGroup(
     androidx.compose.foundation.layout.Box(surface) {
         // El nuevo, centrado a 64 dp del borde derecho: aparece a medida que la cápsula se alarga.
         GroupIcon(
-            extra, extraDescription, onExtra, tint,
+            extra, extraDescription, onExtra, tint, tintAt,
             enabled = { grow() > 0.5f },
             modifier = Modifier.align(Alignment.CenterEnd).offset(x = -GroupShape.ExtraCenter + GroupShape.Size / 2)
                 .then(iconLayer(visible = { GroupShape.extraIcon(grow()) }, blur = { 1f - GroupShape.extraIcon(grow()) })),
         )
         // El ⋮ se queda en su sitio y solo se emborrona a mitad del cambio.
         GroupIcon(
-            more, moreDescription, onMore, tint, enabled = { true },
+            more, moreDescription, onMore, tint, tintAt, enabled = { true },
             modifier = Modifier.align(Alignment.CenterEnd)
                 .then(iconLayer(visible = { 1f - 0.5f * GroupShape.bump(grow()) }, blur = { GroupShape.bump(grow()) * GroupShape.MoreBlur })),
         )
@@ -640,6 +653,7 @@ private fun GroupIcon(
     description: String,
     onClick: () -> Unit,
     tint: Color,
+    tintAt: (() -> Color)?,
     enabled: () -> Boolean,
     modifier: Modifier,
 ) {
@@ -649,7 +663,8 @@ private fun GroupIcon(
             .semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.material3.Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(GroupShape.Size * 0.55f))
+        if (tintAt != null) TintedIcon(icon, GroupShape.Size * 0.55f, tintAt)
+        else androidx.compose.material3.Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(GroupShape.Size * 0.55f))
     }
 }
 
@@ -668,6 +683,36 @@ private object GroupShape {
     fun width(t: Float): Float { val x = (t / 0.6f).coerceIn(0f, 1f); return 1f - (1f - x) * (1f - x) }
     fun bump(t: Float) = kotlin.math.sin(Math.PI.toFloat() * t.coerceIn(0f, 1f))
     fun extraIcon(t: Float) = ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
+}
+
+/**
+ * Sombra de los botones de cabecera dibujada solo por fuera de su forma (círculo o cápsula). La de
+ * `Modifier.shadow` (elevación de HWUI) también ocupa el interior: con el botón opaco no se ve, pero mientras
+ * se materializa o se disuelve (alfa < 1) asomaba a través del vidrio como un polígono oscuro (lo vio el
+ * usuario). Mismo peso que la elevación de 8 dp de antes, algo caída hacia abajo. Antes de Android 9 el
+ * desenfoque de la máscara no existe en el render por hardware y no hay sombra.
+ */
+private fun Modifier.outerShadow(): Modifier = drawBehind {
+    val r = size.minDimension / 2
+    val outline = androidx.compose.ui.graphics.Path().apply {
+        addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, androidx.compose.ui.geometry.CornerRadius(r)))
+    }
+    val dy = 2.dp.toPx()
+    clipPath(outline, androidx.compose.ui.graphics.ClipOp.Difference) {
+        drawIntoCanvas { canvas ->
+            canvas.nativeCanvas.drawRoundRect(0f, dy, size.width, size.height + dy, r, r, OuterShadow.paint(7.dp.toPx()))
+        }
+    }
+}
+
+private object OuterShadow {
+    private val paints = HashMap<Int, android.graphics.Paint>()
+    fun paint(blur: Float) = paints.getOrPut(blur.toInt()) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.argb(70, 0, 0, 0)
+            maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        }
+    }
 }
 
 /**

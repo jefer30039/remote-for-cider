@@ -1,5 +1,7 @@
 package cider.remote.app.ui
 
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 import android.Manifest
 import android.content.pm.ActivityInfo
 import android.os.Build
@@ -28,6 +30,8 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Antes de super.onCreate: la pantalla de arranque sigue mientras la sesión carga.
+        SplashExit.install(this) { app.session.state.value == SessionState.Loading }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) AppleMusicLinks.from(intent)?.let { AppleMusicLinks.pending.value = it }
@@ -36,9 +40,6 @@ class MainActivity : ComponentActivity() {
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         } else {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
-        if (Build.VERSION.SDK_INT >= 33) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
             CiderTheme {
@@ -61,6 +62,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.session.onAppForeground()
+        // Busca actualizaciones cada vez que se abre la app (también al volver de segundo plano).
+        lifecycleScope.launch { app.updates.checkIfDue() }
     }
 
     override fun onStop() {
@@ -72,14 +75,24 @@ class MainActivity : ComponentActivity() {
     private fun Root() {
         val session = app.session
         val state by session.state.collectAsStateWithLifecycle()
-        LaunchedEffect(Unit) { app.updates.checkIfDue() }
         when (val s = state) {
             SessionState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            SessionState.NotPaired -> PairingScreen(onPaired = session::save)
+            SessionState.NotPaired -> PairingScreen(onPaired = {
+                // Quien empareja por primera vez no ve las novedades de la versión que acaba de instalar.
+                cider.remote.app.ui.components.WhatsNew.markSeen(this@MainActivity, app.updates.installedVersion)
+                session.save(it)
+            })
             is SessionState.Paired -> {
-                LaunchedEffect(s.remote) { PlaybackService.start(this@MainActivity) }
+                LaunchedEffect(s.remote) {
+                    PlaybackService.start(this@MainActivity)
+                    // El permiso de notificaciones (controles en la notificación y la pantalla de bloqueo) se pide
+                    // ya conectado a Cider, no al abrir la app por primera vez encima de la bienvenida.
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
                 MainScreen(remote = s.remote, connection = s.connection, onForget = session::forget)
             }
         }

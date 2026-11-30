@@ -966,20 +966,20 @@ private fun MoreMenu(remote: CiderRemote, state: PlayerState) {
             cider.remote.app.ui.components.GlassMenu(menu, onDismiss = { menu = false }, width = 260.dp) {
                 val loved = state.inFavorites == true
                 cider.remote.app.ui.components.MenuRow(
-                    if (loved) Icons.Filled.Star else Icons.Filled.StarBorder,
+                    if (loved) cider.remote.app.ui.components.MenuIcons.StarOff else cider.remote.app.ui.components.MenuIcons.Star,
                     stringResource(if (loved) R.string.action_unfavorite else R.string.action_favorite),
                 ) { menu = false; remote.toggleLove() }
                 when (state.inLibrary) {
-                    true -> cider.remote.app.ui.components.MenuRow(Icons.Filled.Delete, stringResource(R.string.action_remove_from_library)) { menu = false; remote.toggleInLibrary() }
-                    false -> cider.remote.app.ui.components.MenuRow(Icons.Filled.Add, stringResource(R.string.action_add_to_library)) { menu = false; remote.toggleInLibrary() }
+                    true -> cider.remote.app.ui.components.MenuRow(cider.remote.app.ui.components.MenuIcons.Trash, stringResource(R.string.action_remove_from_library)) { menu = false; remote.toggleInLibrary() }
+                    false -> cider.remote.app.ui.components.MenuRow(cider.remote.app.ui.components.MenuIcons.Add, stringResource(R.string.action_add_to_library)) { menu = false; remote.toggleInLibrary() }
                     null -> Unit
                 }
                 cider.remote.app.ui.components.MenuRow(
-                    Icons.Rounded.Shuffle,
+                    cider.remote.app.ui.components.MenuIcons.Shuffle,
                     stringResource(if (state.shuffle) R.string.action_shuffle_off else R.string.action_shuffle_on),
                 ) { menu = false; remote.toggleShuffle() }
                 cider.remote.app.ui.components.MenuRow(
-                    Icons.Filled.Bedtime, stringResource(R.string.sleep_timer), sleepLabel(sleep),
+                    cider.remote.app.ui.components.MenuIcons.Sleep, stringResource(R.string.sleep_timer), sleepLabel(sleep),
                 ) { menu = false; sleepDialog = true }
             }
         }
@@ -1204,7 +1204,7 @@ private fun OutputButton(remote: CiderRemote) {
             cider.remote.app.ui.components.GlassMenu(open, onDismiss = { open = false }, width = 280.dp, offset = androidx.compose.ui.unit.DpOffset((-118).dp, 0.dp)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
                     Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Laptop, null, tint = Apple.colors.accent, modifier = Modifier.size(22.dp))
+                        Icon(cider.remote.app.ui.components.MenuIcons.Laptop, null, tint = Apple.colors.label, modifier = Modifier.size(22.dp))
                         Text(deviceName, style = Apple.type.headline, color = Apple.colors.label, modifier = Modifier.padding(start = 10.dp))
                     }
                     SpeakerBassRow(remote, open)

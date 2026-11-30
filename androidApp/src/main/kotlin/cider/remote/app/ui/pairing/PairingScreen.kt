@@ -1,9 +1,7 @@
 package cider.remote.app.ui.pairing
 
-import androidx.compose.ui.platform.LocalResources
-import cider.remote.app.R
-import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,16 +17,31 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.DesktopMac
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import cider.remote.app.ui.SplashExit
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,19 +52,41 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cider.remote.CiderEndpoint
 import cider.remote.CiderPairing
 import cider.remote.PairingResult
 import cider.remote.Scope
+import cider.remote.app.R
 import cider.remote.app.app
 import cider.remote.app.data.SavedConnection
 import cider.remote.app.ui.Apple
+import cider.remote.app.ui.components.AppIcon
 import cider.remote.app.ui.components.combinedClickableCompat
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -60,8 +94,17 @@ import kotlinx.coroutines.launch
 /** Puerto del puente en el PC (puente/cider-puente@.service), no el de Cider. */
 private const val BRIDGE_PORT = 10768
 
-private val SCOPES = setOf(Scope.Playback, Scope.Queue, Scope.Library, Scope.Audio)
+/** Permisos que se piden a Cider; `account` da las credenciales de MusicKit para favoritos y biblioteca (2026-11-30). */
+val PairingScopes = setOf(Scope.Playback, Scope.Queue, Scope.Library, Scope.Audio, Scope.Account)
 
+/**
+ * Bienvenida y emparejamiento como pantalla de presentación (pedido del usuario el 2026-11-29: "igual que Acerca
+ * de, con el botón de emparejar abajo"): en el centro, el icono de vidrio, el nombre y una línea, como la cabecera
+ * de [cider.remote.app.ui.components.AboutSheet] y con su mismo fondo agrupado; abajo, el estado de la búsqueda en
+ * una línea, "Emparejar con Cider" en cápsula y, debajo, escribir la dirección a mano (en una hoja). El aviso del
+ * puente sale encima del botón si no aparece el PC.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
     val http = LocalContext.current.app.http
@@ -70,6 +113,8 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
     val scope = rememberCoroutineScope()
     var host by rememberSaveable { mutableStateOf("") }
     var port by rememberSaveable { mutableStateOf(BRIDGE_PORT.toString()) }
+    var token by rememberSaveable { mutableStateOf("") }
+    var manual by rememberSaveable { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     // Buscar Cider en la red al abrir: rellena la IP si no la has tocado.
     val finder = LocalContext.current.app.pcFinder
@@ -77,23 +122,23 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
     var scanning by remember { mutableStateOf(false) }
     // Sin PC a la vista (búsqueda sin resultado o conexión fallida): lo más probable es que falte el puente.
     var bridgeHint by rememberSaveable { mutableStateOf(false) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    val waiting = job?.isActive == true
     fun scan(force: Boolean) = scope.launch {
         scanning = true
         val found = finder.find(port.toIntOrNull() ?: BRIDGE_PORT, token = null)
         scanning = false
-        bridgeHint = found == null
         if (found != null && (force || !hostEdited)) host = found
-        else if (found == null && force) message = resources.getString(R.string.pairing_not_found_network)
+        bridgeHint = found == null && host.isEmpty()
     }
     LaunchedEffect(Unit) { scan(force = false) }
-    var job by remember { mutableStateOf<Job?>(null) }
-    val waiting = job?.isActive == true
 
+    fun endpoint() = CiderEndpoint(host, port.toIntOrNull() ?: CiderEndpoint.DEFAULT_PORT)
     fun pair() {
-        val endpoint = CiderEndpoint(host, port.toIntOrNull() ?: CiderEndpoint.DEFAULT_PORT)
-        message = null
+        val endpoint = endpoint()
+        message = resources.getString(R.string.pairing_allow_hint)
         job = scope.launch {
-            val result = CiderPairing(http).request(endpoint, "Remote for Cider (Android)", SCOPES)
+            val result = CiderPairing(http).request(endpoint, "Remote for Cider (Android)", PairingScopes)
             job = null
             message = when (result) {
                 is PairingResult.Approved -> { onPaired(SavedConnection(endpoint, result.token)); null }
@@ -107,108 +152,257 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
         }
     }
 
-    // En tablet, contenido centrado con ancho de lectura (HIG layout.md › Adaptability).
-    Box(Modifier.fillMaxSize().background(Apple.colors.groupedBackground), contentAlignment = Alignment.TopCenter) { Column(
-        Modifier.fillMaxHeight().widthIn(max = 560.dp)
-            .statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 20.dp),
-    ) {
-        Spacer(Modifier.height(48.dp))
-        Text(stringResource(R.string.pairing_title), style = Apple.type.largeTitle, color = Apple.colors.label)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.pairing_intro),
-            style = Apple.type.body, color = Apple.colors.secondaryLabel,
-        )
-        Spacer(Modifier.height(28.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (Apple.colors.isDark) Apple.colors.fill else Color.White)) {
-            Field(stringResource(R.string.pairing_field_host), host, { host = it.trim(); hostEdited = true }, KeyboardType.Uri, enabled = !waiting)
-            Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(0.5.dp).background(Apple.colors.separator))
-            Field(stringResource(R.string.pairing_field_port), port, { port = it.filter(Char::isDigit) }, KeyboardType.Number, enabled = !waiting)
-        }
-        Text(
-            stringResource(if (scanning) R.string.pairing_scanning else R.string.pairing_scan),
-            style = Apple.type.subhead,
-            color = if (scanning) Apple.colors.secondaryLabel else Apple.colors.accentText,
-            modifier = Modifier.padding(top = 12.dp, start = 4.dp)
-                .combinedClickableCompat(onClick = { if (!scanning && !waiting) { message = null; scan(force = true) } }),
-        )
-        message?.let {
-            Row(Modifier.padding(top = 12.dp, start = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Outlined.Info, null, tint = Apple.colors.secondaryLabel, modifier = Modifier.size(18.dp).padding(top = 2.dp))
-                Text(it, style = Apple.type.footnote, color = Apple.colors.label)
-            }
-        }
-        if (bridgeHint && !scanning && !waiting) BridgeHint()
-        Spacer(Modifier.weight(1f))
-        if (waiting) {
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = Apple.colors.secondaryLabel, strokeWidth = 2.dp)
-                Text(stringResource(R.string.pairing_waiting), style = Apple.type.subhead, color = Apple.colors.secondaryLabel, modifier = Modifier.padding(start = 8.dp))
-            }
-        }
-        val enabled = waiting || (host.isNotBlank() && port.isNotBlank())
-        Box(
-            Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp))
-                .background(
-                    when {
-                        waiting -> Apple.colors.fill
-                        enabled -> if (Apple.colors.isDark) Apple.colors.accent else Apple.colors.accentText
-                        else -> Apple.colors.fill
-                    },
-                )
-                .combinedClickableCompat(onClick = { if (waiting) { job?.cancel(); job = null } else if (enabled) pair() }),
-            contentAlignment = Alignment.Center,
+    val background = if (Apple.colors.isDark) Color.Black else Apple.colors.groupedBackground
+    Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.TopCenter) {
+        WelcomeGlow(Modifier.fillMaxWidth().fillMaxHeight(0.7f))
+        // En tablet, ancho de lectura (HIG layout.md › Adaptability).
+        Column(
+            Modifier.widthIn(max = 560.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .padding(horizontal = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                stringResource(if (waiting) R.string.action_cancel else R.string.action_connect),
-                style = Apple.type.headline,
-                color = when {
-                    waiting -> Apple.colors.accentText
-                    enabled -> Color.White
-                    else -> Apple.colors.secondaryLabel
-                },
-                textAlign = TextAlign.Center,
-            )
+            // Presentación: icono, nombre y una línea, centrados en lo que deja el bloque de abajo.
+            Column(
+                Modifier.weight(1f).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                // Destino de la nota de la pantalla de arranque: espera oculto mientras vuela hacia aquí.
+                val hidden = SplashExit.hideTarget.value
+                val iconAlpha by animateFloatAsState(if (hidden) 0f else 1f, if (hidden) snap() else tween(280), label = "icono")
+                DisposableEffect(Unit) { onDispose { SplashExit.target = null } }
+                AppIcon(
+                    80.dp, 18.dp,
+                    // Sin capa intermedia: con alfa < 1 la capa normal recorta la sombra (que se sale del icono) y al
+                    // llegar a 1 la sombra entera aparecía de golpe (se veía en claro).
+                    Modifier.graphicsLayer { alpha = iconAlpha; compositingStrategy = CompositingStrategy.ModulateAlpha }
+                        .onGloballyPositioned { SplashExit.target = it.boundsInWindow().let { b -> android.graphics.RectF(b.left, b.top, b.right, b.bottom) } },
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("Remote for Cider", style = Apple.type.title2, color = Apple.colors.label, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(R.string.pairing_subtitle), style = Apple.type.body, color = Apple.colors.secondaryLabel,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (bridgeHint && !scanning && !waiting) BridgeCard()
+                message?.let {
+                    Text(it, style = Apple.type.footnote, color = Apple.colors.secondaryLabel, textAlign = TextAlign.Center)
+                }
+                StatusLine(scanning = scanning, address = host.takeIf { it.isNotBlank() }?.let { "$it:$port" }) {
+                    if (!scanning && !waiting) { message = null; scan(force = true) }
+                }
+                PairButton(waiting = waiting, enabled = host.isNotBlank() && port.isNotBlank() && !waiting) { pair() }
+                Text(
+                    stringResource(R.string.pairing_manual), style = Apple.type.body,
+                    color = if (waiting) Apple.colors.tertiaryLabel else Apple.colors.accentText,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.clip(CircleShape)
+                        .combinedClickableCompat(onClick = { if (!waiting) manual = true })
+                        .semantics { role = Role.Button }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
         }
-        Spacer(Modifier.height(16.dp))
-    } }
+    }
+
+    if (manual) {
+        val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        fun close(then: () -> Unit = {}) { scope.launch { state.hide() }.invokeOnCompletion { manual = false; then() } }
+        ModalBottomSheet(
+            onDismissRequest = { manual = false }, sheetState = state,
+            containerColor = if (Apple.colors.isDark) SheetDark else Apple.colors.groupedBackground,
+            shape = RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp),
+            dragHandle = null,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 24.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    stringResource(R.string.pairing_manual), style = Apple.type.headline, color = Apple.colors.label,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                )
+                Field(stringResource(R.string.pairing_field_address), host, { host = it.trim(); hostEdited = true }, KeyboardType.Uri, enabled = !waiting)
+                Field(stringResource(R.string.pairing_field_port), port, { port = it.filter(Char::isDigit) }, KeyboardType.Number, enabled = !waiting)
+                Field(stringResource(R.string.pairing_field_token), token, { token = it.trim() }, KeyboardType.Password, enabled = !waiting, secret = true)
+                Spacer(Modifier.height(4.dp))
+                val canPair = host.isNotBlank() && port.isNotBlank() && !waiting
+                PairButton(waiting = false, enabled = canPair) { close { pair() } }
+                val canConnect = host.isNotBlank() && token.isNotBlank() && !waiting
+                Text(
+                    stringResource(R.string.pairing_connect_token), style = Apple.type.body,
+                    color = if (canConnect) Apple.colors.accentText else Apple.colors.tertiaryLabel,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        .combinedClickableCompat(onClick = { if (canConnect) close { onPaired(SavedConnection(endpoint(), token)) } })
+                        .padding(vertical = 8.dp),
+                )
+            }
+        }
+    }
 }
 
+/** Estado de la búsqueda en una línea centrada (buscando / Cider en su dirección / no encontrado) con "Buscar de nuevo". */
 @Composable
-private fun Field(label: String, value: String, onChange: (String) -> Unit, type: KeyboardType, enabled: Boolean) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = Apple.type.body, color = Apple.colors.label, modifier = Modifier.width(88.dp))
-        BasicTextField(
-            value = value, onValueChange = onChange, singleLine = true, enabled = enabled,
-            textStyle = Apple.type.body.copy(color = if (enabled) Apple.colors.label else Apple.colors.secondaryLabel),
-            cursorBrush = SolidColor(Apple.colors.accent),
-            keyboardOptions = KeyboardOptions(keyboardType = type),
-            modifier = Modifier.weight(1f),
+private fun StatusLine(scanning: Boolean, address: String?, onSearch: () -> Unit) {
+    Row(
+        Modifier.heightIn(min = 36.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        when {
+            scanning -> {
+                CircularProgressIndicator(Modifier.size(14.dp), color = Apple.colors.secondaryLabel, strokeWidth = 2.dp)
+                Text(stringResource(R.string.pairing_looking), style = Apple.type.subhead, color = Apple.colors.secondaryLabel)
+            }
+            address != null -> {
+                Icon(Icons.Filled.DesktopMac, null, tint = Apple.colors.accent, modifier = Modifier.size(18.dp))
+                Text(stringResource(R.string.pairing_found_at, address), style = Apple.type.subhead, color = Apple.colors.secondaryLabel)
+            }
+            else -> {
+                Icon(Icons.Rounded.WifiOff, null, tint = Apple.colors.secondaryLabel, modifier = Modifier.size(18.dp))
+                Text(stringResource(R.string.pairing_not_found_short), style = Apple.type.subhead, color = Apple.colors.secondaryLabel)
+            }
+        }
+        if (!scanning) {
+            val description = stringResource(R.string.pairing_search_again)
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).combinedClickableCompat(onClick = onSearch)
+                    .semantics { contentDescription = description; role = Role.Button },
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.Refresh, null, tint = Apple.colors.accentText, modifier = Modifier.size(20.dp)) }
+        }
+    }
+}
+
+private val SheetDark = Color(0xFF1C1C1E)
+
+/**
+ * Luces de colores suaves que se mueven despacio en la parte de arriba de la bienvenida (pedido del usuario con una
+ * captura de Playlist Playground de Apple Music, donde las luces van abajo). Cuatro manchas radiales con los
+ * colores de la app (el azul del icono, violeta, rosa y celeste) que dan vueltas en ciclos de 13–23 s y se funden
+ * hacia abajo con el fondo (máscara `DstIn` en una capa propia). El reloj se lee al dibujar: no recompone nada.
+ */
+@Composable
+private fun WelcomeGlow(modifier: Modifier) {
+    val dark = Apple.colors.isDark
+    val time = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        val start = withFrameNanos { it }
+        while (true) { withFrameNanos { now -> time.longValue = now - start }; delay(30) }
+    }
+    val alpha = if (dark) 0.28f else 0.32f
+    Box(
+        modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawBehind {
+            val t = time.longValue / 1e9f
+            val w = size.width; val h = size.height
+            for (i in GlowColors.indices) {
+                val th = t * (2f * PI.toFloat() / GlowPeriods[i]) + GlowPhases[i]
+                val cx = w * (0.5f + 0.42f * cos(th))
+                val cy = h * (0.3f + 0.22f * sin(th * 1.3f + GlowPhases[i]))
+                // En tablet apaisada el ancho es mucho mayor que el alto de la zona: con el radio según el ancho las
+                // manchas la llenaban entera y el fundido se veía como una línea. Se acota con el alto.
+                val r = minOf(w * 0.62f, h * 0.75f) * (1f + 0.19f * sin(th * 0.7f))
+                val c = GlowColors[i]
+                drawCircle(Brush.radialGradient(listOf(c.copy(alpha = alpha), c.copy(alpha = 0f)), Offset(cx, cy), r), r, Offset(cx, cy))
+            }
+            // Se funde con el fondo hacia abajo con una curva suave de muchos tramos: con dos tramos rectos (opaco
+            // hasta el 45 % y luego lineal) el quiebre se veía como una línea, sobre todo en tablet en oscuro.
+            drawRect(Brush.verticalGradient(colorStops = GlowMask), blendMode = BlendMode.DstIn)
+        },
+    )
+}
+
+private val GlowColors = listOf(Color(0xFF0090FC), Color(0xFF8A5CFF), Color(0xFFFF4F8B), Color(0xFF3FD0FF))
+private val GlowPeriods = floatArrayOf(17f, 23f, 13f, 19f)
+private val GlowPhases = floatArrayOf(0f, 2.1f, 4.0f, 5.3f)
+/** Máscara del fundido: 1 − smoothstep(0,1; 1) en 25 tramos. */
+private val GlowMask: Array<Pair<Float, Color>> = Array(25) { i ->
+    val f = i / 24f
+    val x = ((f - 0.1f) / 0.9f).coerceIn(0f, 1f)
+    val k = 1f - x * x * (3f - 2f * x)
+    f to Color.Black.copy(alpha = k)
+}
+
+/** "Emparejar con Cider" en cápsula de 50 dp (iOS: `.glassProminent` con el acento); esperando, gris con rueda. */
+@Composable
+private fun PairButton(waiting: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape)
+            .background(if (enabled) Apple.colors.accent else Apple.colors.fill)
+            .combinedClickableCompat(onClick = { if (enabled) onClick() })
+            .semantics { role = Role.Button },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (waiting) {
+            CircularProgressIndicator(Modifier.size(16.dp), color = Apple.colors.secondaryLabel, strokeWidth = 2.dp)
+            Spacer(Modifier.size(8.dp))
+        }
+        Text(
+            stringResource(if (waiting) R.string.pairing_waiting_short else R.string.pairing_pair),
+            style = Apple.type.headline,
+            color = if (enabled) Color.White else Apple.colors.secondaryLabel,
         )
     }
 }
 
-/** Tarjeta para quien no encuentra el PC: casi siempre falta el puente (sin él Cider no es accesible por la red). */
+/** Campo con borde redondeado (`.roundedBorder` de iOS): el nombre va dentro mientras está vacío. */
 @Composable
-private fun BridgeHint() {
+private fun Field(
+    placeholder: String,
+    value: String,
+    onChange: (String) -> Unit,
+    type: KeyboardType,
+    enabled: Boolean,
+    secret: Boolean = false,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    BasicTextField(
+        value = value, onValueChange = onChange, singleLine = true, enabled = enabled,
+        textStyle = Apple.type.body.copy(color = if (enabled) Apple.colors.label else Apple.colors.secondaryLabel),
+        cursorBrush = SolidColor(Apple.colors.accent),
+        keyboardOptions = KeyboardOptions(keyboardType = type),
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        modifier = Modifier.fillMaxWidth(),
+        decorationBox = { inner ->
+            Box(
+                Modifier.fillMaxWidth().clip(shape).background(if (Apple.colors.isDark) Apple.colors.fill else Color.White)
+                    .border(0.5.dp, Apple.colors.separator, shape).heightIn(min = 40.dp).padding(horizontal = 12.dp, vertical = 9.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) Text(placeholder, style = Apple.type.body, color = Apple.colors.tertiaryLabel)
+                inner()
+            }
+        },
+    )
+}
+
+/** Para quien no encuentra el PC: casi siempre falta el puente (sin él Cider no es accesible por la red). */
+@Composable
+private fun BridgeCard() {
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val url = stringResource(R.string.pairing_bridge_url)
     Column(
-        Modifier.padding(top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(if (Apple.colors.isDark) Apple.colors.fill else Color.White).padding(16.dp),
+        // Tarjeta como las de Acerca de: blanca sobre el fondo agrupado (gris elevado en oscuro).
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(if (Apple.colors.isDark) Color(0xFF1C1C1E) else Color.White).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(stringResource(R.string.pairing_bridge_title), style = Apple.type.headline, color = Apple.colors.label)
+        Text(stringResource(R.string.pairing_bridge_body), style = Apple.type.subhead, color = Apple.colors.secondaryLabel)
         Text(
-            stringResource(R.string.pairing_bridge_body), style = Apple.type.subhead, color = Apple.colors.secondaryLabel,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Text(
-            stringResource(R.string.pairing_bridge_action), style = Apple.type.body, color = Apple.colors.accentText,
-            modifier = Modifier.padding(top = 10.dp).clip(RoundedCornerShape(6.dp))
-                .combinedClickableCompat(onClick = { uriHandler.openUri(url) }),
+            stringResource(R.string.pairing_bridge_action), style = Apple.type.subhead.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            color = Apple.colors.accentText,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).combinedClickableCompat(onClick = { uriHandler.openUri(url) }),
         )
     }
 }

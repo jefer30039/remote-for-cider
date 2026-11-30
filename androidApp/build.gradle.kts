@@ -19,8 +19,8 @@ android {
         applicationId = "io.github.jefer30039.remoteforcider"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.5.1"
+        versionCode = 16
+        versionName = "1.6.3"
     }
 
     buildFeatures {
@@ -82,6 +82,7 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.ui)
     implementation(libs.core.ktx)
+    implementation(libs.core.splashscreen)
     implementation(libs.reorderable)
     implementation(libs.haze.blur)
     implementation(libs.kyant.backdrop)

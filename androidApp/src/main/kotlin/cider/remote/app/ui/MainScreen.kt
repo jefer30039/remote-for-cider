@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.AnimatedVisibility
@@ -100,6 +101,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cider.remote.app.app
 import cider.remote.CiderRemote
 import cider.remote.app.data.SavedConnection
 import cider.remote.app.ui.components.CircleButton
@@ -178,11 +180,12 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
     val stacks = remember { Tab.entries.associateWith { mutableStateListOf(it.root) } }
     val sheet = rememberSheetState()
     var sheetMode by rememberSaveable { mutableStateOf(SheetMode.Artwork) }
-    var sidebar by rememberSaveable { mutableStateOf(false) }
     val stack = stacks.getValue(tab)
     // Transiciones de iOS entre páginas y estado guardado de cada una (al volver, la lista sigue donde estaba).
     val saveable = rememberSaveableStateHolder()
     val navScope = rememberCoroutineScope()
+    // Ancho de la barra de pestañas de tablet (depende de los textos), para la zona de muestreo de tono.
+    var wideBarPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     // Enlaces de Apple Music de álbumes y playlists ya pedidos (null = no tiene), para Compartir.
     val shareUrls = remember { androidx.compose.runtime.mutableStateMapOf<String, String?>() }
     val pages = remember { PageStack(navScope, stacks, saveable) { tab } }
@@ -200,7 +203,6 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
     // cola si estaban a la vista al cerrarla).
     val openSheet: (SheetMode?) -> Unit = { if (it != null) sheetMode = it; sheet.open(tap = true) }
 
-    BackHandler(enabled = sidebar) { sidebar = false }
     var rootSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     // Atrás predictivo: la página sigue al dedo, como el deslizamiento desde el borde de iOS.
     // Estado de la hoja derivado: `sheet.isOpen`/`sheet.visible` leen su posición, que cambia en cada
@@ -210,7 +212,7 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
     // Teléfono: cerrada vuelve a la carátula (deslizar el miniplayer la abre siempre así); la tablet recuerda
     // si se cerró con la letra o la cola a la vista.
     LaunchedEffect(sheetVisible, wide) { if (!sheetVisible && !wide) sheetMode = SheetMode.Artwork }
-    PredictiveBackHandler(enabled = !sheetOpen && !sidebar && stack.size > 1) { events ->
+    PredictiveBackHandler(enabled = !sheetOpen && stack.size > 1) { events ->
         pages.predictiveBack(events, rootSize.width.toFloat(), rootSize.height.toFloat())
     }
 
@@ -429,7 +431,7 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                 val pieces = if (wide) {
                     val miniW = minOf(WideMiniMaxWidth.toPx(), w - 2 * SideMargin.toPx())
                     val miniL = (w - miniW) / 2
-                    val barW = (WideMenuButton + WideBarGap + WideTabWidth * Tab.entries.size + 8.dp).toPx()
+                    val barW = wideBarPx
                     val barL = (w - barW) / 2
                     val barT = (top + 10.dp).toPx()
                     mapOf(
@@ -437,16 +439,41 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                         "barra" to rect(barL, barT, barL + barW, barT + WideBarHeight.toPx()),
                     )
                 } else mapOf("abajo" to rect(left, bandTop, right, floor))
+                // Botones de cabecera: se mide la franja de página justo debajo (más allá de su sombra), no el
+                // botón. La copia de la ventana incluye el propio botón (velo e icono de 22 dp en 40), y el
+                // icono negro o blanco pesaba tanto en su medida que, en tonos medios (morado 0,39), cada botón
+                // se quedaba con el tono que traía: volver en blanco y ⋮ + compartir en negro sobre el mismo fondo.
                 sampler.regions = pieces +
-                    ("arriba" to rect(w - (SideMargin + 40.dp).toPx(), (top + 13.dp).toPx(), w - SideMargin.toPx(), (top + 53.dp).toPx())) +
-                    ("volver" to rect(SideMargin.toPx(), (top + 13.dp).toPx(), (SideMargin + 40.dp).toPx(), (top + 53.dp).toPx()))
+                    ("arriba" to rect(w - (SideMargin + 82.dp).toPx(), (top + 62.dp).toPx(), w - SideMargin.toPx(), (top + 82.dp).toPx())) +
+                    ("volver" to rect(SideMargin.toPx(), (top + 62.dp).toPx(), (SideMargin + 40.dp).toPx(), (top + 82.dp).toPx()))
             }
             delay(450)
             sampler.request()
         }
         // Luminancia detrás de las piezas: un poco después de cambiar de pantalla (el contenido llega asíncrono).
+        val baseBackground = Apple.colors.background
         LaunchedEffect(route) {
-            for (ms in listOf(150L, 500L, 1200L, 2500L)) {
+            // Tono de los botones de cabecera sin esperar a medir: en cuanto la página nueva tapa a la anterior
+            // (mitad de la transición), se decide con su color de fondo (álbum/artista) o el del tema. Antes el
+            // primer cambio llegaba al acabar la transición o medio segundo más tarde si la página aún cargaba
+            // (casi 1 s tras abrir algo). Las medidas de después corrigen donde hay imagen bajo el botón.
+            val entry = topEntry
+            androidx.compose.runtime.snapshotFlow {
+                val t = pages.transition
+                when {
+                    t == null -> true
+                    t.over.key == entry.key -> t.cover() >= 0.5f
+                    t.under.key == entry.key -> t.cover() <= 0.5f
+                    else -> true
+                }
+            }.first { it }
+            if (!lite) {
+                val bg = pages.colorOf(entry.key).value ?: baseBackground
+                val lum = 0.2126f * bg.red + 0.7152f * bg.green + 0.0722f * bg.blue
+                val tone = when { lum < sampler.darkBelow -> true; lum > sampler.lightAbove -> false; else -> null }
+                if (tone != null) { sampler.dark["arriba"] = tone; sampler.dark["volver"] = tone }
+            }
+            for (ms in listOf(0L, 400L, 1200L, 2500L)) {
                 delay(ms)
                 // Nunca en mitad de una transición: cada muestra retiene el hilo de render 5–10 ms.
                 androidx.compose.runtime.snapshotFlow { pages.transition == null }.first { it }
@@ -535,6 +562,12 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                                 translationY = card.top
                                 clip = true
                                 shape = ZoomClip(visLeft, card.width / sc, card.height / sc, Zoom.corner(zoom, t) / sc)
+                                // Como textura mientras dura el zoom: el sistema pinta la página una vez (y cuando cambia)
+                                // y por fotograma solo la escala. Dibujada directamente, a cada escala se volvían a
+                                // rasterizar todos sus textos (picos de 4 ms en el hilo de render cada pocos fotogramas)
+                                // y cada pieza de vidrio que la lee repetía todas sus órdenes de dibujo. Medido con la
+                                // tarjeta grande de Inicio: abrir 33 % → 26 % de vsyncs perdidos, cerrar 6,4 % → 2,4 %.
+                                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                                 // Sombra de la tarjeta mientras no llena la pantalla; se va al llegar a la carátula.
                                 val lifted = card.width < size.width - 1f
                                 shadowElevation = if (lifted) 24.dp.toPx() / sc else 0f
@@ -643,6 +676,9 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                     // Solo desde carátulas cuadradas (las tarjetas 3:4 de Inicio llevan otra imagen).
                     val squareSource = zoom != null && kotlin.math.abs(zoom.rect.width - zoom.rect.height) < 3f
                     val squareSide = with(density) { minOf(rootSize.width, rootSize.height).toDp() }
+                    // Las tarjetas que no son una carátula cuadrada (las grandes de Inicio) no tienen esa imagen: al
+                    // cerrar, la página se convierte en la cara de la propia tarjeta (ZoomFace, más abajo).
+                    val closingToFace = transition != null && !transition.opening && zoom != null && !squareSource && zoom.anchor?.face != null
                     if (role == 1 && squareSource && zoomArt != null) coil3.compose.AsyncImage(
                         model = zoomArt.sized(400), contentDescription = null,
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
@@ -667,6 +703,8 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                             compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                         },
                     )
+                    // Zoom al cerrar: la página que encoge se convierte en la tarjeta de origen (ver Zoom.face).
+                    if (role == 1 && closingToFace) ZoomFace(transition!!) { androidx.compose.ui.geometry.Size(rootSize.width.toFloat(), rootSize.height.toFloat()) }
                     if (zoomBlurred) {
                         Box(Modifier.fillMaxSize().zoomBackdropLevel(backdrop, far = false, nearAlpha))
                         Box(Modifier.fillMaxSize().zoomBackdropLevel(backdrop, far = true, farAlpha))
@@ -711,10 +749,13 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             // (negro sobre carátulas claras, blanco sobre oscuras). Se materializa al entrar en una
             // página anidada y se disuelve al volver a la raíz; entre dos anidadas se queda quieto.
             val backShown = remember(transition, topEntry) { shownFor { it.nested } }
+            // El color se lee al dibujar: cambia a mitad de la transición (250 ms) y leído aquí recomponía
+            // toda la pantalla en cada fotograma.
+            val backTint = remember { { backLabel.value } }
             GlassCircleButton(
                 Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back), onClick = back,
                 modifier = Modifier.padding(start = SideMargin, top = top + 13.dp),
-                tint = backLabel.value, backdrop = haze, phase = backShown, anchor = TransformOrigin(0f, 0.5f),
+                tintAt = backTint, backdrop = haze, phase = backShown, anchor = TransformOrigin(0f, 0.5f),
             )
         }
         // Un solo ⋮ arriba a la derecha: el de las raíces (conexión) y el de álbum/playlist. Antes eran
@@ -724,6 +765,30 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         // página que más se ve. En álbum/playlist se estira en cápsula con Compartir a su izquierda, como
         // la barra de iOS 26/27 (`GlassMoreGroup`). Fuera de la página: un botón de vidrio dentro de ella
         // dibujaría la página dentro de sí misma (ciclo en HWUI, desbordamiento de pila).
+        val updates = androidx.compose.ui.platform.LocalContext.current.app.updates
+        val updateStatus by updates.status.collectAsStateWithLifecycle(cider.remote.app.data.UpdateStatus(true, 0L, null))
+        var bannerUpdate by remember { mutableStateOf<cider.remote.app.data.Update?>(null) }
+        var bannerShowing by remember { mutableStateOf(false) }
+        // Aviso de actualización: una vez por versión, una cápsula de vidrio pegada a la barra de estado (como el
+        // aviso de los AirPods de iOS).
+        // En tablet (pedido del usuario), a la izquierda del ⋮ y centrada con él; si entre la barra de pestañas y el ⋮
+        // no cabe (tablet en vertical), centrada bajo la barra de pestañas.
+        val besideMore = wide && with(density) {
+            (rootSize.width - wideBarPx) / 2f - (SideMargin + 40.dp + 10.dp + 8.dp).toPx() >= 240.dp.toPx()
+        }
+        cider.remote.app.ui.components.UpdateBanner(
+            updateStatus.update, updateStatus.announced, haze,
+            top = when { besideMore -> top + 13.dp + 20.dp - 27.dp; wide -> top + 63.dp; else -> top + 6.dp },
+            onShown = { u -> navScope.launch { updates.markAnnounced(u.version) } },
+            onOpen = { bannerUpdate = it },
+            onVisible = { bannerShowing = it },
+            modifier = when {
+                besideMore -> Modifier.align(Alignment.TopEnd).padding(end = SideMargin + 40.dp + 10.dp)
+                wide -> Modifier.align(Alignment.TopCenter).padding(horizontal = SideMargin)
+                else -> Modifier.align(Alignment.TopCenter).padding(horizontal = SideMargin)
+            },
+        )
+        bannerUpdate?.let { cider.remote.app.ui.components.UpdateDialog(it) { bannerUpdate = null } }
         val rootMenu: (PageEntry) -> Boolean = { !it.nested && it.route != Route.Search }
         val isCollection: (PageEntry) -> Boolean = { it.route is Route.Collection }
         val hasMore: (PageEntry) -> Boolean = { isCollection(it) || rootMenu(it) }
@@ -768,19 +833,51 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             }
             var opened by remember { mutableStateOf<Boolean?>(null) } // true: álbum/playlist; false: conexión
             val onCollection = current.route is Route.Collection
+            // Los menús del ⋮ salen de él (MorphMenu): el botón (o la cápsula con Compartir) cambia de forma hasta
+            // ser el menú y vuelve a ser el botón al cerrarlo.
+            val headerMenu = remember { cider.remote.app.ui.components.MenuMorphAnchor() }
+            // Punto de actualización en el ⋮ de las raíces (el que abre el menú con "Actualización disponible").
+            val rootShown = remember(transition, topEntry) { shownFor(rootMenu) }
+            // Mientras el menú está a la vista el botón lo dibuja el propio menú en su ventana (headerMenu.replica).
+            val morePhase = remember(moreShown) { { if (headerMenu.replaced) 0f else moreShown() } }
+            val themeLabel = Apple.colors.label
+            val moreTint = remember(wide, onCollection, themeLabel) { { if (wide && !onCollection) themeLabel else topLabel.value } }
             Box(
                 Modifier.align(Alignment.TopEnd).padding(top = top + 13.dp, end = SideMargin)
-                    .offset { IntOffset(0, shift().roundToPx()) },
+                    .offset { IntOffset(0, shift().roundToPx()) }
+                    .onGloballyPositioned { c ->
+                        val p = c.positionOnScreen()
+                        val w = c.size.width.toFloat()
+                        headerMenu.bounds = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + w, p.y + c.size.height)
+                    },
             ) {
+                val moreLabel = stringResource(R.string.action_more)
+                val shareLabel = stringResource(R.string.action_share)
                 GlassMoreGroup(
-                    Icons.Outlined.MoreVert, stringResource(R.string.action_more), { opened = current.route is Route.Collection },
-                    AppleIcons.Share, stringResource(R.string.action_share), share,
+                    Icons.Outlined.MoreVert, moreLabel, { opened = current.route is Route.Collection },
+                    AppleIcons.Share, shareLabel, share,
                     // En tablet el de las raíces iba con el color del tema (allí no se muestrea esa zona).
-                    tint = if (wide && !onCollection) Apple.colors.label else topLabel.value,
-                    backdrop = haze, phase = moreShown, grow = shareShown,
+                    // Leído al dibujar (ver el botón de volver).
+                    tintAt = moreTint,
+                    backdrop = haze, phase = morePhase, grow = shareShown,
                 )
-                if (menuRoute != null) PlayMenu(remote, opened == true, { opened = null }, menuRoute.kind, menuRoute.id, menuRoute.title)
-                ConnectionMenu(connection.endpoint.host, onForget, opened == false) { opened = null }
+                // Azul, y solo cuando la cápsula ya se fue (mientras esperaba o estaba a la vista, no).
+                if (updateStatus.update != null && updateStatus.announced && !bannerShowing) Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 1.dp, y = (-1).dp).size(11.dp)
+                        .graphicsLayer { alpha = if (headerMenu.replaced) 0f else rootShown() }
+                        .background(Color.White, CircleShape).padding(1.5.dp).background(UpdateDot, CircleShape),
+                )
+                headerMenu.dark = remember(moreTint) { { moreTint().let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } > 0.5f } }
+                headerMenu.replica = {
+                    GlassMoreGroup(
+                        Icons.Outlined.MoreVert, moreLabel, {}, AppleIcons.Share, shareLabel, {},
+                        tintAt = moreTint, backdrop = haze, phase = moreShown, grow = shareShown, bare = true,
+                    )
+                }
+                androidx.compose.runtime.CompositionLocalProvider(cider.remote.app.ui.components.LocalMenuMorph provides headerMenu) {
+                    if (menuRoute != null) PlayMenu(remote, opened == true, { opened = null }, menuRoute.kind, menuRoute.id, menuRoute.title)
+                    ConnectionMenu(connection.endpoint.host, onForget, opened == false) { opened = null }
+                }
             }
         }
 
@@ -802,16 +899,15 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
 
         if (wide) {
             // La misma barra de vidrio líquido que el teléfono (lente que se arrastra entre pestañas,
-            // tono adaptado a lo que hay detrás), con textos; el ≡ queda a su izquierda.
+            // tono adaptado a lo que hay detrás), con textos. Sin ≡: su barra lateral repetía las pestañas
+            // y lo de conexión del ⋮, y en vertical empujaba la barra contra ⋮ + compartir.
             val wideLabel = remember { { wideBarLabel.value } }
             val wideVeil = remember { { wideBarVeil.value } }
             Row(
                 Modifier.align(Alignment.TopCenter).padding(top = top + 10.dp).height(WideBarHeight),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SidebarButton(haze, wideLabel) { sidebar = true }
-                Spacer(Modifier.width(WideBarGap))
-                WideTabBar(tab, pageBackdrop, select, label = wideLabel, container = wideVeil)
+                WideTabBar(tab, pageBackdrop, select, label = wideLabel, container = wideVeil, onWidth = { wideBarPx = it })
             }
             if (showMini) WideMiniPlayer(
                 remote, state, haze, onOpen = openSheet,
@@ -823,9 +919,6 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                     .graphicsLayer { alpha = if (sheet.progress >= 0.3f) 0f else 1f }
                     .then(if (hasTrack) Modifier.sheetDrag(sheet) else Modifier),
             )
-            AnimatedVisibility(sidebar, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) {
-                Sidebar(tab, haze, connection.endpoint.host, onSelect = { select(it); sidebar = false }, onClose = { sidebar = false }, onForget = onForget)
-            }
         } else {
             // Barra minimizable (iOS 26): al desplazar hacia abajo la barra se encoge por la
             // izquierda hasta una pastilla con la pestaña activa y el miniplayer baja a su lado,
@@ -886,6 +979,27 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         var firstLook by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { if (!Appearance.chosen) { delay(1200); firstLook = true } }
         if ((firstLook && !Appearance.chosen) || Appearance.chooserOpen) AppearanceDialog(pageBackdrop)
+
+        // Permiso `account` (favoritos y biblioteca): se mira al conectar y con cada token nuevo.
+        LaunchedEffect(remote) { cider.remote.app.ui.components.AccountGate.refresh(remote) }
+
+        // Novedades de la versión tras actualizar (como "What's New" de iOS), una vez por versión. Si es la
+        // primera vez y aún hay que elegir el modo, espera a que se elija.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val installed = context.app.updates.installedVersion
+        val news = remember { cider.remote.app.ui.components.WhatsNew.pending(context, installed) }
+        var newsReady by remember { mutableStateOf(false) }
+        var newsShown by remember { mutableStateOf(news.isNotEmpty()) }
+        LaunchedEffect(Unit) {
+            if (news.isEmpty()) cider.remote.app.ui.components.WhatsNew.markSeen(context, installed)
+            else { delay(900); newsReady = true }
+        }
+        if (newsShown && newsReady && Appearance.chosen && !Appearance.chooserOpen) {
+            cider.remote.app.ui.components.WhatsNewSheet(news, installed) {
+                newsShown = false
+                cider.remote.app.ui.components.WhatsNew.markSeen(context, installed)
+            }
+        }
     }
     }
 }
@@ -939,21 +1053,17 @@ private class UnderPageClip(private val p: Float) : androidx.compose.ui.graphics
 }
 
 /** Medidas de la barra superior de tablet: segmentos iguales (la lente de Kyant salta entre ellos). */
-private val WideBarHeight = 52.dp
-private val WideTabWidth = 104.dp
-private val WideMenuButton = 40.dp
-private val WideBarGap = 10.dp
+/** Medido en el iPad (iPadOS 26, 820 pt de ancho, como esta tablet en dp): cápsula de 45, pestaña activa de 36. */
+private val WideBarHeight = 45.dp
+private val WideLensHeight = 36.dp
+/** Relleno a cada lado del texto de cada pestaña (iPad: 16,5 pt). */
+private val WideTabPad = 16.5.dp
 private val WideMiniMaxWidth = 686.dp
-
-/** ≡ de la barra lateral: botón de vidrio como los de cabecera; el tono se lee en su propio ámbito. */
-@Composable
-private fun SidebarButton(haze: GlassBackdrop, tint: () -> Color, onClick: () -> Unit) {
-    GlassCircleButton(Icons.Filled.Menu, stringResource(R.string.action_sidebar), onClick = onClick, tint = tint(), backdrop = haze)
-}
 
 /**
  * Barra de pestañas de tablet (Apple Music en iPadOS 26): la de vidrio líquido del teléfono
- * (LiquidBottomTabs de Kyant), arriba en el centro, con los nombres de las secciones y la lupa.
+ * (LiquidBottomTabs de Kyant), arriba en el centro, con los nombres de las secciones y la lupa. Medidas del
+ * iPad: 45 dp de alto y cada pestaña del ancho de su texto (antes 52 dp y 104 dp por pestaña).
  */
 @Composable
 private fun WideTabBar(
@@ -962,8 +1072,26 @@ private fun WideTabBar(
     onSelect: (Tab) -> Unit,
     label: () -> Color,
     container: () -> Color,
+    onWidth: (Float) -> Unit,
 ) {
     val tabs = Tab.entries
+    // Cada pestaña del ancho de su texto (o de la lupa) más el relleno, como en el iPad; el relleno baja
+    // (hasta 10 dp) si la barra centrada no dejara 12 dp hasta ⋮ + compartir (82 dp) y, por simetría, volver.
+    val style = Apple.type.headline.copy(fontWeight = FontWeight.Medium)
+    val names = tabs.map { stringResource(it.label) }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val window = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+    val widths = remember(names, style, density, window) {
+        val content = tabs.mapIndexed { i, t ->
+            if (t == Tab.Search) 24.dp
+            else with(density) { measurer.measure(names[i], style, maxLines = 1).size.width.toDp() }
+        }
+        val free = window - (SideMargin + 82.dp + 12.dp) * 2 - 8.dp
+        val pad = ((free - content.fold(0.dp) { a, b -> a + b }) / (2 * tabs.size)).coerceIn(10.dp, WideTabPad)
+        content.map { it + pad * 2 }
+    }
+    val weights = remember(widths) { widths.map { it.value } }
     // Lambdas estables que leen estado (ver TabBar): el componente las lee desde corrutinas.
     val current by rememberUpdatedState(selected)
     val select by rememberUpdatedState(onSelect)
@@ -973,18 +1101,20 @@ private fun WideTabBar(
         onTabSelected = { i -> if (tabs[i] != current) select(tabs[i]) },
         backdrop = backdrop,
         tabsCount = tabs.size,
-        modifier = Modifier.width(WideTabWidth * tabs.size + 8.dp),
+        modifier = Modifier.width(widths.fold(8.dp) { a, b -> a + b }).onSizeChanged { onWidth(it.width.toFloat()) },
         containerColor = container,
         onCurrentTabTapped = { onSelect(selected) },
         barHeight = WideBarHeight,
-        lensHeight = WideBarHeight - 8.dp,
+        lensHeight = WideLensHeight,
+        tabWeights = weights,
     ) {
-        tabs.forEach { t ->
+        tabs.forEachIndexed { i, t ->
             val isSelected = t == selected
-            val name = stringResource(t.label)
+            val name = names[i]
             LiquidBottomTab(
                 { onSelect(t) },
                 Modifier.semantics { role = Role.Tab; this.selected = isSelected; contentDescription = name },
+                weight = weights[i],
             ) {
                 // Colores leídos al dibujar: el cambio de tono no recompone la barra.
                 if (t == Tab.Search) TintedIcon(t.icon, 24.dp, label)
@@ -993,66 +1123,6 @@ private fun WideTabBar(
                     color = { label() }, maxLines = 1,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun TopBarIcon(icon: ImageVector, description: String, active: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.fillMaxHeight().width(48.dp).clip(CircleShape)
-            .background(if (active) Apple.colors.label.copy(alpha = 0.1f) else Color.Transparent)
-            .combinedClickableCompat(onClick = onClick)
-            .semantics { contentDescription = description; role = Role.Button },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, null, tint = if (active) Apple.colors.accent else Apple.colors.label, modifier = Modifier.size(24.dp))
-    }
-}
-
-/** Barra lateral de tablet: panel de vidrio sobre el contenido, con las secciones y la conexión abajo. */
-@Composable
-private fun Sidebar(
-    selected: Tab,
-    haze: GlassBackdrop,
-    host: String,
-    onSelect: (Tab) -> Unit,
-    onClose: () -> Unit,
-    onForget: () -> Unit,
-) {
-    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    Box(Modifier.fillMaxSize()) {
-        // Tocar fuera la cierra.
-        Box(Modifier.fillMaxSize().combinedClickableCompat(onClick = onClose))
-        val shape = androidx.compose.foundation.shape.RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
-        Column(
-            Modifier.fillMaxHeight().width(320.dp).clip(shape).glass(haze, corner = 24.dp)
-                .padding(top = top + 10.dp, start = 12.dp, end = 12.dp, bottom = 24.dp),
-        ) {
-            TopBarIcon(Icons.Filled.Menu, stringResource(R.string.action_close_sidebar), active = false, onClick = onClose)
-            Spacer(Modifier.height(18.dp))
-            Tab.entries.forEach { t ->
-                val active = t == selected
-                Row(
-                    Modifier.fillMaxWidth().height(54.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                        .background(if (active) Apple.colors.accent else Color.Transparent)
-                        .combinedClickableCompat(onClick = { onSelect(t) })
-                        .semantics { role = Role.Tab; this.selected = active }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val color = if (active) Color.White else Apple.colors.label
-                    Icon(t.icon, null, tint = color, modifier = Modifier.size(26.dp))
-                    Text(stringResource(t.label), style = Apple.type.body, color = color, modifier = Modifier.padding(start = 16.dp))
-                }
-                Spacer(Modifier.height(4.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            Text(stringResource(R.string.connection_connected_to, host), style = Apple.type.subhead, color = Apple.colors.secondaryLabel, modifier = Modifier.padding(horizontal = 14.dp))
-            Text(
-                stringResource(R.string.connection_forget), style = Apple.type.body, color = Apple.colors.accentText,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).combinedClickableCompat(onClick = onForget),
-            )
         }
     }
 }
@@ -1133,3 +1203,6 @@ private fun TabBar(
         }
     }
 }
+
+/** Punto de actualización del ⋮ (el azul de acento, pedido del usuario). */
+private val UpdateDot = Color(0xFF0090FC)

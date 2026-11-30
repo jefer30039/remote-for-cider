@@ -12,6 +12,7 @@ datastore = "1.3.0"
 coil = "3.6.3"
 media3 = "1.11.1"
 coreKtx = "1.19.1"
+coreSplashscreen = "1.2.0"
 reorderable = "3.1.0"
 haze = "2.0.1"
 kyantBackdrop = "2.0.1"
@@ -51,6 +52,7 @@ kyant-shapes = { module = "io.github.kyant0:shapes", version.ref = "kyantShapes"
 haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "coreSplashscreen" }
 profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version = "1.4.1" }
 
 [plugins]

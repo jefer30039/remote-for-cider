@@ -1,5 +1,6 @@
 package cider.remote.app.ui.search
 
+import androidx.compose.ui.focus.focusRequester
 import androidx.annotation.StringRes
 import cider.remote.app.R
 import androidx.compose.ui.res.stringResource
@@ -114,7 +115,13 @@ fun SearchScreen(remote: CiderRemote, contentPadding: PaddingValues, onOpen: (Ro
     val layout = LocalWindowLayout.current
     val margin = Margin
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    cider.remote.app.ui.ScrollToTopEffect { grid.animateScrollToItem(0) }
+    // Volver a tocar la lupa estando en Buscar sube al principio y abre el teclado en el campo (como iOS).
+    val fieldFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    cider.remote.app.ui.ScrollToTopEffect {
+        runCatching { fieldFocus.requestFocus() }
+        keyboard?.show()
+        grid.animateScrollToItem(0)
+    }
     LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) dismiss() }
     LazyVerticalGrid(
         columns = GridCells.Fixed(layout.columns(200.dp, 2)),
@@ -139,7 +146,7 @@ fun SearchScreen(remote: CiderRemote, contentPadding: PaddingValues, onOpen: (Ro
                         cursorBrush = SolidColor(Apple.colors.accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { fieldFocused = it.isFocused },
+                        modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus).onFocusChanged { fieldFocused = it.isFocused },
                     )
                 }
                 if (term.isNotEmpty()) Box(

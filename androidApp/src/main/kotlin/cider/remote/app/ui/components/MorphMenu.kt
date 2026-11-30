@@ -1,0 +1,458 @@
+package cider.remote.app.ui.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
+import com.kyant.backdrop.shadow.Shadow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import cider.remote.app.ui.Apple
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.shapes.RoundedRectangle
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/**
+ * Botón del que sale un menú de vidrio (por ahora el ⋮ de la cabecera). Quien lo aloja escribe dónde está el
+ * botón en pantalla y da una copia suya ([replica]) para que el menú la dibuje en su ventana.
+ */
+@Stable
+class MenuMorphAnchor {
+    /** Rectángulo del botón (o de la cápsula) en píxeles de pantalla. */
+    var bounds by mutableStateOf(Rect.Zero)
+    /** Verdadero mientras el menú está a la vista. */
+    var active by mutableStateOf(false)
+    /**
+     * Copia de los iconos del botón (sin vidrio: el del menú hace de botón) que el menú dibuja **en su propia
+     * ventana**, encima del vidrio que crece, mientras está a la vista (y mientras tanto [replaced] es verdadero y el botón de verdad no se dibuja). Así el relevo entre
+     * el botón y el menú no se ve, y solo se anima una ventana: con el botón animándose en la principal y el
+     * panel en la del menú, las dos se redibujaban en cada fotograma por el mismo hilo de render (al abrir se
+     * perdía el 34 % de los fotogramas del menú en vez del 13 %).
+     */
+    var replica: (@Composable () -> Unit)? = null
+    var replaced by mutableStateOf(false)
+        internal set
+    /**
+     * Si el vidrio del botón es ahora el oscuro (iconos blancos; sobre un álbum lo es aunque el tema sea claro).
+     * El vidrio del menú empieza con ese tono y pasa al del tema mientras crece; si no, en el relevo cambiaba de
+     * tono de golpe.
+     */
+    var dark: (() -> Boolean)? = null
+}
+
+/** Si está, [GlassMenu] crece desde ese botón en vez de ser un `DropdownMenu`. */
+val LocalMenuMorph = staticCompositionLocalOf<MenuMorphAnchor?> { null }
+
+/**
+ * Menú de vidrio que sale de su botón. **Una sola forma** (pedido por el usuario el 2026-11-28: «el botón
+ * debería simplemente cambiar de forma sin dejarse de ver en ningún momento»): el vidrio empieza siendo
+ * exactamente el botón (círculo, o la cápsula ⋮ + Compartir), con su sombra, y crece con el borde superior
+ * derecho quieto hasta el panel; al cerrar vuelve a ser el botón. Encima va la copia del botón, que se funde
+ * en el primer tramo, y el contenido, a su tamaño y recortado por la forma, aparece después.
+ *
+ * Se descartó lo medido en iOS 27 (docs/menus-vidrio-ios.md §12), donde son dos gotas: el botón encogía a un
+ * punto de 11 dp y el panel nacía de otro de 18 dp, casi invisible sobre fondo claro, y al cerrar se desvanecía
+ * antes de llegar al botón; el usuario lo veía como que el vidrio desaparecía. De aquella medida se conservan
+ * los muelles (`spring(0.75, 321)` al abrir, `spring(0.8, 165)` al cerrar), la caída (~36 dp al abrir, ~50 al
+ * cerrar), cuándo se redondea la forma y los tiempos del contenido.
+ *
+ * El vidrio cambia de tamaño de verdad (no por escala de su capa): con escala distinta en cada eje las esquinas
+ * salían elípticas y la forma del principio no era el círculo del botón.
+ */
+@Composable
+internal fun MorphMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    anchor: MenuMorphAnchor,
+    width: Dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val lite = cider.remote.app.ui.Appearance.lite
+    val density = LocalDensity.current
+    val morph = remember { MorphState() }
+    var shown by remember { mutableStateOf(false) }
+    // La ventana del Popup tarda unos fotogramas en aparecer: la animación espera a que dibuje el primero, con
+    // el vidrio todavía en forma de botón encima del botón de verdad.
+    var drawn by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            shown = true
+            if (!drawn) androidx.compose.runtime.snapshotFlow { drawn }.first { it }
+            anchor.active = true
+            if (!lite && anchor.replica != null) anchor.replaced = true
+            morph.run(open = true, lite = lite)
+        } else if (shown) {
+            morph.run(open = false, lite = lite)
+            // Primero vuelve el botón de verdad y, cuando ya se ha dibujado, se va la ventana con su copia.
+            if (anchor.replaced) { anchor.replaced = false; repeat(2) { withFrameNanos { } } }
+            shown = false
+            drawn = false
+            anchor.active = false
+        }
+    }
+    DisposableEffect(Unit) { onDispose { anchor.active = false; anchor.replaced = false } }
+    if (!shown) return
+
+    val glass = LocalGlassBackdrop.current
+    val backdrop = glass?.takeUnless { lite }?.let { rememberSharedBackdrop(it) }
+    val darkVeil = Color(0xFF121212).copy(alpha = 0.4f)
+    val lightVeil = Color(0xFFFAFAFA).copy(alpha = 0.4f)
+    val surface = if (Apple.colors.isDark) darkVeil else lightVeil
+    val flat = Apple.colors.bar.copy(alpha = 1f)
+    val screenH = LocalConfiguration.current.screenHeightDp.dp
+    // Posición de la raíz del Popup en pantalla, para pasar las coordenadas del botón a las suyas.
+    var root by remember { mutableStateOf(Offset.Zero) }
+    // Zona en la que cabe el panel: la ventana menos las barras del sistema y un margen.
+    val safe = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+    val insets = safe.getTop(density) to safe.getBottom(density)
+    val edge = with(density) { 10.dp.roundToPx() }
+
+    Popup(
+        popupPositionProvider = TopLeftOfWindow,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true, clippingEnabled = false),
+    ) {
+        Box(
+            Modifier.fillMaxSize().onGloballyPositioned {
+                root = it.positionOnScreen()
+                val x = root.x.roundToInt(); val y = root.y.roundToInt()
+                morph.screen = IntRect(x + edge, y + insets.first + edge, x + it.size.width - edge, y + it.size.height - insets.second - edge)
+            }.drawWithContent { drawContent(); if (!drawn) drawn = true },
+        ) {
+            // Tocar fuera cierra (igual que elegir una fila); sin velo ni desenfoque: iOS no oscurece nada.
+            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } })
+
+            val corner = with(density) { GlassMenuCorner.toPx() }
+            val layer: GraphicsLayerScope.() -> Unit = {
+                if (lite) {
+                    // Modo rendimiento: el panel entero, algo encogido, y un fundido.
+                    val p = morph.g.value.coerceIn(0f, 1f)
+                    scaleX = 0.95f + 0.05f * p; scaleY = scaleX
+                    alpha = p
+                } else alpha = morph.glassAlpha(anchor)
+            }
+            // Recorta el contenido (que va a su tamaño) con la forma del vidrio. En una capa interior: puesto en la
+            // del vidrio recortaba también su sombra, y sin sombra el vidrio pequeño no se veía sobre fondo claro.
+            val clipper = Modifier.graphicsLayer {
+                clip = true
+                shape = RoundedCornerShape(morph.radius(anchor, density, corner, lite))
+            }
+            val body = if (backdrop != null) Modifier.drawBackdrop(
+                backdrop = backdrop,
+                shape = { RoundedRectangle(with(density) { morph.radius(anchor, density, corner, lite).toDp() }) },
+                effects = {
+                    vibrancy()
+                    blur(14.dp.toPx())
+                    lens(24.dp.toPx(), 24.dp.toPx())
+                },
+                highlight = { Highlight.Default },
+                // Con sombra todo el recorrido: sobre fondo claro el vidrio pequeño no se distinguía de la página y
+                // parecía que el botón desaparecía. Pequeño, la del botón de cabecera (marcada y corta); abierto,
+                // la de un panel (ancha y suave).
+                shadow = {
+                    val k = morph.grown()
+                    Shadow(
+                        radius = 7.dp + (26.dp - 7.dp) * k, offset = DpOffset(0.dp, 2.dp + (8.dp - 2.dp) * k),
+                        color = Color.Black.copy(alpha = 0.27f + (0.20f - 0.27f) * k),
+                    )
+                },
+                layerBlock = layer,
+                onDrawSurface = {
+                    val from = anchor.dark?.invoke()?.let { if (it) darkVeil else lightVeil } ?: surface
+                    drawRect(androidx.compose.ui.graphics.lerp(from, surface, morph.toned()))
+                },
+            ) else Modifier.graphicsLayer {
+                layer()
+                shape = RoundedCornerShape(morph.radius(anchor, density, corner, lite))
+                shadowElevation = 12.dp.toPx()
+            }.background(flat, RoundedCornerShape(GlassMenuCorner))
+
+            Layout(
+                content = {
+                    // 0: la copia del botón, que se funde mientras el vidrio crece (debajo del contenido: no le quita toques).
+                    Box(Modifier.graphicsLayer { alpha = morph.buttonAlpha(lite) }) { if (!lite) anchor.replica?.invoke() }
+                    // 1: el contenido, siempre a su tamaño.
+                    Column(
+                        Modifier
+                            // Con el vidrio aún pequeño las filas están debajo sin verse: que no atiendan toques.
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                        if (!morph.interactive) e.changes.forEach { it.consume() }
+                                    }
+                                }
+                            }
+                            .graphicsLayer {
+                                alpha = morph.contentAlpha(lite)
+                                val lens = morph.contentLens(lite)
+                                scaleX = lens; scaleY = lens
+                                transformOrigin = TransformOrigin.Center
+                                val px = if (lite || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) 0
+                                else (morph.contentBlur(lite) * density.density).toInt() / 2 * 2
+                                renderEffect = MenuBlur.of(px)
+                                compositingStrategy = if (renderEffect == null) CompositingStrategy.ModulateAlpha else CompositingStrategy.Auto
+                            }
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 10.dp),
+                        content = content,
+                    )
+                },
+                modifier = Modifier
+                    .offset { val r = morph.rect(anchor, this, lite); IntOffset(r.left - root.x.roundToInt(), r.top - root.y.roundToInt()) }
+                    .then(body).then(clipper),
+            ) { measurables, _ ->
+                val pw = width.roundToPx()
+                val column = measurables[1].measure(Constraints(minWidth = pw, maxWidth = pw, maxHeight = (screenH * 0.75f).roundToPx()))
+                val size = IntSize(column.width, column.height)
+                if (morph.panel != size) morph.panel = size
+                val button = measurables[0].measure(Constraints())
+                val r = morph.rect(anchor, density, lite)
+                layout(r.width, r.height) {
+                    // La copia del botón y el contenido, centrados en la forma (con ella en forma de botón, la copia
+                    // cae justo sobre el de verdad; en la esquina, al crecer redonda, el icono asomaba por el borde).
+                    button.place((r.width - button.width) / 2, (r.height - button.height) / 2)
+                    column.place((r.width - column.width) / 2, (r.height - column.height) / 2)
+                }
+            }
+        }
+    }
+}
+
+private object TopLeftOfWindow : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset.Zero
+}
+
+private object MenuBlur {
+    private val cache = HashMap<Int, androidx.compose.ui.graphics.RenderEffect>()
+    fun of(px: Int) = if (px <= 0) null else cache.getOrPut(px) {
+        android.graphics.RenderEffect.createBlurEffect(px.toFloat(), px.toFloat(), android.graphics.Shader.TileMode.DECAL).asComposeRenderEffect()
+    }
+}
+
+/**
+ * Estado de la animación. `g` es la forma (0 = el botón, 1 = el panel): abre a 1 con `spring(0.75, 321)` y
+ * cierra a 0 con `spring(0.8, 165)` desde donde esté (una interrupción no salta). La caída es un pulso de dos
+ * muelles; el reloj da los ms desde el inicio de la fase para la lente y los tiempos del contenido al cerrar.
+ */
+@Stable
+private class MorphState {
+    val g = Animatable(0f)
+    private val a = Animatable(0f)
+    private val b = Animatable(0f)
+    var opening by mutableStateOf(true)
+    /** Milisegundos desde el inicio de la fase. */
+    var elapsed by mutableFloatStateOf(0f)
+    /** Tamaño del panel abierto (px). */
+    var panel by mutableStateOf(IntSize.Zero)
+    /** Dónde cabe el panel, en píxeles de pantalla (la ventana sin barras del sistema ni margen). */
+    var screen by mutableStateOf(IntRect.Zero)
+
+    /** Las filas atienden toques: solo con el menú abierto o casi. */
+    val interactive: Boolean get() = opening && g.value > 0.6f
+
+    suspend fun run(open: Boolean, lite: Boolean) = coroutineScope {
+        // El reloj a 0 antes de cambiar de fase: con el de la apertura (en reposo, muy grande) el primer fotograma
+        // del cierre dejaba el contenido a alfa 0 un instante.
+        elapsed = 0f
+        opening = open
+        if (lite) {
+            g.animateTo(if (open) 1f else 0f, tween(150))
+            return@coroutineScope
+        }
+        a.snapTo(0f); b.snapTo(0f)
+        val start = withFrameNanos { it }
+        elapsed = 0f
+        val clock = launch { while (true) withFrameNanos { elapsed = (it - start) / 1_000_000f } }
+        val pulses = launch {
+            if (open) {
+                launch { a.animateTo(1f, spring(0.6f, 576f)) }
+                b.animateTo(1f, spring(0.9f, 400f))
+            } else {
+                launch { a.animateTo(1f, spring(1f, 400f)) }
+                b.animateTo(1f, spring(1f, 576f))
+            }
+        }
+        g.animateTo(if (open) 1f else 0f, if (open) spring(0.75f, 321f) else spring(0.8f, 165f, visibilityThreshold = 0.002f))
+        pulses.join()
+        clock.cancel()
+        elapsed = 1e4f
+    }
+
+    private fun smooth(x: Float): Float { val t = x.coerceIn(0f, 1f); return t * t * (3f - 2f * t) }
+    private fun smooth(e0: Float, e1: Float, x: Float) = smooth((x - e0) / (e1 - e0))
+
+    /** Caída en el sentido de apertura (px, hacia abajo): pulso de dos muelles que acaba en 0. */
+    private fun drift(den: Density): Float = with(den) {
+        val hDp = panel.height.toDp().value
+        if (opening) {
+            // 36 dp con 4 filas, 23 con 2 (iOS); más altos, igual que 4.
+            val amp = (23f + (36f - 23f) * ((hDp - 104f) / (250f - 104f)).coerceIn(0f, 1f)).dp.toPx()
+            amp * (a.value - b.value) / 0.2865f
+        } else {
+            val amp = (25f + (50f - 25f) * ((hDp - 104f) / (250f - 104f)).coerceIn(0f, 1f)).dp.toPx()
+            amp * a.value * (1f - b.value) / 0.2047f
+        }
+    }
+
+    /**
+     * De dónde sale el vidrio: el botón (o la cápsula) si el ancla lo es. Un ancla sin tamaño (un punto en la
+     * esquina de una fila) o grande (una tarjeta entera, en los menús de pulsación larga) no es un botón: ahí
+     * nace de una gota pequeña en su centro.
+     */
+    private fun origin(anchor: MenuMorphAnchor, den: Density): Rect = with(den) {
+        val b = anchor.bounds
+        val big = 72.dp.toPx()
+        if (b.width >= 8f && b.height >= 8f && b.width <= big * 1.6f && b.height <= big) return b
+        val r = 14.dp.toPx()
+        Rect(b.center.x - r, b.center.y - r, b.center.x + r, b.center.y + r)
+    }
+
+    /**
+     * Dónde queda el panel abierto. Crece hacia donde hay sitio: hacia abajo desde el borde superior del botón o,
+     * si no cabe, hacia arriba desde el inferior; a lo ancho, centrado en el botón salvo que se salga de la
+     * pantalla, y entonces alineado con el lado del botón que da a ese borde (el ⋮ de cabecera: bordes derechos).
+     */
+    private fun target(o: Rect): IntRect {
+        val pw = panel.width; val ph = panel.height
+        val s = screen
+        var left = (o.center.x - pw / 2f).roundToInt()
+        if (s.width > 0) {
+            if (left + pw > s.right) left = o.right.roundToInt() - pw
+            else if (left < s.left) left = o.left.roundToInt()
+            left = left.coerceIn(s.left, maxOf(s.left, s.right - pw))
+        }
+        var top = o.top.roundToInt()
+        if (s.height > 0 && top + ph > s.bottom) top = maxOf(s.top, o.bottom.roundToInt() - ph)
+        return IntRect(left, top, left + pw, top + ph)
+    }
+
+    /**
+     * El vidrio en este fotograma, en píxeles de pantalla: del rectángulo del botón al del panel, en línea recta,
+     * más la caída (hacia donde crece). Si el muelle del cierre pasa de largo, el botón se encoge un poco
+     * alrededor de su centro y vuelve.
+     */
+    fun rect(anchor: MenuMorphAnchor, den: Density, lite: Boolean): IntRect {
+        val o = origin(anchor, den)
+        val pw = panel.width; val ph = panel.height
+        val t = target(o)
+        if (lite || pw == 0 || ph == 0) return t
+        val p = g.value
+        val up = t.top < o.top.roundToInt()
+        val fall = drift(den).roundToInt() * if (up) -1 else 1
+        if (p < 0f) {
+            val k = (1f + p * 4f).coerceAtLeast(0.8f)
+            val w = (o.width * k).roundToInt().coerceAtLeast(1); val h = (o.height * k).roundToInt().coerceAtLeast(1)
+            val left = (o.center.x - w / 2f).roundToInt(); val y = (o.center.y - h / 2f).roundToInt() + fall
+            return IntRect(left, y, left + w, y + h)
+        }
+        fun mix(a: Float, b: Int) = (a + (b - a) * p).roundToInt()
+        val left = mix(o.left, t.left); val right = maxOf(left + 1, mix(o.right, t.right))
+        val top = mix(o.top, t.top); val bottom = maxOf(top + 1, mix(o.bottom, t.bottom))
+        return IntRect(left, top + fall, right, bottom + fall)
+    }
+
+    /**
+     * Opacidad del vidrio. Desde un botón de vidrio (con copia) es siempre 1: el botón no deja de verse. Desde un
+     * botón sin vidrio (el ⋮ de una fila) o un punto, el vidrio se materializa en el primer tramo y se va al final.
+     */
+    fun glassAlpha(anchor: MenuMorphAnchor): Float = if (anchor.replica != null) 1f else smooth(0f, 0.1f, g.value)
+
+    /**
+     * Radio de las esquinas (px): redondo del todo (el círculo o la cápsula del botón) hasta pasada la mitad de
+     * la apertura y [corner] al llegar; al cerrar se redondea en el primer 45 % del recorrido.
+     */
+    fun radius(anchor: MenuMorphAnchor, den: Density, corner: Float, lite: Boolean): Float {
+        if (lite) return corner
+        val r = rect(anchor, den, false)
+        val round = minOf(r.width, r.height) / 2f
+        val p = g.value
+        val square = if (opening) smooth(0.55f, 1f, p) else 1f - smooth(0f, 0.45f, 1f - p)
+        return (round + (corner - round) * square).coerceIn(0f, round)
+    }
+
+    /** Cuánto ha pasado el vidrio del tono del botón (0) al del menú (1). */
+    fun toned(): Float = smooth(0.04f, 0.45f, g.value)
+
+    /** Cuánto ha crecido el vidrio desde el botón (0) hasta el panel (1). */
+    fun grown(): Float = g.value.coerceIn(0f, 1f)
+
+    /** La copia del botón: entera con el vidrio en forma de botón, fundida mientras empieza a crecer. */
+    fun buttonAlpha(lite: Boolean): Float = if (lite) 0f else 1f - smooth(0f, 0.22f, g.value)
+
+    fun contentAlpha(lite: Boolean): Float {
+        if (lite) return 1f
+        return if (opening) smooth(0.15f, 0.6f, g.value) else 1f - smooth(0f, 100f, elapsed)
+    }
+
+    /** Lente del contenido al abrir: se amplía un 10 % y vuelve. */
+    fun contentLens(lite: Boolean): Float =
+        if (lite || !opening) 1f else 1f + 0.10f * (smooth(100f, 180f, elapsed) - smooth(180f, 300f, elapsed))
+
+    /** Desenfoque del contenido en dp: borroso hasta llegar a su ancho y enfocado en ~40 ms. */
+    fun contentBlur(lite: Boolean): Float {
+        if (lite) return 0f
+        return if (opening) 10f * (1f - smooth(0.93f, 1f, g.value))
+        else 8f * smooth(0f, 50f, elapsed)
+    }
+}

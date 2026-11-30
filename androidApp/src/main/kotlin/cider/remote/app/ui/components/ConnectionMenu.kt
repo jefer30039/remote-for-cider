@@ -80,103 +80,30 @@ fun ConnectionMenu(host: String, onForget: () -> Unit, expanded: Boolean, onDism
     val updateStatus by updates.status.collectAsStateWithLifecycle(UpdateStatus(true, 0L, null))
     val uriHandler = LocalUriHandler.current
     GlassMenu(expanded, onDismiss) {
-        DropdownMenuItem(
-            text = { Text(if (searching) stringResource(R.string.connection_searching) else stringResource(R.string.connection_connected_to, host), color = Apple.colors.secondaryLabel) },
-            leadingIcon = { Icon(Icons.Filled.Link, null) }, onClick = {}, enabled = false,
+        MenuRow(
+            MenuIcons.Link, if (searching) stringResource(R.string.connection_searching) else stringResource(R.string.connection_connected_to, host),
+            color = Apple.colors.secondaryLabel, enabled = false, onClick = {},
         )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.connection_find)) },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            enabled = !searching,
-            onClick = { onDismiss(); session.searchNow() },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.connection_change_address)) },
-            leadingIcon = { Icon(Icons.Filled.Edit, null) },
-            onClick = { onDismiss(); editing = true },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.connection_forget)) },
-            leadingIcon = { Icon(Icons.Filled.LinkOff, null) },
-            onClick = { onDismiss(); onForget() },
-        )
+        MenuRow(
+            MenuIcons.Search, stringResource(R.string.connection_find),
+            color = if (searching) Apple.colors.secondaryLabel else Apple.colors.label, enabled = !searching,
+        ) { onDismiss(); session.searchNow() }
+        MenuRow(MenuIcons.Address, stringResource(R.string.connection_change_address)) { onDismiss(); editing = true }
+        MenuRow(MenuIcons.Unlink, stringResource(R.string.connection_forget)) { onDismiss(); onForget() }
         updateStatus.update?.let { update ->
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.update_available, update.version), color = Apple.colors.accent) },
-                leadingIcon = { Icon(Icons.Outlined.SystemUpdate, null, tint = Apple.colors.accent) },
-                onClick = { onDismiss(); updating = update },
-            )
+            MenuRow(MenuIcons.Update, stringResource(R.string.update_available, update.version), color = Apple.colors.accent) { onDismiss(); updating = update }
         }
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.look_menu)) },
-            leadingIcon = { Icon(Icons.Outlined.Speed, null) },
-            onClick = { onDismiss(); cider.remote.app.ui.Appearance.chooserOpen = true },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.about_title)) },
-            leadingIcon = { Icon(Icons.Outlined.Info, null) },
-            onClick = { onDismiss(); about = true },
-        )
+        // Conexiones de antes del permiso `account`: una sola aprobación en Cider activa favoritos y biblioteca.
+        if (AccountGate.access == cider.remote.AccountAccess.NeedsPermission) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            MenuRow(MenuIcons.Star, stringResource(R.string.account_enable), color = Apple.colors.accent) { onDismiss(); AccountGate.request(context) }
+        }
+        MenuRow(MenuIcons.Performance, stringResource(R.string.look_menu)) { onDismiss(); cider.remote.app.ui.Appearance.chooserOpen = true }
+        MenuRow(MenuIcons.Info, stringResource(R.string.about_title)) { onDismiss(); about = true }
     }
     if (editing) HostDialog(host, onDismiss = { editing = false }, onSave = { session.changeHost(it); editing = false })
-    if (about) AboutDialog(updates, updateStatus, onDismiss = { about = false }, onUpdate = { about = false; updating = it })
+    if (about) AboutSheet(updates, updateStatus, onDismiss = { about = false }, onUpdate = { about = false; updating = it })
     updating?.let { UpdateDialog(it, onDismiss = { updating = null }) }
-}
-
-/** Versión, aviso de proyecto no oficial, enlace al código y actualizaciones. */
-@Composable
-private fun AboutDialog(updates: UpdateChecker, status: UpdateStatus, onDismiss: () -> Unit, onUpdate: (cider.remote.app.data.Update) -> Unit) {
-    val uriHandler = LocalUriHandler.current
-    val scope = rememberCoroutineScope()
-    var checking by remember { mutableStateOf(false) }
-    // null = sin resultado todavía; true/false = resultado de "Comprobar ahora"
-    var checked by remember { mutableStateOf<Boolean?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.about_version, updates.installedVersion)) },
-        text = {
-            Column {
-                Text(stringResource(R.string.about_disclaimer))
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    stringResource(R.string.about_source),
-                    color = Apple.colors.accent,
-                    modifier = Modifier.clickable { uriHandler.openUri(UpdateChecker.REPO_URL) },
-                )
-                Spacer(Modifier.height(16.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.update_toggle))
-                        Text(stringResource(R.string.update_toggle_hint), color = Apple.colors.secondaryLabel, style = Apple.type.footnote)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    cider.remote.app.ui.liquid.LiquidToggle(checked = status.enabled, onCheckedChange = { scope.launch { updates.setEnabled(it) } })
-                }
-                if (status.enabled) {
-                    Spacer(Modifier.height(12.dp))
-                    val update = status.update
-                    when {
-                        update != null -> Text(
-                            stringResource(R.string.update_download, update.version),
-                            color = Apple.colors.accent,
-                            modifier = Modifier.clickable { onUpdate(update) },
-                        )
-                        checked == false -> Text(stringResource(R.string.update_check_failed), color = Apple.colors.secondaryLabel)
-                        checked == true -> Text(stringResource(R.string.update_up_to_date), color = Apple.colors.secondaryLabel)
-                        else -> Text(
-                            stringResource(R.string.update_check_now),
-                            color = if (checking) Apple.colors.secondaryLabel else Apple.colors.accent,
-                            modifier = Modifier.clickable(enabled = !checking) {
-                                checking = true
-                                scope.launch { checked = updates.checkNow(); checking = false }
-                            },
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) } },
-    )
 }
 
 /**
@@ -203,7 +130,7 @@ internal fun releaseNotes(body: String, spanish: Boolean, max: Int = 6): String 
 }
 
 @Composable
-private fun UpdateDialog(update: cider.remote.app.data.Update, onDismiss: () -> Unit) {
+internal fun UpdateDialog(update: cider.remote.app.data.Update, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val installer = context.app.installer
     val state by installer.state.collectAsStateWithLifecycle()

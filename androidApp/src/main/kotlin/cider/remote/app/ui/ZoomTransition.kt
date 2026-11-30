@@ -41,6 +41,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.positionInRoot
@@ -78,6 +81,16 @@ data class ZoomFrom(val rect: Rect, val corner: Float, val screenCorner: Float, 
 class ZoomAnchor {
     internal var coordinates: LayoutCoordinates? = null
     internal var watched = false
+
+    /**
+     * La cara de la tarjeta (su carátula tal como se ve en la lista) grabada en una capa: al cerrar, la
+     * página que encoge la enseña fundiéndose sobre sí misma y acaba siendo la tarjeta (ver [ZoomFace]).
+     * Solo se graba en las tarjetas ya tocadas ([armed]).
+     */
+    internal var face: GraphicsLayer? = null
+    internal var armed by mutableStateOf(false)
+    internal var faceSize by mutableStateOf(IntSize.Zero)
+        private set
     private val moved = mutableIntStateOf(0)
 
     /**
@@ -115,6 +128,7 @@ class ZoomAnchor {
 
     internal fun placed(c: LayoutCoordinates) {
         coordinates = c
+        if (faceSize != c.size) faceSize = c.size
         if (watched) { moved.intValue++; locate() }
     }
 
@@ -156,7 +170,13 @@ object ZoomSources {
  */
 @Stable
 class ZoomSource internal constructor(private val anchor: ZoomAnchor, private val radius: Float, private val screenCorner: Float) {
-    val cover: Modifier = Modifier.onGloballyPositioned { anchor.placed(it) }
+    val cover: Modifier = Modifier.onGloballyPositioned { anchor.placed(it) }.drawWithContent {
+        val face = anchor.face
+        if (face != null && anchor.armed && !face.isReleased) {
+            face.record { this@drawWithContent.drawContent() }
+            drawLayer(face)
+        } else drawContent()
+    }
 
     /** La tarjeta es el origen de un zoom en curso (su página está detrás): sin onda de pulsación. */
     val flying: Boolean get() = anchor.flying
@@ -166,6 +186,7 @@ class ZoomSource internal constructor(private val anchor: ZoomAnchor, private va
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val c = anchor.coordinates?.takeIf { it.isAttached } ?: return@awaitEachGesture
             anchor.watched = true
+            anchor.armed = true
             ZoomSources.record(ZoomFrom(Rect(c.positionInRoot(), c.size.toSize()), radius, screenCorner, anchor))
         }
     }
@@ -175,8 +196,12 @@ class ZoomSource internal constructor(private val anchor: ZoomAnchor, private va
 @Composable
 fun rememberZoomSource(corner: Dp): ZoomSource {
     val anchor = remember { ZoomAnchor() }
+    val face = rememberGraphicsLayer()
     // Al salir de la lista (o reutilizarse para otro elemento) deja de ser el origen de nadie.
-    DisposableEffect(anchor) { onDispose { anchor.coordinates = null; anchor.page = null } }
+    DisposableEffect(anchor, face) {
+        anchor.face = face
+        onDispose { anchor.coordinates = null; anchor.page = null; anchor.face = null }
+    }
     val density = LocalDensity.current
     val radius = with(density) { corner.toPx() }
     // Radio de las esquinas de la pantalla (Android 12+); sin él, uno parecido al de los teléfonos actuales.
@@ -262,6 +287,26 @@ internal object Zoom {
     }
     /** Escala de la página de atrás con la de arriba a pantalla completa. */
     const val UnderScale = 0.914f
+
+    /** Tramo final del cierre (en progreso de la tarjeta) en que la cara de la tarjeta de origen aparece sobre la página. */
+    const val FaceSpan = 0.45f
+
+    /**
+     * Al cerrar, opacidad de la cara de la tarjeta de origen dibujada **dentro** de la tarjeta que encoge
+     * (ver [ZoomFace]): la página se convierte en la tarjeta mientras aún se mueve y al acabar el muelle el
+     * cambio a la tarjeta de verdad no se ve. La tarjeta sigue opaca todo el rato. Antes la página se quedaba
+     * encogida ~0,4 s y se cambiaba de golpe (muy visible en las tarjetas grandes de Inicio, cuya cara no es
+     * la cabecera de la página); después se probó a volver translúcida la página, pero se veían a la vez la
+     * página encogiendo y la tarjeta ya en su sitio, con el fondo a través. Durante el rebote del aterrizaje
+     * (t < 0) ya es la tarjeta.
+     */
+    fun face(raw: Float, opening: Boolean, landing: Boolean): Float {
+        if (opening) return 0f
+        val t = shape(raw, false, landing)
+        if (t <= 0f) return 1f
+        val x = 1f - (t / FaceSpan).coerceIn(0f, 1f)
+        return x * x * (3f - 2f * x)
+    }
 
     fun card(from: ZoomFrom, page: Size, t: Float, opening: Boolean, pose: ZoomPose?, poseAmount: Float): Rect {
         // Rebote del aterrizaje (t < 0): la carátula se encoge por igual alrededor de su centro. Extrapolar el
@@ -430,3 +475,55 @@ internal fun Modifier.zoomBackdropLevel(backdrop: ZoomBackdrop, far: Boolean, al
                 translate(-pad.x.toFloat(), -pad.y.toFloat()) { drawLayer(if (far) backdrop.far else backdrop.near) }
             }
         }
+
+
+/**
+ * Sobre la página que encoge al cerrar: la cara de la tarjeta de origen ([ZoomAnchor.face]), ajustada a la
+ * tarjeta y con la opacidad de [Zoom.face]. Es una capa del tamaño de la tarjeta de la
+ * lista que el sistema pinta una vez; por fotograma solo cambian su escala, posición y opacidad (nada se
+ * vuelve a grabar, ni la página de arriba ni la de atrás). [page] es el tamaño de la página en px.
+ */
+/** Cuánto puede deformarse la cara de la tarjeta para seguir la forma de la que encoge (ver [ZoomFace]). */
+private const val FaceStretch = 1.12f
+
+@Composable
+internal fun ZoomFace(transition: PageTransition, page: () -> Size) {
+    val zoom = transition.zoom ?: return
+    val anchor = zoom.anchor ?: return
+    Box(
+        Modifier
+            .layout { measurable, _ ->
+                val s = anchor.faceSize
+                val p = measurable.measure(Constraints.fixed(s.width.coerceAtLeast(1), s.height.coerceAtLeast(1)))
+                layout(p.width, p.height) { p.place(0, 0) }
+            }
+            .graphicsLayer {
+                val raw = transition.progress.value.coerceIn(-0.08f, 1f)
+                // Sin tarjeta en la lista (salió de ella mientras la página estaba abierta) no hay cara que enseñar.
+                val a = if (anchor.local == null) 0f else Zoom.face(raw, transition.opening, transition.landing)
+                alpha = a
+                // Capa de verdad: el sistema la pinta una vez y la reutilizan la pantalla y cada pieza de vidrio que
+                // lee la página (con la opacidad por defecto sería una capa temporal por lector y fotograma).
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                if (a <= 0f) return@graphicsLayer
+                val pg = page()
+                val card = Zoom.card(zoom.live(), pg, Zoom.shape(raw, transition.opening, transition.landing), transition.opening, transition.pose, transition.poseAmount.value)
+                val (sc, visLeft) = zoomFit(card, pg)
+                // Lo que se ve de la página, en sus coordenadas: desde visLeft, con el tamaño de la tarjeta sin escalar.
+                val w = card.width / sc
+                val h = card.height / sc
+                // Estirada a la tarjeta, que solo al final tiene la forma de la de la lista: así sus bordes son los de
+                // la tarjeta (cubriéndola sin deformar, a medio camino se le cortaban los lados, texto incluido). Pero
+                // solo hasta FaceStretch: en una tablet apaisada la tarjeta pasa de ancha a alta y la cara salía
+                // estirada un 40 %; lo que falta se cubre recortando, centrada.
+                var sx = w / size.width
+                var sy = h / size.height
+                if (sx > sy * FaceStretch) sy = sx / FaceStretch else if (sy > sx * FaceStretch) sx = sy / FaceStretch
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                scaleX = sx; scaleY = sy
+                translationX = visLeft + (w - size.width * sx) / 2f
+                translationY = (h - size.height * sy) / 2f
+            }
+            .drawBehind { anchor.face?.takeIf { !it.isReleased }?.let { drawLayer(it) } },
+    )
+}

@@ -21,8 +21,11 @@ import kotlinx.serialization.json.jsonPrimitive
 /** Versión publicada en GitHub más nueva que la instalada. */
 data class Update(val version: String, val pageUrl: String, val apkUrl: String?, val notes: String)
 
-/** Estado del comprobador para la interfaz. */
-data class UpdateStatus(val enabled: Boolean, val lastCheck: Long, val update: Update?)
+/**
+ * Estado del comprobador para la interfaz. [announced]: el aviso emergente de esta versión ya salió una vez
+ * (después solo queda el punto del ⋮ y la fila del menú).
+ */
+data class UpdateStatus(val enabled: Boolean, val lastCheck: Long, val update: Update?, val announced: Boolean = true)
 
 private val Context.updateStore by preferencesDataStore("actualizaciones")
 
@@ -38,6 +41,7 @@ class UpdateChecker(private val context: Context, private val http: HttpClient) 
     private val latestPage = stringPreferencesKey("latestPage")
     private val latestApk = stringPreferencesKey("latestApk")
     private val latestNotes = stringPreferencesKey("latestNotes")
+    private val announcedVersion = stringPreferencesKey("announcedVersion")
 
     val installedVersion: String by lazy {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "0"
@@ -49,7 +53,7 @@ class UpdateChecker(private val context: Context, private val http: HttpClient) 
         val update = if (version != null && page != null && compareVersions(version, installedVersion) > 0) {
             Update(version, page, prefs[latestApk], prefs[latestNotes] ?: "")
         } else null
-        UpdateStatus(prefs[enabled] ?: true, prefs[lastCheck] ?: 0L, update)
+        UpdateStatus(prefs[enabled] ?: true, prefs[lastCheck] ?: 0L, update, announced = update == null || prefs[announcedVersion] == update.version)
     }
 
     suspend fun setEnabled(value: Boolean) {
@@ -61,7 +65,16 @@ class UpdateChecker(private val context: Context, private val http: HttpClient) 
         }
     }
 
-    /** Comprueba si está activado y la última consulta tiene más de un día. */
+    /** Recuerda que el aviso emergente de [version] ya se enseñó (sale una sola vez por versión). */
+    suspend fun markAnnounced(version: String) {
+        context.updateStore.edit { it[announcedVersion] = version }
+    }
+
+    /**
+     * Al abrir la app (cada vez que pasa a primer plano, pedido del usuario; antes, una vez al día), si está
+     * activado. Solo se salta si la última consulta fue hace menos de un minuto: al entrar y salir seguido no se
+     * pregunta a GitHub cada vez (sin sesión permite 60 consultas por hora).
+     */
     suspend fun checkIfDue() {
         val prefs = context.updateStore.data.first()
         if (prefs[enabled] == false) return
@@ -107,7 +120,7 @@ class UpdateChecker(private val context: Context, private val http: HttpClient) 
     companion object {
         const val REPO_URL = "https://github.com/jefer30039/remote-for-cider"
         private const val LATEST_URL = "https://api.github.com/repos/jefer30039/remote-for-cider/releases/latest"
-        private const val CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
+        private const val CHECK_INTERVAL_MS = 60L * 1000
 
         /** Compara "1.2.10" con "1.2.9" por tramos numéricos; los sufijos no numéricos cuentan como 0. */
         fun compareVersions(a: String, b: String): Int {
