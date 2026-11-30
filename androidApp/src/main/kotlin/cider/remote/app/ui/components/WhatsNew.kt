@@ -24,9 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -65,10 +67,15 @@ data class NewsItem(val icon: ImageVector, @StringRes val title: Int, @StringRes
 object WhatsNew {
     /** Novedades por versión (`versionName`), la más nueva primero. */
     private val releases: List<Pair<String, List<NewsItem>>> = listOf(
+        "1.6.3" to listOf(
+            NewsItem(Icons.Filled.MusicNote, R.string.news_163_launch_title, R.string.news_163_launch_body),
+            NewsItem(Icons.Filled.NewReleases, R.string.news_163_news_title, R.string.news_163_news_body),
+            NewsItem(Icons.Filled.WavingHand, R.string.news_163_welcome_title, R.string.news_163_welcome_body),
+        ),
         "1.6.2" to listOf(
-            NewsItem(Icons.Rounded.MusicNote, R.string.news_162_icon_title, R.string.news_162_icon_body),
-            NewsItem(Icons.Rounded.AutoAwesome, R.string.news_162_glass_title, R.string.news_162_glass_body),
-            NewsItem(Icons.Rounded.NotificationsActive, R.string.news_162_notification_title, R.string.news_162_notification_body),
+            NewsItem(Icons.Filled.MusicNote, R.string.news_162_icon_title, R.string.news_162_icon_body),
+            NewsItem(Icons.Filled.AutoAwesome, R.string.news_162_glass_title, R.string.news_162_glass_body),
+            NewsItem(Icons.Filled.NotificationsActive, R.string.news_162_notification_title, R.string.news_162_notification_body),
         ),
     )
 

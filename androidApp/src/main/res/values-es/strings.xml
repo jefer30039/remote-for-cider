@@ -248,4 +248,10 @@
     <string name="news_162_glass_body">La bienvenida y Acerca de muestran el icono con el mismo vidrio que en iPhone.</string>
     <string name="news_162_notification_title">Icono de la notificación</string>
     <string name="news_162_notification_body">La notificación de reproducción también usa la nota nueva.</string>
+    <string name="news_163_launch_title">Pantalla de arranque</string>
+    <string name="news_163_launch_body">Al abrir la app aparece la nota de vidrio en lugar de una pantalla vacía, y vuela suavemente a su sitio.</string>
+    <string name="news_163_news_title">Novedades</string>
+    <string name="news_163_news_body">Después de cada actualización verás aquí lo nuevo. Puedes volver a abrirlo desde Acerca de tocando la versión.</string>
+    <string name="news_163_welcome_title">Bienvenida nueva</string>
+    <string name="news_163_welcome_body">Emparejar un equipo empieza ahora con luces de colores suaves y el botón de emparejar abajo. El permiso de notificaciones se pide ya conectado.</string>
 </resources>

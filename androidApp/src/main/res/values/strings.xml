@@ -246,4 +246,10 @@
     <string name="news_162_glass_body">Welcome and About show the icon with the same glass look as on iPhone.</string>
     <string name="news_162_notification_title">Notification Icon</string>
     <string name="news_162_notification_body">The playback notification uses the new note too.</string>
+    <string name="news_163_launch_title">Launch Screen</string>
+    <string name="news_163_launch_body">Opening the app now shows the glass note instead of a blank screen, and it flies smoothly into place.</string>
+    <string name="news_163_news_title">What\'s New</string>
+    <string name="news_163_news_body">After each update you\'ll see what changed right here. You can open it again from About by tapping the version.</string>
+    <string name="news_163_welcome_title">New Welcome Screen</string>
+    <string name="news_163_welcome_body">Pairing a computer now starts with soft moving lights and the Pair button at the bottom. Notifications are requested once you\'re connected.</string>
 </resources>
