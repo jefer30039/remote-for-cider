@@ -96,7 +96,8 @@ struct ShelfView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .disabled(onTitle == nil)
+                // Sin destino no se toca, pero sin `.disabled`: atenuaba el título (se veía gris).
+                .allowsHitTesting(onTitle != nil)
                 .padding(.horizontal, 20)
             }
             row

@@ -477,7 +477,11 @@ final class DemoFlows: XCTestCase {
                     app.swipeUp(velocity: .fast)
                     usleep(600_000)
                 }
-                app.swipeUp(velocity: .slow)
+                // Lo sube hasta el 40 % de la pantalla, lejos del borde difuminado de arriba.
+                if footer.exists {
+                    footer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+                        .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
+                }
                 sleep(2)
                 save("83c-album-pie")
                 back()
