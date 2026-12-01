@@ -471,6 +471,15 @@ final class DemoFlows: XCTestCase {
                 }
                 let track = app.descendants(matching: .any).matching(identifier: "trackRow").element(boundBy: 1)
                 if track.exists { track.tap(); sleep(2) }
+                // El pie (Apple Digital Master, fecha, canciones, copyright) y las estanterías de debajo.
+                let footer = app.descendants(matching: .any).matching(identifier: "albumFooter").firstMatch
+                for _ in 0..<10 where !(footer.exists && footer.isHittable) {
+                    app.swipeUp(velocity: .fast)
+                    usleep(600_000)
+                }
+                app.swipeUp(velocity: .slow)
+                sleep(2)
+                save("83c-album-pie")
                 back()
             }
             back()

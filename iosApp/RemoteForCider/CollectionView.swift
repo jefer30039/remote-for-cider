@@ -304,28 +304,32 @@ struct CollectionView: View {
     private func footer(secondary: Color) -> some View {
         if let tracks, !tracks.isEmpty {
             let minutes = Int((Double(tracks.compactMap(\.durationMs).reduce(0, +)) / 60000).rounded())
-            VStack(alignment: .leading, spacing: 4) {
+            // Como Apple Music en iOS (captura de CAPRISONGS) y Android: el sello primero, luego fecha,
+            // canciones y minutos, y el copyright.
+            VStack(alignment: .leading, spacing: 2) {
+                if extras?.digitalMaster == true {
+                    HStack(spacing: 7) {
+                        Image("AppleDigitalMaster").renderingMode(.template).resizable().scaledToFit()
+                            .frame(width: 12.5, height: 11.6)
+                        Text("Apple Digital Master")
+                    }
+                    .padding(.bottom, 11)
+                }
                 if let date = extras?.releaseDate.flatMap(Self.parseDate) {
                     Text(date.formatted(date: .long, time: .omitted))
                 }
                 Text("^[\(tracks.count) song](inflect: true), ^[\(minutes) minute](inflect: true)")
                 if let copyright = extras?.copyright {
-                    Text(copyright).padding(.top, 2)
-                }
-                if extras?.digitalMaster == true {
-                    Label {
-                        Text("Apple Digital Master")
-                    } icon: {
-                        Image("AppleDigitalMaster").resizable().scaledToFit().frame(width: 15, height: 14)
-                    }
-                        .padding(.top, 6)
+                    Text(copyright)
                 }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("albumFooter")
             .font(.system(size: 15))
             .foregroundStyle(secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
-            .padding(.top, 18)
+            .padding(.top, 24)
             .padding(.bottom, 24)
         }
     }
