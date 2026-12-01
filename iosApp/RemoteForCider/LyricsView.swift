@@ -69,7 +69,7 @@ struct LyricsPanel: View {
                     .foregroundStyle(.white.opacity(0.62))
             case .ready(let lyrics):
                 if lyrics.synced, let player {
-                    SyncedLyrics(lyrics: lyrics, player: player, anchorTop: anchorTop) { store.seek(to: $0) }
+                    SyncedLyrics(lyrics: lyrics, playing: player.isPlaying, anchorTop: anchorTop) { store.seek(to: $0) }
                 } else {
                     PlainLyrics(lyrics: lyrics, anchorTop: anchorTop)
                 }
@@ -79,7 +79,10 @@ struct LyricsPanel: View {
             guard let id, let api = store.api else { load = .missing; return }
             if let hit = LyricsCache.peek(id) { load = .ready(hit); return }
             load = .loading
-            if let lyrics = await LyricsCache.load(api, id) { load = .ready(lyrics) } else { load = .missing }
+            let lyrics = await LyricsCache.load(api, id)
+            // Cancelada (ya suena otra canción, cuya tarea quizá ya puso su letra): no se pisa.
+            guard !Task.isCancelled else { return }
+            if let lyrics { load = .ready(lyrics) } else { load = .missing }
         }
     }
 }
@@ -149,9 +152,15 @@ private func lyricItems(_ lyrics: Lyrics) -> [LyricItem] {
 /// que se anima con un muelle sin rebote al cambiar de elemento: la colocación (`LyricsColumn`) y el
 /// aspecto de cada línea (`LineFx`) la leen animada. El barrido de la línea activa se dibuja a cada
 /// fotograma con un `TextRenderer`, solo en esa línea.
+///
+/// La posición se lee del store **en vivo** (`liveProgress`, sin observación): las tareas de larga vida
+/// capturan la vista del momento en que arrancaron, y con una copia del estado seguían una posición
+/// congelada (la lista avanzaba en pausa y no se enteraba de los saltos).
 private struct SyncedLyrics: View {
+    @Environment(RemoteStore.self) private var store
+    @Environment(\.scenePhase) private var scene
     let lyrics: Lyrics
-    let player: PlayerState
+    let playing: Bool
     let anchorTop: CGFloat
     let onSeek: (Double) -> Void
 
@@ -166,20 +175,24 @@ private struct SyncedLyrics: View {
 
     private static let follow = Animation.spring(response: 0.6, dampingFraction: 1)
 
+    private func position() -> Double { store.liveProgress?.positionNow() ?? 0 }
+
     var body: some View {
-        let progress = player.progress
         let ranks = Self.ranks(items, active: active)
         LyricsColumn(focus: focus, manual: manual, anchorTop: anchorTop, ranks: ranks) {
             ForEach(Array(items.enumerated()), id: \.offset) { i, item in
-                let d = (i < ranks.count ? ranks[i] : 0) - focus
+                // Acotada: por debajo de -1 la línea ya es invisible y desde 3,5 escala, opacidad y
+                // desenfoque son constantes. Así, al cambiar de línea solo se animan las cercanas (el valor
+                // de las lejanas no cambia) y las pasadas no llevan un desenfoque enorme sin verse.
+                let d = min(max((i < ranks.count ? ranks[i] : 0) - focus, -1), 3.5)
                 switch item {
                 case .line(let line):
-                    LyricLineView(line: line, phase: i == active ? 0 : (i < active ? -1 : 1), progress: progress)
+                    LyricLineView(line: line, phase: i == active ? 0 : (i < active ? -1 : 1), playing: playing)
                         .modifier(LineFx(distance: d, user: userMode))
                         .contentShape(Rectangle())
                         .onTapGesture { onSeek(line.startSec) }
                 case .gap(let start, let end):
-                    InterludeDots(start: start, end: end, progress: progress)
+                    InterludeDots(start: start, end: end, playing: playing, active: i == active)
                         .frame(height: i == active ? 40 : 0)
                         .clipped()
                 }
@@ -202,7 +215,7 @@ private struct SyncedLyrics: View {
             guard userMode else { return }
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
-            let now = Self.index(items, at: player.progress.positionNow())
+            let now = Self.index(items, at: position())
             withAnimation(Self.follow) {
                 userMode = false
                 manual = 0
@@ -211,14 +224,17 @@ private struct SyncedLyrics: View {
             }
         }
         // El elemento activo: se comprueba 20 veces por segundo (el barrido va aparte, a cada fotograma).
-        .task(id: ObjectIdentifier(lyrics)) {
+        // Con el iPhone bloqueado o la app en segundo plano no se sondea (el silencio mantiene vivo el
+        // proceso: serían 20 despertares por segundo durante horas); al volver se recoloca.
+        .task(id: "\(ObjectIdentifier(lyrics).hashValue)-\(scene == .active)") {
             items = lyricItems(lyrics)
-            active = Self.index(items, at: player.progress.positionNow())
+            active = Self.index(items, at: position())
             focus = Self.ranks(items, active: active)[safe: active] ?? 0
+            guard scene == .active else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(50))
-                guard !userMode else { continue }
-                let now = Self.index(items, at: player.progress.positionNow())
+                guard !Task.isCancelled, !userMode else { continue }
+                let now = Self.index(items, at: position())
                 if now != active {
                     withAnimation(Self.follow) {
                         active = now
@@ -352,16 +368,22 @@ private struct SyllableTag: TextAttribute {
 /// Una línea. Inactiva: texto blanco (la opacidad la pone `LineFx`); ya cantada, se queda alzada.
 /// Activa: se redibuja a cada fotograma con `KaraokeRenderer`.
 private struct LyricLineView: View {
+    @Environment(RemoteStore.self) private var store
     let line: LyricLine
     /// -1 pasada, 0 activa, 1 siguiente.
     let phase: Int
-    let progress: Shared.Progress
+    let playing: Bool
 
     var body: some View {
+        // Solo la línea activa observa la posición (un salto en pausa la redibuja); las demás no se
+        // reevalúan con cada tic de Cider.
+        if phase == 0 { _ = store.progress }
+        // El texto con sus sílabas se arma una vez por evaluación, no en cada fotograma.
+        let text = Self.text(line)
         // Siempre la misma vista (si no, al cambiar de línea SwiftUI fundía la vieja en su sitio de antes
         // mientras la nueva ya se había movido: se veían dos líneas montadas). Solo la activa se redibuja.
-        TimelineView(.animation(paused: phase != 0 || !progress.playing)) { _ in
-            Self.text(line).textRenderer(KaraokeRenderer(line: line, time: progress.positionNow(), phase: phase))
+        return TimelineView(.animation(paused: phase != 0 || !playing)) { _ in
+            text.textRenderer(KaraokeRenderer(line: line, time: store.liveProgress?.positionNow() ?? 0, phase: phase))
         }
     }
 
@@ -546,13 +568,16 @@ private struct KaraokeRenderer: TextRenderer {
 /// en 2 s con salida exponencial y aparece entre 0,5 y 1 s; en los últimos 0,75 s encoge con un pequeño
 /// rebote y en los últimos 0,375 s se desvanece. Cada punto pasa de 0,25 a 1 en su tercio de la pausa.
 private struct InterludeDots: View {
+    @Environment(RemoteStore.self) private var store
     let start: Double
     let end: Double
-    let progress: Shared.Progress
+    let playing: Bool
+    /// Solo la pausa desplegada se dibuja a cada fotograma; las plegadas (alto 0) no.
+    let active: Bool
 
     var body: some View {
-        TimelineView(.animation(paused: !progress.playing)) { _ in
-            let n = progress.positionNow() - start
+        TimelineView(.animation(paused: !playing || !active)) { _ in
+            let n = (store.liveProgress?.positionNow() ?? 0) - start
             Canvas { ctx, size in
                 let total = max(end - start, 0.001)
                 guard n > 0, n < total else { return }

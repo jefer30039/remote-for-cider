@@ -9,6 +9,7 @@ import SwiftUI
 /// estado, con enlace al README).
 struct ConnectView: View {
     @Environment(RemoteStore.self) private var store
+    @Environment(\.scenePhase) private var phase
     @State private var host = ""
     /// En el simulador, el puerto del Cider de demostración (sin puente).
     #if targetEnvironment(simulator)
@@ -51,7 +52,17 @@ struct ConnectView: View {
             // La búsqueda dispara el aviso de red local de iOS: que salga cuando la nota de arranque ya llegó
             // al icono, no encima de la animación.
             while Splash.shared.visible { try? await Task.sleep(for: .milliseconds(50)) }
+            if store.revoked { message = String(localized: "Cider no longer accepts this pairing. Pair again.") }
             await search()
+        }
+        // El aviso de red local de iOS sale con la primera búsqueda y, mientras está en pantalla, las
+        // peticiones fallan: al cerrarlo (la escena vuelve a estar activa) se busca otra vez. También al
+        // volver de Ajustes o de instalar el puente.
+        .onChange(of: phase) { _, new in
+            if new == .active, host.isEmpty, !searching, !pairing, !Splash.shared.visible,
+               UserDefaults.standard.string(forKey: "demoWelcome") == nil {
+                Task { await search() }
+            }
         }
     }
 
@@ -187,6 +198,17 @@ struct ConnectView: View {
                 .font(.subheadline.weight(.semibold))
                 .tint(.appAccent)
                 .padding(.top, 2)
+            // La otra causa habitual en el iPhone: haber denegado el permiso de red local.
+            Text("Also check that this app is allowed to use the local network.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.top, 8)
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            .font(.subheadline.weight(.semibold))
+            .tint(.appAccent)
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
@@ -256,6 +278,14 @@ struct ConnectView: View {
         pairing = true
         message = String(localized: "Allow Remote for Cider in the dialog on your computer.")
         defer { pairing = false }
+        // La petición queda abierta hasta 2 min mientras el usuario va al PC: que el iPhone no se
+        // bloquee ni suspenda la app entretanto (se perdería la respuesta y el token concedido).
+        UIApplication.shared.isIdleTimerDisabled = true
+        let background = UIApplication.shared.beginBackgroundTask(withName: "pairing")
+        defer {
+            UIApplication.shared.isIdleTimerDisabled = false
+            UIApplication.shared.endBackgroundTask(background)
+        }
         let client = CiderPairingClient()
         defer { client.close() }
         do {
@@ -280,7 +310,7 @@ struct ConnectView: View {
     }
 
     private func finish(token: String) {
-        let connection = Connection(host: host, port: Int(port) ?? Connection.defaultPort, token: token)
+        let connection = Connection(host: host.trimmingCharacters(in: .whitespacesAndNewlines), port: Int(port) ?? Connection.defaultPort, token: token.trimmingCharacters(in: .whitespacesAndNewlines))
         connection.save()
         store.connect(connection)
     }

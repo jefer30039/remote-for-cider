@@ -1,3 +1,4 @@
+#if DEBUG
 import os
 import QuartzCore
 import UIKit
@@ -112,3 +113,4 @@ extension UIWindow {
         probe_sendEvent(event)  // tras el intercambio, es el sendEvent original
     }
 }
+#endif

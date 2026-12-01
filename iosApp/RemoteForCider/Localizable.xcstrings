@@ -231,6 +231,16 @@
         }
       }
     },
+    "Also check that this app is allowed to use the local network.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba también que esta app tenga permiso para usar la red local."
+          }
+        }
+      }
+    },
     "Anti-fatigue": {
       "localizations": {
         "es": {
@@ -447,6 +457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cider está ocupado. Vuelve a intentarlo en unos segundos."
+          }
+        }
+      }
+    },
+    "Cider no longer accepts this pairing. Pair again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cider ya no acepta este emparejamiento. Vuelve a emparejar."
           }
         }
       }
@@ -1107,6 +1127,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Desactivado"
+          }
+        }
+      }
+    },
+    "Open Settings": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Ajustes"
           }
         }
       }

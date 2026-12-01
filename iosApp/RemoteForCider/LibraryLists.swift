@@ -17,25 +17,33 @@ final class Pager<Item> {
         self.fetch = fetch
     }
 
+    /// Sube con cada `reset`: la respuesta de una carga anterior al reinicio se descarta.
+    @ObservationIgnored private var generation = 0
+
     var done: Bool { total.map { items.count >= $0 } ?? false }
 
     func loadMore(_ api: CiderApi?) async {
         guard let api, !loading, !done else { return }
+        let gen = generation
         loading = true
-        defer { loading = false }
+        defer { if gen == generation { loading = false } }
         do {
             let page = try await fetch(api, Int32(items.count))
+            guard gen == generation else { return }
             let known = Set(items.map(key))
             items += page.items.filter { !known.contains(key($0)) }
             total = page.items.isEmpty ? items.count : page.total
             failure = nil
         } catch {
+            // Sin tocar `total`: tras un fallo (o al cancelarse por salir de la página) se puede reintentar.
+            guard gen == generation, !Task.isCancelled else { return }
             failure = error.localizedDescription
-            if total == nil { total = items.count }
         }
     }
 
     func reset() {
+        generation += 1
+        loading = false
         items = []
         total = nil
         failure = nil
@@ -96,7 +104,7 @@ struct PlaylistsList: View {
         }
         .listStyle(.plain)
         .navigationTitle("Playlists")
-        .task(id: store.connection) { if pager.items.isEmpty { await pager.loadMore(store.api) } }
+        .task(id: store.loadKey) { if pager.items.isEmpty { await pager.loadMore(store.api) } }
         .refreshable { pager.reset(); await pager.loadMore(store.api) }
         .alert("New Playlist", isPresented: $naming) {
             TextField("Playlist Name", text: $newName)
@@ -146,7 +154,7 @@ struct ArtistsList: View {
         }
         .listStyle(.plain)
         .navigationTitle("Artists")
-        .task(id: store.connection) { if pager.items.isEmpty { await pager.loadMore(store.api) } }
+        .task(id: store.loadKey) { if pager.items.isEmpty { await pager.loadMore(store.api) } }
         .refreshable { pager.reset(); await pager.loadMore(store.api) }
     }
 }
@@ -178,7 +186,7 @@ struct AlbumsGrid: View {
             }
         }
         .navigationTitle("Albums")
-        .task(id: store.connection) { if pager.items.isEmpty { await pager.loadMore(store.api) } }
+        .task(id: store.loadKey) { if pager.items.isEmpty { await pager.loadMore(store.api) } }
         .refreshable { pager.reset(); await pager.loadMore(store.api) }
     }
 }
@@ -222,7 +230,7 @@ struct SongsList: View {
         }
         .listStyle(.plain)
         .navigationTitle("Songs")
-        .task(id: store.connection) { if pager.items.isEmpty { await pager.loadMore(store.api) } }
+        .task(id: store.loadKey) { if pager.items.isEmpty { await pager.loadMore(store.api) } }
         .refreshable { pager.reset(); await pager.loadMore(store.api) }
     }
 

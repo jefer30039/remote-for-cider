@@ -1,3 +1,4 @@
+#if DEBUG
 import SwiftUI
 
 /// Banco de pruebas (solo CI, `-glassLab YES`): animaciones de Liquid Glass de iOS 27 que la versión
@@ -249,3 +250,4 @@ private struct LabBackground<Content: View>: View {
         .ignoresSafeArea()
     }
 }
+#endif

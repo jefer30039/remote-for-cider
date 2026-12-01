@@ -50,6 +50,10 @@ struct CollectionView: View {
     @State private var confirmingRemove = false
     /// Enlace de Apple Music para Compartir; sin enlace (playlist propia sin publicar) no hay botón.
     @State private var shareUrl: URL?
+    /// Ya se sabe si hay portada animada y datos del álbum (mientras no, se reserva la línea de datos).
+    @State private var coverSettled = false
+    /// Última carga completa: al reaparecer la página (volver atrás) no se repite si es reciente.
+    @State private var loadedAt: Date?
 
     private var key: String { "\(route.kind)/\(route.id)" }
 
@@ -98,12 +102,13 @@ struct CollectionView: View {
         }
         // Botones de la barra en blanco, como el texto de la página (sin el color de acento).
         .toolbarColorScheme(.dark, for: .navigationBar)
-        .task(id: key) { await load() }
-        .task(id: key) { Account.shared.loadLibraryId(store.api, type: route.kind, id: route.id) }
+        .task(id: "\(key)|\(store.onlineEpoch)") { await load() }
+        // También cuando llega el permiso de cuenta (si la página se abrió antes, el "+" se quedaba apagado).
+        .task(id: "\(key)|\(Account.shared.granted)") { Account.shared.loadLibraryId(store.api, type: route.kind, id: route.id) }
         .task(id: key) {
             guard let api = store.api, shareUrl == nil else { return }
             let url = (try? await api.collectionUrl(kind: route.kind, id: route.id)).flatMap { $0.flatMap(URL.init(string:)) }
-            if let url { withAnimation { shareUrl = url } }
+            if let url { withAnimation(Motion.content) { shareUrl = url } }
         }
         .alert("Rename Playlist", isPresented: $renaming) {
             TextField("Playlist Name", text: $newName)
@@ -156,6 +161,7 @@ struct CollectionView: View {
                 .padding(.horizontal, 30)
             }
             let q = quality
+            let metaLine = metaLine
             if metaLine != nil || q.atmos || q.lossless {
                 HStack(spacing: 5) {
                     if let meta = metaLine { Text(meta) }
@@ -176,6 +182,12 @@ struct CollectionView: View {
                 .lineLimit(1)
                 .padding(.horizontal, 20)
                 .padding(.top, 6)
+            } else if !route.isPlaylist, !coverSettled {
+                // Hueco de la línea "Género · año" mientras llega: al aparecer no empuja los botones.
+                Text(verbatim: " ")
+                    .font(.system(size: 12, weight: .medium))
+                    .padding(.top, 6)
+                    .accessibilityHidden(true)
             }
 
             actionRow
@@ -233,7 +245,8 @@ struct CollectionView: View {
         if let tracks {
             LazyVStack(spacing: 0) {
                 let discs = route.isPlaylist ? 1 : (tracks.map(\.disc).max() ?? 1)
-                ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
+                // Por posición: una playlist puede llevar la misma canción dos veces (ids repetidos).
+                ForEach(Array(tracks.enumerated()), id: \.offset) { i, t in
                     // Álbumes de varios discos: "Disco 1", "Disco 2"… encima de su primera canción.
                     if discs > 1, i == 0 || tracks[i - 1].disc != t.disc {
                         Text("Disc \(t.disc)")
@@ -496,27 +509,39 @@ struct CollectionView: View {
     // MARK: Carga
 
     private func load() async {
-        tracks = CollectionCache.tracks[key]
-        cover = CollectionCache.covers[key]
+        let cached = CollectionCache.tracks[key]
+        if tracks == nil { tracks = cached }
+        if cover == nil, let hit = CollectionCache.covers[key] { cover = hit; coverSettled = true }
         guard let api = store.api else { return }
-        let kind = route.kind, id = route.id
-        let coverTask = Task { try? await api.animatedCover(kind: kind, id: id) }
+        // `.task` vuelve a correr al reaparecer la página (volver de "Ir al artista"…): sin repetir todo.
+        if let loadedAt, tracks != nil, Date().timeIntervalSince(loadedAt) < 120 { return }
+        // La portada animada y los datos del álbum se aplican en cuanto llegan, sin esperar a las canciones
+        // (en una playlist grande tardan segundos), y con animación: la cabecera cambia de alto.
+        async let coverDone: Void = loadCover(api)
+        // Cider no dice qué canciones de la biblioteca no se pueden reproducir: se pregunta a Apple a la vez.
+        async let unplayable: Set<String> = route.isLibrary
+            ? ((try? await api.libraryUnplayable(type: route.kind == "library-albums" ? "albums" : "playlists", id: route.id, max: 1000)) ?? [])
+            : []
         let started = Date()
         pageLog.notice("\(route.kind, privacy: .public)/\(route.id, privacy: .public): pidiendo canciones")
         do {
-            let fresh = try await Self.loadTracks(api, route)
-            tracks = fresh
-            CollectionCache.tracks[key] = fresh
+            var fresh = try await Self.loadTracks(api, route)
+            // Sin nada en pantalla, la lista sale ya y las no disponibles se atenúan al saberse.
+            if tracks == nil { tracks = fresh }
             failure = nil
             pageLog.notice("\(route.id, privacy: .public): \(fresh.count) canciones en \(Date().timeIntervalSince(started)) s")
+            let off = await unplayable
+            if !off.isEmpty { fresh = fresh.map { var t = $0; t.available = !off.contains(t.id); return t } }
+            guard !Task.isCancelled else { return }
+            tracks = fresh
+            CollectionCache.tracks[key] = fresh
         } catch {
+            if Task.isCancelled { return }
             pageLog.error("\(route.id, privacy: .public): \(String(describing: error), privacy: .public)")
             if tracks == nil { failure = error.localizedDescription }
         }
-        if let fresh = await coverTask.value {
-            cover = fresh
-            CollectionCache.covers[key] = fresh
-        }
+        await coverDone
+        guard !Task.isCancelled else { return }
         // Álbumes: pie y estanterías del álbum de catálogo. Playlists: rasgos de audio de sus canciones.
         if route.isPlaylist {
             if let catalog = route.kind == "playlists" ? route.id : cover?.catalogId {
@@ -529,13 +554,22 @@ struct CollectionView: View {
                 CollectionCache.extras[catalog] = fresh
             }
         }
+        if !Task.isCancelled, failure == nil { loadedAt = Date() }
+    }
+
+    private func loadCover(_ api: CiderApi) async {
+        let fresh = try? await api.animatedCover(kind: route.kind, id: route.id)
+        guard !Task.isCancelled else { return }
+        if let fresh { CollectionCache.covers[key] = fresh }
+        withAnimation(Motion.content) {
+            if let fresh { cover = fresh }
+            coverSettled = true
+        }
     }
 
     nonisolated private static func loadTracks(_ api: CiderApi, _ c: CollectionRoute) async throws -> [TrackItem] {
         if c.isLibrary {
             let album = c.kind == "library-albums"
-            // Cider no dice cuáles no se pueden reproducir: se pregunta a Apple a la vez.
-            let off = Task { (try? await api.libraryUnplayable(type: album ? "albums" : "playlists", id: c.id, max: 1000)) ?? [] }
             var songs: [LibrarySong] = []
             var offset: Int32 = 0
             while true {
@@ -550,7 +584,6 @@ struct CollectionView: View {
                 offset += Int32(got.count)
                 if got.isEmpty || offset >= page.total { break }
             }
-            let unplayable = await off.value
             // Cider no da el disco de las canciones de la biblioteca: un disco nuevo empieza cuando la
             // numeración vuelve a bajar.
             var disc = 1
@@ -559,7 +592,7 @@ struct CollectionView: View {
                 let n = s.trackNumber?.intValue
                 if album, let n { if n < last { disc += 1 }; last = n }
                 return TrackItem(type: "library-songs", id: s.id, number: album ? n : nil, disc: disc, title: s.name,
-                                 artist: s.artistName, durationMs: s.durationMs, artwork: s.artwork, available: !unplayable.contains(s.id))
+                                 artist: s.artistName, durationMs: s.durationMs, artwork: s.artwork)
             }
         }
         let items = try await api.catalogTracks(type: c.kind, id: c.id)
@@ -573,11 +606,17 @@ struct CollectionView: View {
 }
 
 /// Vídeo en bucle sin sonido con su fotograma fijo de espera (o la carátula, si no hay fotograma).
+/// Solo corre mientras se ve: se pausa al salir de pantalla (otra página encima, otra pestaña) y con la
+/// hoja de reproducción abierta del todo encima, que no avisa con `onDisappear` a lo que tapa.
 struct LoopingVideo: View {
     let url: URL
     let preview: String?
     var fallback: Shared.Artwork? = nil
+    /// Resolución tope que se pide del HLS (las tarjetas pequeñas no necesitan la de pantalla completa).
+    var maxSize = CoverVideo.fullSize
+    @Environment(PlayerSheet.self) private var sheet: PlayerSheet?
     @State private var video: CoverVideo?
+    @State private var visible = false
 
     var body: some View {
         ZStack {
@@ -591,8 +630,18 @@ struct LoopingVideo: View {
             if let video { VideoLayer(player: video.player) }
         }
         .clipped()
-        .task(id: url) { video = CoverVideo(url: url) }
-        .onDisappear { video?.player.pause() }
-        .onAppear { video?.player.play() }
+        // `.task` vuelve a correr cada vez que la vista reaparece: el reproductor se conserva (antes se
+        // creaba otro, se volvía a pedir el HLS y el vídeo empezaba de cero tras el fotograma fijo).
+        .task(id: url) {
+            if video?.url != url { video = CoverVideo(url: url, maxSize: maxSize) }
+            sync()
+        }
+        .onAppear { visible = true; sync() }
+        .onDisappear { visible = false; sync() }
+        .onChange(of: sheet?.settled) { sync() }
+    }
+
+    private func sync() {
+        video?.wanted = visible && sheet?.settled != true
     }
 }

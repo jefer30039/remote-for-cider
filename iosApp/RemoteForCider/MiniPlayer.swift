@@ -29,7 +29,7 @@ struct MiniPlayer: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                } else if placement != .inline, track == nil, case .offline = store.link {
+                } else if placement != .inline, track == nil, store.unreachable {
                     Text(store.searching ? LocalizedStringKey("Looking for the computer on the network…") : LocalizedStringKey("Tap to find your computer"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -57,17 +57,14 @@ struct MiniPlayer: View {
         .padding(.trailing, 6)
         .contentShape(Rectangle())
         .onTapGesture {
-            if track != nil { open() } else if case .offline = store.link { store.searchNow() }
+            if track != nil { open() } else if store.unreachable { store.searchNow() }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("miniPlayer")
     }
 
     private var status: String {
-        switch store.link {
-        case .connecting: String(localized: "Connecting…")
-        case .offline: String(localized: "Can't reach Cider")
-        case .online: String(localized: "Not Playing")
-        }
+        if store.link == .online { return String(localized: "Not Playing") }
+        return store.unreachable ? String(localized: "Can't reach Cider") : String(localized: "Connecting…")
     }
 }

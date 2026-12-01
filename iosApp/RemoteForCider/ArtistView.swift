@@ -13,6 +13,7 @@ struct ArtistView: View {
     @State private var page: ArtistPage?
     @State private var libraryAlbums: [LibraryAlbum]?
     @State private var failure: String?
+    @State private var loadedAt: Date?
     @State private var showAllTop = false
     @State private var showBio = false
 
@@ -31,7 +32,7 @@ struct ArtistView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: id) { await load() }
+        .task(id: "\(id)|\(store.onlineEpoch)") { await load() }
     }
 
     // MARK: Página del catálogo
@@ -226,7 +227,7 @@ struct ArtistView: View {
     private func topSongs(_ page: ArtistPage, secondary: Color) -> some View {
         let shown = showAllTop ? page.topSongs : Array(page.topSongs.prefix(5))
         VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation { showAllTop.toggle() } } label: {
+            Button { withAnimation(Motion.content) { showAllTop.toggle() } } label: {
                 HStack(spacing: 4) {
                     Text(page.topSongsTitle ?? String(localized: "Top Songs")).font(.title2.bold())
                     if page.topSongs.count > 5 {
@@ -357,8 +358,10 @@ struct ArtistView: View {
     }
 
     private func load() async {
-        if let hit = Self.cache[id] { page = hit }
+        if page == nil, let hit = Self.cache[id] { page = hit }
         guard let api = store.api else { return }
+        // `.task` vuelve a correr al reaparecer la página: sin repetir la consulta si es reciente.
+        if page != nil, let loadedAt, Date().timeIntervalSince(loadedAt) < 300 { return }
         var catalogId: String? = catalog ? id : nil
         if !catalog {
             let info = try? await api.artistInfo(id: id, catalog: false)
@@ -367,18 +370,23 @@ struct ArtistView: View {
         if let catalogId {
             do {
                 let fresh = try await api.artistPage(catalogId: catalogId)
+                guard !Task.isCancelled else { return }
                 page = fresh
                 Self.cache[id] = fresh
+                failure = nil
+                loadedAt = Date()
                 return
             } catch {
+                if Task.isCancelled { return }
                 if page == nil && catalog { failure = error.localizedDescription }
             }
         }
         if page == nil && !catalog {
             do {
                 libraryAlbums = try await api.artistAlbums(id: id, offset: 0, limit: 100).items.compactMap { $0 as? LibraryAlbum }
+                failure = nil
             } catch {
-                failure = error.localizedDescription
+                if !Task.isCancelled { failure = error.localizedDescription }
             }
         }
     }

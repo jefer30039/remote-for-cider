@@ -27,13 +27,17 @@ final class PlayerSheet {
     /// Antes se escondía al pedir la hoja y, mientras el sistema la ponía (un par de fotogramas), la
     /// miniatura se veía en negro.
     var coversMini: Bool
-
-    static let curve = Animation.smooth(duration: 0.45)
+    /// Abierta del todo y quieta: tapa la página, así que los vídeos de debajo se pausan. Deja de
+    /// estarlo en cuanto se empieza a bajar con el dedo o a cerrar.
+    private(set) var settled: Bool
+    /// Cerrándose (hasta que acaba la animación): no se atienden más cierres ni gestos.
+    private(set) var closing = false
 
     init(open: Bool = false) {
         presented = open
         progress = open ? 1 : 0
         coversMini = open
+        settled = open
     }
 
     /// Se está abriendo: la hoja aún no ha aparecido y, cuando lo haga, anima de 0 a 1.
@@ -56,18 +60,26 @@ final class PlayerSheet {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(17))
             sheetLog.notice("abrir: animación")
-            withAnimation(Self.curve) { self.progress = 1 } completion: { sheetLog.notice("abrir: fin") }
+            withAnimation(Motion.sheetOpen) { self.progress = 1 } completion: {
+                sheetLog.notice("abrir: fin")
+                if self.progress == 1, self.drag == 0, !self.closing { self.settled = true }
+            }
         }
     }
 
-    func close(animation: Animation = PlayerSheet.curve) {
-        guard presented else { return }
+    /// Un segundo cierre mientras dura el primero no hace nada: su `withAnimation` no cambiaría ningún
+    /// valor, el `completion` saltaría enseguida y quitaría la hoja a mitad del vuelo.
+    func close(animation: Animation = Motion.sheetClose) {
+        guard presented, !closing else { return }
         sheetLog.notice("cerrar desde \(self.progress, privacy: .public)")
+        closing = true
+        settled = false
         withAnimation(animation) {
             progress = 0
             drag = 0
         } completion: {
             sheetLog.notice("cerrar: fin")
+            self.closing = false
             if self.progress == 0 {
                 self.withoutAnimation {
                     self.coversMini = false
@@ -77,16 +89,21 @@ final class PlayerSheet {
         }
     }
 
-    /// Vuelve a abrirse del todo (gesto cancelado).
+    /// Vuelve a abrirse del todo (gesto que no llega a cerrar, o cancelado por el sistema).
     func settle() {
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+        guard presented, !closing else { return }
+        withAnimation(Motion.sheetSettle) {
             progress = 1
             drag = 0
+        } completion: {
+            if self.progress == 1, self.drag == 0, !self.closing { self.settled = true }
         }
     }
 
     /// Sigue al dedo (sin animación); hacia arriba apenas se mueve.
     func follow(_ translation: CGFloat) {
+        guard !closing else { return }
+        if settled { settled = false }
         withoutAnimation { drag = translation >= 0 ? translation : translation / 5 }
     }
 

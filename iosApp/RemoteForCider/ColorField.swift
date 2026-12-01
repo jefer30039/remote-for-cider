@@ -143,7 +143,10 @@ struct ColorField: View {
             let fallback = Self.fallback(artwork?.bgColor)
             if shown.isEmpty { shown = url.flatMap { ArtworkPalette.cached($0) } ?? fallback }
             guard let url else { change(to: fallback); return }
-            if let palette = await ArtworkPalette.load(url) { change(to: palette) } else { change(to: fallback) }
+            let palette = await ArtworkPalette.load(url)
+            // Cancelada (ya hay otra carátula): no se vuelve al color de la anterior.
+            guard !Task.isCancelled else { return }
+            change(to: palette ?? fallback)
         }
     }
 

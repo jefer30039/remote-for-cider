@@ -15,6 +15,8 @@ struct ShelvesPage: View {
     /// minutos (con las portadas animadas en marcha cada consulta del árbol de accesibilidad es lentísima).
     @MainActor private static var heroOpened = !UserDefaults.standard.bool(forKey: "demoOpenHero")
     @State private var failure: String?
+    /// Última carga buena: al reaparecer (volver atrás, cambiar de pestaña) no se repite si es reciente.
+    @State private var loadedAt: Date?
 
     @MainActor private static var cache: [Source: [HomeShelf]] = [:]
 
@@ -35,8 +37,8 @@ struct ShelvesPage: View {
         }
         .navigationTitle(title)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { ConnectionMenuButton() } }
-        .task(id: store.connection) { await load() }
-        .refreshable { await load() }
+        .task(id: store.loadKey) { await load() }
+        .refreshable { await load(force: true) }
     }
 
     private var title: LocalizedStringKey {
@@ -47,9 +49,10 @@ struct ShelvesPage: View {
         }
     }
 
-    private func load() async {
+    private func load(force: Bool = false) async {
         if shelves == nil { shelves = Self.cache[source] }
         guard let api = store.api else { return }
+        if !force, shelves != nil, let loadedAt, Date().timeIntervalSince(loadedAt) < 300 { return }
         do {
             let fresh: [HomeShelf]
             switch source {
@@ -60,16 +63,19 @@ struct ShelvesPage: View {
             case .new: fresh = try await api.browse(page: .theNew)
             case .radio: fresh = try await api.browse(page: .radio)
             }
+            guard !Task.isCancelled else { return }
             shelves = fresh
             Self.cache[source] = fresh
             failure = nil
+            loadedAt = Date()
             if !Self.heroOpened, let route = fresh.first(where: { $0.kind == .hero })?.items.lazy.compactMap(\.route).first {
                 Self.heroOpened = true
                 try? await Task.sleep(for: .seconds(2))
                 openRoute(route)
             }
         } catch {
-            if shelves == nil { failure = error.localizedDescription }
+            // Salir de la página a medio cargar no es un fallo.
+            if shelves == nil, !Task.isCancelled { failure = error.localizedDescription }
         }
     }
 }
@@ -159,7 +165,8 @@ private struct HeroCard: View {
         let bg = Color(hex: item.artwork?.bgColor) ?? Color(white: 0.2)
         let card = ZStack(alignment: .bottomLeading) {
             if let video = item.tallVideo, let url = URL(string: video) {
-                LoopingVideo(url: url, preview: item.tallArtwork?.sized(w: 600, h: 800), fallback: item.artwork)
+                LoopingVideo(url: url, preview: item.tallArtwork?.sized(w: 600, h: 800), fallback: item.artwork,
+                             maxSize: CGSize(width: 810, height: 1080))
             } else if let tall = item.tallArtwork?.sized(w: 600, h: 800), let url = URL(string: tall) {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image { image.resizable().scaledToFill() } else { bg }

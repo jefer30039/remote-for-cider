@@ -29,8 +29,18 @@ final class AnimatedCovers {
     }
     /// Avisa al reproductor del sistema (pantalla de bloqueo) cuando cambia la portada animada.
     @ObservationIgnored var onChange: ((Hero?) -> Void)?
-    private var currentId: String?
+    @ObservationIgnored private var currentId: String?
+    @ObservationIgnored private var currentArtwork: String?
+    /// Lo sabido de cada canción, **sin la imagen** (URLs y medidas): pesa poco y puede crecer.
     @ObservationIgnored private var known: [String: Hero?] = [:]
+    /// Los fotogramas fijos (1200 × 1600, varios MB decodificados), solo los últimos y por URL: las
+    /// canciones de un álbum comparten el suyo. Antes se guardaba uno por canción y sin límite, y la app
+    /// vive horas en segundo plano.
+    @ObservationIgnored private let frames: NSCache<NSURL, UIImage> = {
+        let cache = NSCache<NSURL, UIImage>()
+        cache.countLimit = 3
+        return cache
+    }()
     @ObservationIgnored private var task: Task<Void, Never>?
 
     /// Ancho con que se pide el fotograma fijo (3:4).
@@ -38,24 +48,52 @@ final class AnimatedCovers {
 
     func track(_ catalogId: String?, artwork: Shared.Artwork?, api: CiderApi?) {
         guard catalogId != currentId else { return }
+        // Misma carátula que la canción anterior (el mismo álbum): casi siempre es el mismo vídeo. Se deja
+        // el que hay hasta saberlo, en vez de fundir a la tarjeta y volver (y de reiniciar el vídeo).
+        let sameArtwork = artwork?.url != nil && artwork?.url == currentArtwork
         currentId = catalogId
+        currentArtwork = artwork?.url
         task?.cancel()
         guard let catalogId, let api else { current = nil; return }
-        if let hit = known[catalogId] { current = hit; return }
-        current = nil
-        task = Task { [weak self] in
-            // Un fallo de red no se recuerda: se reintenta la próxima vez.
-            let cover: AnimatedCover?
-            do { cover = try await api.animatedCoverForSong(catalogSongId: catalogId) } catch { return }
-            guard let tall = cover?.tall, let video = URL(string: tall) else {
-                self?.remember(catalogId, nil)
+        let cached: Hero?? = known[catalogId]
+        if let cached {
+            guard let meta = cached else { current = nil; return }
+            if let url = meta.preview, let image = frames.object(forKey: url as NSURL) {
+                show(meta, image)
                 return
             }
-            var hero = Hero(video: video, preview: cover?.tallPreview?.sized(w: Self.previewPx, h: Self.previewPx * 4 / 3).flatMap { URL(string: $0) })
-            hero.squareVideo = cover?.square.flatMap { URL(string: $0) }
-            hero.squarePreview = cover?.squarePreview?.sized(px: 1000).flatMap { URL(string: $0) }
-            if let url = hero.preview, let (data, _) = try? await URLSession.shared.data(from: url), let image = UIImage(data: data) {
-                hero.image = image
+        }
+        if !sameArtwork { current = nil }
+        let meta: Hero? = cached ?? nil
+        task = Task { [weak self] in
+            var hero: Hero
+            if let meta {
+                hero = meta
+            } else {
+                // Un fallo de red no se recuerda: se reintenta la próxima vez.
+                let cover: AnimatedCover?
+                do { cover = try await api.animatedCoverForSong(catalogSongId: catalogId) } catch { return }
+                guard let tall = cover?.tall, let video = URL(string: tall) else {
+                    self?.remember(catalogId, nil, nil)
+                    return
+                }
+                hero = Hero(video: video, preview: cover?.tallPreview?.sized(w: Self.previewPx, h: Self.previewPx * 4 / 3).flatMap { URL(string: $0) })
+                hero.squareVideo = cover?.square.flatMap { URL(string: $0) }
+                hero.squarePreview = cover?.squarePreview?.sized(px: 1000).flatMap { URL(string: $0) }
+            }
+            guard let self else { return }
+            guard let url = hero.preview else { self.remember(catalogId, hero, nil); return }
+            var image = self.frames.object(forKey: url as NSURL)
+            if image == nil {
+                // Sin fotograma (red caída, o cancelada porque ya suena otra) no se recuerda nada: antes
+                // quedaba guardada sin imagen y esa canción ya no enseñaba su portada animada.
+                guard let (data, _) = try? await URLSession.shared.data(from: url), !Task.isCancelled,
+                      let decoded = await UIImage(data: data)?.byPreparingForDisplay() else { return }
+                self.frames.setObject(decoded, forKey: url as NSURL)
+                image = decoded
+            }
+            guard let image else { return }
+            if hero.squareTop == nil {
                 var artData: Data?
                 if let small = artwork?.sized(px: 48).flatMap({ URL(string: $0) }) {
                     artData = try? await URLSession.shared.data(from: small).0
@@ -64,16 +102,26 @@ final class AnimatedCovers {
                 let measured = await Task.detached(priority: .utility) {
                     (Self.squareTop(preview: image, artwork: art), Self.bottomLuminance(image))
                 }.value
-                hero.squareTop = measured.0
+                // Sin carátula con que comparar (falló su descarga) no se guarda la medida: se repetirá.
+                if art != nil { hero.squareTop = measured.0 }
                 hero.lightBottom = measured.1 > 0.5
             }
-            self?.remember(catalogId, hero)
+            self.remember(catalogId, hero, image)
         }
     }
 
-    private func remember(_ id: String, _ hero: Hero?) {
-        known[id] = .some(hero)
-        if id == currentId { current = hero }
+    private func remember(_ id: String, _ hero: Hero?, _ image: UIImage?) {
+        var meta = hero
+        meta?.image = nil
+        known[id] = .some(meta)
+        guard id == currentId else { return }
+        if let hero { show(hero, image) } else if current != nil { current = nil }
+    }
+
+    private func show(_ meta: Hero, _ image: UIImage?) {
+        var hero = meta
+        hero.image = image
+        if current != hero { current = hero }
     }
 
     // MARK: - Medidas sobre el fotograma fijo
@@ -139,26 +187,47 @@ final class AnimatedCovers {
 /// (el vídeo nítido y sus dos reflejos desenfocados).
 @MainActor
 final class CoverVideo {
+    let url: URL
     let player = AVPlayer()
-    private var loop: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
 
-    init(url: URL) {
+    /// Resolución tope de las portadas a pantalla completa; las tarjetas piden menos.
+    static let fullSize = CGSize(width: 1440, height: 1920)
+
+    /// Lo quiere en marcha quien lo enseña (a la vista y sin la hoja de reproducción encima).
+    var wanted = true {
+        didSet {
+            guard wanted != oldValue else { return }
+            if wanted { player.play() } else { player.pause() }
+        }
+    }
+
+    init(url: URL, maxSize: CGSize = CoverVideo.fullSize) {
+        self.url = url
         player.isMuted = true
         player.preventsDisplaySleepDuringVideoPlayback = false
         player.actionAtItemEnd = .none
         let item = AVPlayerItem(url: url)
-        // Basta con la resolución de la pantalla; el reflejo va aún más pequeño.
-        item.preferredMaximumResolution = CGSize(width: 1440, height: 1920)
+        // Basta con la resolución a la que se ve; el reflejo va aún más pequeño.
+        item.preferredMaximumResolution = maxSize
         player.replaceCurrentItem(with: item)
-        loop = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [player] _ in
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [player] _ in
             player.seek(to: .zero)
             player.play()
-        }
+        })
+        // iOS pausa los vídeos al ir a segundo plano o bloquear y no los reanuda: sin esto la portada
+        // se quedaba en un fotograma al volver.
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if let self, self.wanted { self.player.play() }
+            }
+        })
         player.play()
     }
 
     deinit {
-        if let loop { NotificationCenter.default.removeObserver(loop) }
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
     }
 }
 
@@ -238,7 +307,8 @@ struct HeroArtwork: View {
         }
         .frame(width: w, height: h, alignment: .topLeading)
         .clipped()
-        .task(id: hero.video) { video = CoverVideo(url: hero.video) }
+        // `.task` vuelve a correr si la vista reaparece: el reproductor solo se crea si el vídeo es otro.
+        .task(id: hero.video) { if video?.url != hero.video { video = CoverVideo(url: hero.video) } }
     }
 
     /// El fotograma fijo y, encima, el vídeo en cuanto tiene imagen.

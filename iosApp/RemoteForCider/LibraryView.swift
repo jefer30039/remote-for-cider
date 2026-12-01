@@ -63,19 +63,27 @@ struct LibraryView: View {
         }
         .navigationTitle("Library")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { ConnectionMenuButton() } }
-        .task(id: store.connection) { await load() }
-        .refreshable { await load() }
+        .task(id: store.loadKey) { await load() }
+        .refreshable { await load(reset: true) }
     }
 
-    private func load() async {
+    /// `.task` vuelve a correr cada vez que la página reaparece (al volver de un álbum o cambiar de
+    /// pestaña): ahí solo se refresca la cabeza, sin tirar las páginas ya cargadas (la cuadrícula se
+    /// encogía a 10 y el desplazamiento saltaba arriba). Deslizar para actualizar sí empieza de cero.
+    private func load(reset: Bool = false) async {
         guard let api = store.api else { return }
         do {
             let first = try await api.recentlyAdded(limit: Self.page, offset: 0)
-            recent = first
-            recentEnd = first.count < Self.page
+            if !reset, let current = recent, current.count > first.count {
+                let head = Set(first.map { $0.type + $0.id })
+                recent = first + current.filter { !head.contains($0.type + $0.id) }
+            } else {
+                recent = first
+                recentEnd = first.count < Self.page
+            }
             failure = nil
         } catch {
-            failure = error.localizedDescription
+            if !Task.isCancelled { failure = error.localizedDescription }
         }
         if let fresh = try? await api.libraryPins() { pins = fresh }
     }
@@ -86,11 +94,13 @@ struct LibraryView: View {
         defer { loadingMore = false }
         do {
             let next = try await api.recentlyAdded(limit: Self.page, offset: Int32(current.count))
-            let known = Set(current.map { $0.type + $0.id })
-            recent = current + next.filter { !known.contains($0.type + $0.id) }
+            // La lista pudo cambiar mientras tanto (refresco de la cabeza): se parte de la de ahora.
+            let now = recent ?? current
+            let known = Set(now.map { $0.type + $0.id })
+            recent = now + next.filter { !known.contains($0.type + $0.id) }
             if next.count < Self.page { recentEnd = true }
         } catch {
-            recentEnd = true
+            // Un fallo de red no es el final de la lista: se reintenta al volver a acercarse al final.
         }
     }
 }
@@ -317,6 +327,8 @@ struct ConnectionMenuButton: View {
             let result = try await client.request(host: c.host, port: Int32(c.port), appName: "Remote for Cider (iOS)")
             switch onEnum(of: result) {
             case .approved(let approved):
+                // La espera dura hasta 2 min: si entretanto se olvidó el PC o cambió, no se toca nada.
+                guard store.connection == c else { return }
                 let updated = Connection(host: c.host, port: c.port, token: approved.token)
                 updated.save()
                 store.connect(updated)

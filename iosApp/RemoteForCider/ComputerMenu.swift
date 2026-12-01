@@ -163,7 +163,7 @@ final class SleepTimer {
             task = Task { [weak self] in
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .milliseconds(400))
-                    guard let p = store.player?.progress, p.durationSec > 0 else { continue }
+                    guard let p = store.liveProgress, p.durationSec > 0 else { continue }
                     if p.playing && p.durationSec - p.positionNow() < 0.9 {
                         store.remote?.pause()
                         self?.endOfTrack = false

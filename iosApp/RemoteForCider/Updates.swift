@@ -137,7 +137,9 @@ final class Updates {
     static func compare(_ a: String, _ b: String) -> Int {
         func split(_ v: String) -> ([Int], [String]) {
             let parts = v.split(separator: "-", maxSplits: 1).map(String.init)
-            let core = parts[0].split(separator: ".").map { Int($0) ?? 0 }
+            // Una etiqueta vacía (`ios-v` a secas) no deja partes: sin esto, índice fuera de rango.
+            guard let first = parts.first else { return ([0], []) }
+            let core = first.split(separator: ".").map { Int($0) ?? 0 }
             let pre = parts.count > 1 ? parts[1].split(separator: ".").map(String.init) : []
             return (core, pre)
         }

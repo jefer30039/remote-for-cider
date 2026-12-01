@@ -17,6 +17,7 @@ import UIKit
 struct NowPlayingView: View {
     @Environment(RemoteStore.self) private var store
     @Environment(PlayerSheet.self) private var sheet
+    @Environment(\.scenePhase) private var phase
 
     enum Mode { case artwork, lyrics, queue }
     /// `-demoLyrics YES` / `-demoQueue YES`: la hoja abre en la letra o la cola (capturas de CI).
@@ -27,8 +28,12 @@ struct NowPlayingView: View {
     @State private var touches = 0
     /// "Dolby Atmos", "Lossless" o "Hi-Res Lossless" según lo que Cider dice que suena.
     @State private var quality: String?
+    /// Hay un dedo bajando la hoja. Si el sistema cancela el gesto (un aviso, una llamada) no llega
+    /// `onEnded`, pero esto vuelve a falso: entonces la hoja se recoloca en vez de quedarse a medias.
+    @GestureState private var closeDragging = false
 
     private static let modeChange = Animation.spring(response: 0.5, dampingFraction: 0.86)
+    private static let controlsFade = Animation.easeInOut(duration: 0.35)
 
     var body: some View {
         let player = store.player
@@ -183,20 +188,14 @@ struct NowPlayingView: View {
 
                     // La barra va centrada en los 44 pt de arriba y los tiempos debajo: la caja mide 50 pt
                     // y el centro de la barra queda 3 pt por encima del de la caja.
-                    TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-                        ScrubBar(
-                            position: player?.progress.positionNow() ?? 0,
-                            duration: player?.progress.durationSec ?? 0,
-                            badge: quality
-                        ) { store.seek(to: $0) }
-                    }
+                    LiveScrubBar(badge: quality)
                     .frame(width: w - 2 * edge, height: 50)
                     .position(x: w / 2, y: h - M.progress + 3)
 
                     transport(playing: playing, width: w)
                         .position(x: w / 2, y: h - M.controls)
 
-                    VolumeRow(volume: player?.volume ?? 0) { store.setVolume($0) }
+                    LiveVolumeRow()
                         .frame(width: w - 2 * edge, height: 44)
                         .position(x: w / 2, y: h - M.volume)
 
@@ -224,8 +223,10 @@ struct NowPlayingView: View {
                 .allowsHitTesting(false)
                 .transition(.opacity) }
             }
-            .animation(.easeInOut(duration: 0.4), value: hero?.video)
-            .animation(.easeInOut(duration: 0.35), value: hideControls)
+            // Solo al cambiar la portada animada (otra canción). Atado a la portada y no a `hero`, que
+            // también depende del modo: si no, al pasar a letra o cola esta curva sustituía al muelle
+            // del cambio de modo en toda la hoja (y solo en las canciones con portada animada).
+            .animation(.easeInOut(duration: 0.4), value: store.covers.current?.video)
             .frame(width: w, height: h)
             .contentShape(Rectangle())
             // Cualquier toque devuelve los controles (sin quitárselo a quien lo reciba).
@@ -236,21 +237,29 @@ struct NowPlayingView: View {
             .offset(x: -insets.leading, y: -insets.top)
         }
         .onAppear { sheet.appeared() }
+        .onChange(of: closeDragging) { _, on in
+            if !on, sheet.drag != 0 { sheet.settle() }
+        }
         // Se vuelve a leer cada 5 s: también cambia al activar o quitar Atmos, no solo con la canción.
-        .task(id: store.player?.track?.playParams?.id) {
+        // Solo con la app a la vista: el silencio mantiene vivo el proceso con el iPhone bloqueado y
+        // esto seguiría preguntando al PC cada 5 s durante horas.
+        .task(id: "\(store.player?.track?.playParams?.id ?? "")-\(phase == .active)") {
+            // La insignia de la canción anterior no vale para esta.
+            if quality != nil { quality = nil }
+            guard phase == .active else { return }
             while !Task.isCancelled {
-                if let api = store.api, let q = try? await api.audioQuality() { quality = q.badge }
+                if let api = store.api, let q = try? await api.audioQuality(), !Task.isCancelled { quality = q.badge }
                 try? await Task.sleep(for: .seconds(5))
             }
         }
         .task(id: "\(mode)-\(store.player?.isPlaying == true)-\(touches)") {
-            controlsHidden = false
+            if controlsHidden { withAnimation(Self.controlsFade) { controlsHidden = false } }
             guard mode == .lyrics, store.player?.isPlaying == true else { return }
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled { controlsHidden = true }
+            if !Task.isCancelled { withAnimation(Self.controlsFade) { controlsHidden = true } }
         }
-        // Con la letra a la vista la pantalla no se apaga.
-        .onChange(of: mode) { _, m in UIApplication.shared.isIdleTimerDisabled = m == .lyrics }
+        // Con la letra a la vista y sonando la pantalla no se apaga (en pausa sí puede).
+        .onChange(of: mode == .lyrics && playing, initial: true) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .foregroundStyle(.white)
         .presentationBackground(.clear)
@@ -262,6 +271,7 @@ struct NowPlayingView: View {
     /// se recoge en el miniplayer o vuelve arriba.
     private func closeDrag(height h: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .updating($closeDragging) { _, state, _ in state = true }
             .onChanged { v in
                 guard sheet.presented, sheet.progress == 1 || sheet.drag != 0 else { return }
                 sheet.follow(v.translation.height)
@@ -269,7 +279,7 @@ struct NowPlayingView: View {
             .onEnded { v in
                 let projected = max(v.predictedEndTranslation.height, v.translation.height)
                 if projected > h * 0.3 {
-                    sheet.close(animation: .smooth(duration: 0.35))
+                    sheet.close()
                 } else {
                     sheet.settle()
                 }
@@ -508,6 +518,31 @@ private struct ThinTrack: View {
 }
 
 /// Barra de progreso de Apple Music con los tiempos 21 pt por debajo de su centro.
+/// La barra de progreso con la posición en vivo: es la única pieza de la hoja que lee `store.progress`
+/// (cambia cada segundo), así el resto no se reevalúa con cada tic. En pausa no se redibuja.
+private struct LiveScrubBar: View {
+    @Environment(RemoteStore.self) private var store
+    let badge: String?
+
+    var body: some View {
+        let progress = store.progress
+        TimelineView(.animation(minimumInterval: 0.25, paused: progress?.playing != true)) { _ in
+            ScrubBar(position: progress?.positionNow() ?? 0, duration: progress?.durationSec ?? 0, badge: badge) {
+                store.seek(to: $0)
+            }
+        }
+    }
+}
+
+/// El volumen de Cider: lee `store.volume` aquí para que arrastrarlo no reevalúe la hoja entera.
+private struct LiveVolumeRow: View {
+    @Environment(RemoteStore.self) private var store
+
+    var body: some View {
+        VolumeRow(volume: store.volume) { store.setVolume($0) }
+    }
+}
+
 struct ScrubBar: View {
     let position: Double
     let duration: Double

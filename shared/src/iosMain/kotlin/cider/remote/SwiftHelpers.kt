@@ -9,6 +9,16 @@ import kotlinx.serialization.json.put
  * nivel superior de librerías que el framework no exporta. Solo iOS; Android no los usa.
  */
 
+/**
+ * ¿El mismo estado salvo la posición de reproducción y el volumen? La posición cambia con cada tic de
+ * Cider (1/s) y el volumen con cada movimiento del dedo: Swift los publica aparte para no reevaluar
+ * toda la hoja de reproducción cada vez. Sí cuentan pausa/reproducción y la duración.
+ */
+fun PlayerState.sameBesidesPositionAndVolume(other: PlayerState): Boolean =
+    progress.playing == other.progress.playing &&
+        progress.durationSec == other.progress.durationSec &&
+        copy(progress = other.progress, volume = other.volume) == other
+
 /** Una canción (u otro elemento) que pedir a Cider: tipo de la API (`songs`, `library-songs`…) e id. */
 data class PlayRequest(val type: String, val id: String)
 

@@ -218,9 +218,13 @@ final class QueueModel {
     private(set) var rows: [QueueRow]?
     private(set) var autoplay: Bool?
     private(set) var automix: Bool?
-    /// Mientras se arrastra una fila o se espera la respuesta de un cambio, no se recarga encima.
-    @ObservationIgnored private var busy = false
+    /// Cambios enviados a Cider que aún no han terminado: mientras quede alguno no se recarga encima.
+    @ObservationIgnored private var pending = 0
+    /// Los cambios van a Cider **de uno en uno y en orden**: cada fila lleva su índice absoluto de
+    /// después de aplicar los anteriores, así que solo vale si aquellos ya se ejecutaron.
+    @ObservationIgnored private var chain: Task<Void, Never>?
     @ObservationIgnored private var refill: Task<Void, Never>?
+    private var busy: Bool { pending > 0 }
 
     func reload(_ store: RemoteStore) async {
         guard !busy, let api = store.api else { return }
@@ -230,9 +234,10 @@ final class QueueModel {
             let items = (page?.items ?? []).enumerated().map { i, item in
                 QueueRow(index: Int(start) + i, trackId: item.track.id, type: item.track.type, track: item.track.attributes)
             }
-            if !busy { rows = items }
+            if !busy, !Task.isCancelled { rows = items }
         } catch {
-            if rows == nil { rows = [] }
+            // Una recarga cancelada (llegó otro aviso de cola) no es una cola vacía.
+            if rows == nil, !Task.isCancelled { rows = [] }
         }
     }
 
@@ -242,20 +247,38 @@ final class QueueModel {
         automix = (try? await api.automixEnabled())?.boolValue
     }
 
+    /// Encadena un cambio detrás de los anteriores y, cuando no queda ninguno, vuelve a leer la cola.
+    private func enqueue(_ store: RemoteStore, _ change: @escaping () async -> Void) {
+        pending += 1
+        let previous = chain
+        chain = Task {
+            await previous?.value
+            await change()
+            pending -= 1
+            if pending == 0 { await reload(store) }
+        }
+    }
+
+    /// Las filas con índices consecutivos desde `start` (lo que Cider tendrá tras aplicar los cambios).
+    private static func renumbered(_ list: [QueueRow], from start: Int) -> [QueueRow] {
+        list.enumerated().map { i, r in QueueRow(index: start + i, trackId: r.trackId, type: r.type, track: r.track) }
+    }
+
     func jump(to row: QueueRow, _ store: RemoteStore) {
         guard let api = store.api else { return }
-        Task { try? await api.queueJump(index: Int32(row.index)) }
+        let index = Int32(row.index)
+        enqueue(store) { _ = try? await api.queueJump(index: index) }
     }
 
     func remove(_ row: QueueRow, _ store: RemoteStore) {
-        guard let api = store.api else { return }
-        rows?.removeAll { $0 == row }
-        busy = true
-        Task {
-            try? await api.queueRemove(index: Int32(row.index))
-            busy = false
-            await reload(store)
-        }
+        guard let api = store.api, var list = rows, let at = list.firstIndex(of: row) else { return }
+        let start = list.first?.index ?? row.index
+        let index = Int32(row.index)
+        list.remove(at: at)
+        // Las de debajo suben un puesto: si no, quitar otra enseguida mandaba un índice ya desplazado
+        // y Cider quitaba la canción siguiente.
+        rows = Self.renumbered(list, from: start)
+        enqueue(store) { _ = try? await api.queueRemove(index: index) }
     }
 
     /// `onMove` de SwiftUI: `to` es la posición en la lista de antes de mover.
@@ -265,14 +288,8 @@ final class QueueModel {
         guard dst != src else { return }
         let start = list.first?.index ?? 0
         list.move(fromOffsets: from, toOffset: to)
-        // Los índices vuelven a ser consecutivos desde la primera (hasta recargar).
-        rows = list.enumerated().map { i, r in QueueRow(index: start + i, trackId: r.trackId, type: r.type, track: r.track) }
-        busy = true
-        Task {
-            try? await api.queueMove(from: Int32(start + src), to: Int32(start + dst))
-            busy = false
-            await reload(store)
-        }
+        rows = Self.renumbered(list, from: start)
+        enqueue(store) { _ = try? await api.queueMove(from: Int32(start + src), to: Int32(start + dst)) }
     }
 
     /// "Borrar": vacía lo que viene después. Con ∞ activado Cider rellena con sugerencias a los pocos
@@ -280,11 +297,11 @@ final class QueueModel {
     func clear(_ store: RemoteStore) {
         guard let remote = store.remote else { return }
         rows = []
-        busy = true
+        pending += 1
         refill?.cancel()
         refill = Task {
             try? await remote.clearUpNext()
-            busy = false
+            pending -= 1
             await reload(store)
             for wait in [1.5, 2.5, 4.0] {
                 try? await Task.sleep(for: .seconds(wait))

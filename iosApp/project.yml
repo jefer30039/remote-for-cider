@@ -61,9 +61,13 @@ targets:
         # de la pantalla de bloqueo (no va a la App Store).
         UIBackgroundModes: [audio]
         # Cider y el puente hablan HTTP plano en la red local.
+        # Solo `NSAllowsArbitraryLoads`: con `NSAllowsLocalNetworking` al lado iOS lo ignora y un nombre
+        # con dominio (`mipc.lan`, MagicDNS) quedaba bloqueado. No va a la App Store.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-          NSAllowsLocalNetworking: true
+        # Sin esto las animaciones propias (vuelo de la carátula, barrido de la letra) van a 60 Hz en
+        # los iPhone con ProMotion; el desplazamiento y las transiciones del sistema ya van a 120.
+        CADisableMinimumFrameDurationOnPhone: true
         NSLocalNetworkUsageDescription: Remote for Cider connects to Cider on your computer over the local network.
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

@@ -9,6 +9,8 @@ struct SearchView: View {
     @Environment(\.openRoute) private var openRoute
     @State private var term = ""
     @State private var results: SearchResults?
+    /// El texto al que corresponden `results`.
+    @State private var searched = ""
     @State private var failure: String?
     @State private var categories: [SearchCategory] = []
     @State private var recents = RecentSearches.load()
@@ -38,7 +40,7 @@ struct SearchView: View {
         .searchable(text: $term, isPresented: $focused, prompt: "Artists, Songs, Lyrics, and More")
         .onChange(of: SearchFocus.shared.requests) { focused = true }
         .task(id: term) { await search() }
-        .task(id: store.connection) {
+        .task(id: store.loadKey) {
             if categories.isEmpty, let api = store.api { categories = (try? await api.searchCategories()) ?? [] }
         }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { ConnectionMenuButton() } }
@@ -51,10 +53,15 @@ struct SearchView: View {
             await open(link)
             return
         }
+        // `.task` vuelve a correr al volver de un resultado: la misma búsqueda no se repite.
+        if q == searched, results != nil { return }
         try? await Task.sleep(for: .milliseconds(350))
         guard !Task.isCancelled, let api = store.api else { return }
         do {
-            results = try await api.search(term: q, limit: 8)
+            let found = try await api.search(term: q, limit: 8)
+            guard !Task.isCancelled else { return }
+            results = found
+            searched = q
             failure = nil
         } catch {
             if !Task.isCancelled { failure = error.localizedDescription }
@@ -141,7 +148,7 @@ struct SearchView: View {
             .padding(.top, 8)
             .padding(.bottom, 4)
             ForEach(recents) { r in
-                resultRow(id: r.id, type: r.type, name: r.name, subtitle: r.subtitle, artwork: Artwork(url: r.artworkUrl, width: nil, height: nil, bgColor: nil, textColor1: nil, textColor2: nil), explicit: false, remember: nil)
+                resultRow(id: r.id, type: r.type, name: r.name, subtitle: r.subtitle, owner: r.owner, artwork: Artwork(url: r.artworkUrl, width: nil, height: nil, bgColor: nil, textColor1: nil, textColor2: nil), explicit: false, remember: nil)
             }
         }
     }
@@ -173,7 +180,8 @@ struct SearchView: View {
                 .padding(.top, 18)
                 .padding(.bottom, 4)
             ForEach(items, id: \.id) { item in
-                resultRow(id: item.id, type: item.type, name: item.name, subtitle: subtitle(item), artwork: item.artwork,
+                resultRow(id: item.id, type: item.type, name: item.name, subtitle: subtitle(item),
+                          owner: item.attributes?.artistName ?? item.attributes?.curatorName, artwork: item.artwork,
                           explicit: false, remember: item)
             }
         }
@@ -190,13 +198,15 @@ struct SearchView: View {
         }
     }
 
-    private func resultRow(id: String, type: String, name: String, subtitle: String?, artwork: Shared.Artwork?, explicit: Bool, remember: AmItem?) -> some View {
+    /// `subtitle` es el de la fila ("Álbum · Artista"); `owner`, el artista o curador a secas, que es lo
+    /// que la página del álbum o la playlist enseña bajo el título.
+    private func resultRow(id: String, type: String, name: String, subtitle: String?, owner: String?, artwork: Shared.Artwork?, explicit: Bool, remember: AmItem?) -> some View {
         let artist = type.hasSuffix("artists")
         let route: Route? = artist ? .artist(id: id, name: name, catalog: !type.hasPrefix("library"))
             : (type.hasSuffix("albums") || type.hasSuffix("playlists"))
-            ? .collection(CollectionRoute(kind: type, id: id, title: name, subtitle: subtitle, artwork: artwork)) : nil
+            ? .collection(CollectionRoute(kind: type, id: id, title: name, subtitle: owner, artwork: artwork)) : nil
         return Button {
-            if let remember { RecentSearches.add(remember, subtitle: subtitle); recents = RecentSearches.load() }
+            if let remember { RecentSearches.add(remember, subtitle: subtitle, owner: owner); recents = RecentSearches.load() }
             focused = false
             if let route { openRoute(route) } else { store.play(type: type, id: id) }
         } label: {
@@ -248,6 +258,8 @@ struct RecentSearch: Codable, Identifiable, Equatable {
     let name: String
     let subtitle: String?
     let artworkUrl: String?
+    /// Artista o curador a secas (las guardadas por versiones anteriores no lo llevan).
+    var owner: String? = nil
 }
 
 enum RecentSearches {
@@ -259,8 +271,8 @@ enum RecentSearches {
         return (try? JSONDecoder().decode([RecentSearch].self, from: data)) ?? []
     }
 
-    static func add(_ item: AmItem, subtitle: String?) {
-        let entry = RecentSearch(id: item.id, type: item.type, name: item.name, subtitle: subtitle, artworkUrl: item.artwork?.url)
+    static func add(_ item: AmItem, subtitle: String?, owner: String?) {
+        let entry = RecentSearch(id: item.id, type: item.type, name: item.name, subtitle: subtitle, artworkUrl: item.artwork?.url, owner: owner)
         var list = load().filter { $0.id != entry.id }
         list.insert(entry, at: 0)
         save(Array(list.prefix(limit)))
@@ -297,9 +309,14 @@ struct CategoryView: View {
             }
         }
         .navigationTitle(name)
-        .task(id: id) {
-            guard let api = store.api else { return }
-            do { items = try await api.curatorPlaylists(id: id) } catch { failure = error.localizedDescription }
+        .task(id: "\(id)|\(store.onlineEpoch)") {
+            guard let api = store.api, items == nil else { return }
+            do {
+                items = try await api.curatorPlaylists(id: id)
+                failure = nil
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
         }
     }
 }

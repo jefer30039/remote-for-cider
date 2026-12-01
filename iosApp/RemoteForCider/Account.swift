@@ -36,19 +36,24 @@ final class Account {
         if demo { access = .granted; return }
         if demoNeeds { access = .needsPermission; return }
         guard let api else { access = .unknown; return }
+        let gen = generation
         do {
-            switch try await api.account.access() {
+            let result = try await api.account.access()
+            guard gen == generation else { return }
+            switch result {
             case .granted: access = .granted
             case .needsPermission: access = .needsPermission
             default: access = .unsupported
             }
         } catch {
-            access = .unknown
+            if gen == generation { access = .unknown }
         }
     }
 
     private var refreshing = false
     private var lastAttempt = Date.distantPast
+    /// Sube con cada `reset` (otro PC u otro token): una comprobación en vuelo del anterior no escribe.
+    private var generation = 0
 
     /// Una sola comprobación a la vez y, si falla, como mucho cada 30 s (el estado de Cider llega varias
     /// veces por segundo).
@@ -56,13 +61,16 @@ final class Account {
         guard !refreshing, Date().timeIntervalSince(lastAttempt) > 30 else { return }
         refreshing = true
         lastAttempt = Date()
+        let gen = generation
         Task {
             await refresh(api: api)
-            refreshing = false
+            if gen == generation { refreshing = false }
         }
     }
 
     func reset() {
+        generation += 1
+        refreshing = false
         lastAttempt = .distantPast
         access = .unknown
         ratings = [:]
@@ -167,11 +175,11 @@ final class Account {
 
     func show(_ text: LocalizedStringKey) {
         toastTask?.cancel()
-        withAnimation(.spring(duration: 0.3)) { toast = text }
+        withAnimation(Motion.noticeIn) { toast = text }
         toastTask = Task {
             try? await Task.sleep(for: .seconds(1.8))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.25)) { toast = nil }
+            withAnimation(Motion.noticeOut) { toast = nil }
         }
     }
 

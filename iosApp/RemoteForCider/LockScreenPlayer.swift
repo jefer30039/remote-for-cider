@@ -69,6 +69,13 @@ final class LockScreenPlayer {
         }
     }
 
+    /// Al volver a la app: si otra app interrumpió el silencio y iOS no avisó del final de la interrupción
+    /// (pasa a menudo), se vuelve a poner. No mientras la otra siga sonando: se le cortaría el audio.
+    func resumeIfNeeded() {
+        guard active, silence?.isPlaying != true, !AVAudioSession.sharedInstance().isOtherAudioPlaying else { return }
+        startSilence()
+    }
+
     /// Se llama con cada `PlayerState`; solo toca el centro de "Now Playing" si cambia algo visible
     /// (canción, pausa o un salto de posición), no con cada tic de un segundo.
     func update(_ state: PlayerState) {

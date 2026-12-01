@@ -56,7 +56,9 @@ struct MainTabs: View {
                 .environment(sheet)
                 // Desde la hoja (título → álbum, artista → su página): se cierra y se abre en la pestaña actual.
                 .environment(\.openRoute, { route in
-                    sheet.close(animation: .smooth(duration: 0.35))
+                    // Un segundo toque mientras se cierra no apila la página otra vez.
+                    guard !sheet.closing else { return }
+                    sheet.close()
                     paths[tab, default: []].append(route)
                 })
         }

@@ -55,7 +55,7 @@ struct UpdateBanner: View {
                         .onChanged { drag = $0.translation.height }
                         .onEnded { value in
                             if value.translation.height < -12 || value.predictedEndTranslation.height < -40 { hide() } else {
-                                withAnimation(.spring(duration: 0.3)) { drag = 0 }
+                                withAnimation(Motion.noticeSettle) { drag = 0 }
                             }
                         }
                 )
@@ -73,7 +73,7 @@ struct UpdateBanner: View {
             updates.announced = update.version
             drag = 0
             // ζ 0,8 y rigidez 300, como en Android.
-            withAnimation(.interpolatingSpring(stiffness: 300, damping: 2 * 0.8 * (300).squareRoot())) { shown = update }
+            withAnimation(Motion.noticeIn) { shown = update }
             // Como mucho 6 s en pantalla contando la entrada: empieza a irse a los 5,6 s (0,3 s de salida).
             try? await Task.sleep(for: .seconds(5.6))
             hide()
@@ -86,7 +86,7 @@ struct UpdateBanner: View {
     }
 
     private func hide() {
-        withAnimation(.smooth(duration: 0.3)) { shown = nil }
+        withAnimation(Motion.noticeOut) { shown = nil }
     }
 }
 
