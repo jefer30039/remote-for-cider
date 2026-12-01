@@ -24,8 +24,8 @@ struct ShelvesPage: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if let shelves {
-                    ForEach(Array(shelves.enumerated()), id: \.offset) { _, shelf in
-                        ShelfView(shelf: shelf)
+                    ForEach(Array(shelves.enumerated()), id: \.offset) { i, shelf in
+                        ShelfView(shelf: shelf, slot: "s\(i)")
                     }
                 } else if let failure {
                     EmptyStateView(title: "Couldn't load", detail: failure)
@@ -69,7 +69,8 @@ struct ShelvesPage: View {
             Self.cache[source] = fresh
             failure = nil
             loadedAt = Date()
-            if !Self.heroOpened, let route = fresh.first(where: { $0.kind == .hero })?.items.lazy.compactMap(\.route).first {
+            if !Self.heroOpened, let i = fresh.firstIndex(where: { $0.kind == .hero }),
+               let route = fresh[i].items.lazy.compactMap(\.route).first?.slotted("s\(i)") {
                 Self.heroOpened = true
                 try? await Task.sleep(for: .seconds(2))
                 openRoute(route)
@@ -85,6 +86,8 @@ struct ShelvesPage: View {
 struct ShelfView: View {
     @Environment(RemoteStore.self) private var store
     let shelf: HomeShelf
+    /// Marca de esta estantería en las rutas que abre (origen del zoom; ver `CollectionRoute.slot`).
+    var slot: String? = nil
     var onTitle: (() -> Void)? = nil
 
     var body: some View {
@@ -117,9 +120,9 @@ struct ShelfView: View {
     @ViewBuilder private var row: some View {
         switch shelf.kind {
         case .hero:
-            carousel(width: { min($0 * 0.61, 300) }, spacing: 12) { HeroCard(item: $0) }
+            carousel(width: { min($0 * 0.61, 300) }, spacing: 12) { HeroCard(item: $0, slot: slot) }
         case .superHero, .feature:
-            carousel(width: Self.wideWidth, spacing: 12) { FeatureCard(item: $0) }
+            carousel(width: Self.wideWidth, spacing: 12) { FeatureCard(item: $0, slot: slot) }
         case .songs:
             SongColumns(items: shelf.items)
         case .videos:
@@ -135,7 +138,7 @@ struct ShelfView: View {
         default:
             carousel(width: Self.coverWidth, spacing: 12) { item in
                 CoverTile(
-                    title: item.name, subtitle: item.subtitle, artwork: item.artwork, route: item.route,
+                    title: item.name, subtitle: item.subtitle, artwork: item.artwork, route: item.route?.slotted(slot),
                     explicit: item.explicit, circle: item.type.hasSuffix("artists"),
                     centered: item.type.hasSuffix("artists"),
                     action: item.route == nil ? { store.play(type: item.type, id: item.id) } : nil
@@ -170,9 +173,11 @@ struct ShelfView: View {
 private struct HeroCard: View {
     @Environment(RemoteStore.self) private var store
     let item: HomeItem
+    var slot: String? = nil
 
     var body: some View {
         let bg = Color(hex: item.artwork?.bgColor) ?? Color(white: 0.2)
+        let route = item.route?.slotted(slot)
         let card = ZStack(alignment: .bottomLeading) {
             if let video = item.tallVideo, let url = URL(string: video) {
                 LoopingVideo(url: url, preview: item.tallArtwork?.sized(w: 600, h: 800), fallback: item.artwork,
@@ -216,9 +221,9 @@ private struct HeroCard: View {
         }
         .aspectRatio(3 / 4, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .zoomSource(item.route)
+        .zoomSource(route)
         Group {
-            if let route = item.route {
+            if let route {
                 NavigationLink(value: route) { card }.buttonStyle(.plain)
             } else {
                 Button { store.play(type: item.type, id: item.id) } label: { card }.buttonStyle(.plain)
@@ -232,8 +237,10 @@ private struct HeroCard: View {
 private struct FeatureCard: View {
     @Environment(RemoteStore.self) private var store
     let item: HomeItem
+    var slot: String? = nil
 
     var body: some View {
+        let route = item.route?.slotted(slot)
         let content = VStack(alignment: .leading, spacing: 2) {
             if let reason = item.reason {
                 Text(reason.uppercased())
@@ -260,10 +267,10 @@ private struct FeatureCard: View {
             }
             .aspectRatio(1.5, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .zoomSource(item.route)
+            .zoomSource(route)
             .padding(.top, 6)
         }
-        if let route = item.route {
+        if let route {
             NavigationLink(value: route) { content }.buttonStyle(.plain)
         } else {
             Button { store.play(type: item.type, id: item.id) } label: { content }.buttonStyle(.plain)

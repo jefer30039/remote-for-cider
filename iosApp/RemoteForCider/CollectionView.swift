@@ -70,8 +70,8 @@ struct CollectionView: View {
                     footer(secondary: secondary)
                     if let shelves = extras?.shelves, !shelves.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(shelves.enumerated()), id: \.offset) { _, shelf in
-                                ShelfView(shelf: shelf, onTitle: shelf.view == "more-by-artist" ? { toArtist() } : nil)
+                            ForEach(Array(shelves.enumerated()), id: \.offset) { i, shelf in
+                                ShelfView(shelf: shelf, slot: "s\(i)", onTitle: shelf.view == "more-by-artist" ? { toArtist() } : nil)
                             }
                         }
                         .padding(.top, 18)

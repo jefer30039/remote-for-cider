@@ -17,6 +17,10 @@ struct CollectionRoute: Hashable {
     let artwork: Shared.Artwork?
     /// Portada animada vertical si quien abre ya la conoce (estanterías de Inicio).
     var video: String? = nil
+    /// Desde dónde se abre (estantería, fijados, último lanzamiento…). Solo distingue el origen del
+    /// zoom: el mismo álbum puede estar dos veces en pantalla y, con el mismo id, el zoom salía de la
+    /// otra copia o volvía a ella.
+    var slot: String? = nil
 
     var isPlaylist: Bool { kind.hasSuffix("playlists") }
     var isLibrary: Bool { kind.hasPrefix("library-") }
@@ -30,6 +34,15 @@ enum Route: Hashable {
     case artist(id: String, name: String, catalog: Bool)
     /// Categoría de Buscar (curador de Apple Music): sus playlists.
     case category(id: String, name: String)
+}
+
+extension Route {
+    /// La misma ruta marcada con su origen (ver `CollectionRoute.slot`).
+    func slotted(_ slot: String?) -> Route {
+        guard case .collection(var c) = self else { return self }
+        c.slot = slot
+        return .collection(c)
+    }
 }
 
 extension AmItem {

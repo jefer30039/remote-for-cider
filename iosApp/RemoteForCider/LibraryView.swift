@@ -151,7 +151,7 @@ private struct PinTile: View {
     let item: AmItem
 
     var body: some View {
-        if let route = item.route {
+        if let route = item.route?.slotted("pin") {
             NavigationLink(value: route) { content }.buttonStyle(.plain)
         } else {
             Button { store.play(type: item.type, id: item.id) } label: { content }.buttonStyle(.plain)
@@ -171,7 +171,7 @@ private struct PinTile: View {
                 }
             }
             .aspectRatio(1, contentMode: .fit)
-            .zoomSource(artist ? nil : item.route)
+            .zoomSource(artist ? nil : item.route?.slotted("pin"))
             Text(item.name)
                 .font(.caption.weight(.medium))
                 .lineLimit(1)

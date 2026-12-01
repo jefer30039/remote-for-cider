@@ -60,8 +60,8 @@ struct ArtistView: View {
                         topSongs(page, secondary: secondary)
                     }
 
-                    ForEach(Array(page.shelves.enumerated()), id: \.offset) { _, shelf in
-                        ShelfView(shelf: shelf)
+                    ForEach(Array(page.shelves.enumerated()), id: \.offset) { i, shelf in
+                        ShelfView(shelf: shelf, slot: "s\(i)")
                     }
 
                     if page.bio != nil || page.origin != nil || page.bornOrFormed != nil {
@@ -180,11 +180,13 @@ struct ArtistView: View {
 
     /// Tarjeta del último lanzamiento: carátula de 76 pt, fecha, título, número de canciones y "…".
     private func latestCard(_ latest: HomeItem, artistId: String, artistName: String, secondary: Color) -> some View {
-        NavigationLink(value: latest.route ?? .artist(id: artistId, name: artistName, catalog: true)) {
+        // El último lanzamiento suele estar también en la estantería de álbumes: su ruta va marcada.
+        let route = latest.route?.slotted("latest")
+        return NavigationLink(value: route ?? .artist(id: artistId, name: artistName, catalog: true)) {
             HStack(spacing: 12) {
                 CoverImage(artwork: latest.artwork, pixels: 300, corner: 10)
                     .frame(width: 96, height: 96)
-                    .zoomSource(latest.route)
+                    .zoomSource(route)
                 VStack(alignment: .leading, spacing: 2) {
                     if let date = latest.releaseDate.flatMap(Self.longDate) {
                         Text(date).font(.footnote).foregroundStyle(secondary).lineLimit(1)
