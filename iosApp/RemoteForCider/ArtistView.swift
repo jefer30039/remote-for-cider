@@ -328,7 +328,7 @@ struct ArtistView: View {
 
     private func albumsOnly(_ albums: [LibraryAlbum]) -> some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16, alignment: .top), GridItem(.flexible(), spacing: 16, alignment: .top)], spacing: 18) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)], spacing: 18) {
                 ForEach(albums, id: \.id) { a in
                     CoverTile(title: a.name, subtitle: a.releaseDate.map { String($0.prefix(4)) }, artwork: a.artwork,
                               route: .collection(CollectionRoute(kind: "library-albums", id: a.id, title: a.name, subtitle: a.artistName, artwork: a.artwork)))
@@ -337,6 +337,7 @@ struct ArtistView: View {
             .padding(.horizontal, 20)
         }
         .navigationTitle(name)
+        .toolbarTitleDisplayMode(.large)
     }
 
     /// `2026-12-01` → "1 de diciembre de 2026" (como Android sobre el último lanzamiento).

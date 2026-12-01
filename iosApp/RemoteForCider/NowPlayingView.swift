@@ -719,14 +719,14 @@ private struct SheetIcon: View {
                     ZStack {
                         Circle().fill(.white.opacity(0.6)).frame(width: 40, height: 40)
                         Image(systemName: symbol)
-                            .font(.system(size: 20))
+                            .font(.system(size: 21, weight: .medium))
                             .blendMode(.destinationOut)
                     }
                     .compositingGroup()
                     .blendMode(.plusLighter)
                 } else {
                     Image(systemName: symbol)
-                        .font(.system(size: 20))
+                        .font(.system(size: 21, weight: .medium))
                         .vibrant(Vibrancy.icon)
                 }
             }

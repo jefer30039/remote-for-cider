@@ -606,6 +606,15 @@ final class DemoFlows: XCTestCase {
         let app = launch(["-demoTab", "search"])
         sleep(4)
         save("90-buscar")
+        // La categoría va antes de escribir: con resultados a la vista ya no hay mosaicos que tocar.
+        let category = app.descendants(matching: .any).matching(identifier: "categoryTile").firstMatch
+        if category.waitForExistence(timeout: 5) {
+            category.tap()
+            sleep(3)
+            save("93-categoria")
+            app.navigationBars.buttons.firstMatch.tap()
+            sleep(2)
+        }
         let field = app.searchFields.firstMatch
         if field.waitForExistence(timeout: 5) {
             field.tap()
@@ -620,12 +629,6 @@ final class DemoFlows: XCTestCase {
                 sleep(4)
                 save("92-buscar-abierto")
             }
-        }
-        let category = app.descendants(matching: .any).matching(identifier: "categoryTile").firstMatch
-        if category.exists {
-            category.tap()
-            sleep(3)
-            save("93-categoria")
         }
     }
 

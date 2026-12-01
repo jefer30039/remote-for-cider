@@ -133,7 +133,7 @@ private struct CategoryRow: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
-            .frame(height: 52)
+            .frame(height: 53)
             .overlay(alignment: .bottom) {
                 if divider { Divider().padding(.leading, 41) }
             }

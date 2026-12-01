@@ -107,6 +107,7 @@ struct PlaylistsList: View {
         }
         .listStyle(.plain)
         .navigationTitle("Playlists")
+        .toolbarTitleDisplayMode(.large)
         .task(id: store.loadKey) { if pager.items.isEmpty { await pager.loadMore(store.api) } }
         .refreshable { pager.reset(); await pager.loadMore(store.api) }
         .alert("New Playlist", isPresented: $naming) {
@@ -157,6 +158,7 @@ struct ArtistsList: View {
         }
         .listStyle(.plain)
         .navigationTitle("Artists")
+        .toolbarTitleDisplayMode(.large)
         .task(id: store.loadKey) { if pager.items.isEmpty { await pager.loadMore(store.api) } }
         .refreshable { pager.reset(); await pager.loadMore(store.api) }
     }
@@ -189,6 +191,7 @@ struct AlbumsGrid: View {
             }
         }
         .navigationTitle("Albums")
+        .toolbarTitleDisplayMode(.large)
         .task(id: store.loadKey) { if pager.items.isEmpty { await pager.loadMore(store.api) } }
         .refreshable { pager.reset(); await pager.loadMore(store.api) }
     }
@@ -233,6 +236,7 @@ struct SongsList: View {
         }
         .listStyle(.plain)
         .navigationTitle("Songs")
+        .toolbarTitleDisplayMode(.large)
         .task(id: store.loadKey) { if pager.items.isEmpty { await pager.loadMore(store.api) } }
         .refreshable { pager.reset(); await pager.loadMore(store.api) }
     }

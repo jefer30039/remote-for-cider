@@ -308,6 +308,7 @@ struct CategoryView: View {
             }
         }
         .navigationTitle(name)
+        .toolbarTitleDisplayMode(.large)
         .task(id: "\(id)|\(store.onlineEpoch)") {
             guard let api = store.api, items == nil else { return }
             do {
