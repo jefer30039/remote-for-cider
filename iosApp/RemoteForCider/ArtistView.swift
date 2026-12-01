@@ -67,7 +67,7 @@ struct ArtistView: View {
                     if page.bio != nil || page.origin != nil || page.bornOrFormed != nil {
                         VStack(alignment: .leading, spacing: 0) {
                             Text("About")
-                                .font(.title2.bold())
+                                .font(.title3.bold())
                                 .padding(.bottom, 10)
                             aboutBody(page, secondary: secondary, folded: true)
                         }
@@ -134,27 +134,28 @@ struct ArtistView: View {
                 }
             }
             .frame(width: width * 0.72, height: 72, alignment: .bottom)
-            .padding(.bottom, 56)
+            .padding(.bottom, 52)
         }
         .frame(width: width, height: height)
         .overlay(alignment: .bottom) {
-            HStack(spacing: 22) {
-                circleButton("info", size: 44, label: "Info") { showBio = true }
+            // Medidas de Apple Music (iOS 27): reproducir de 72 pt, laterales de 48 y 24 pt entre ellos.
+            HStack(spacing: 24) {
+                circleButton("info", size: 48, label: "Info") { showBio = true }
                 Button { play(page, shuffle: false) } label: {
                     Image(systemName: "play.fill")
-                        .font(.system(size: 26))
+                        .font(.system(size: 30))
                         .foregroundStyle(.black)
-                        .frame(width: 64, height: 64)
+                        .frame(width: 72, height: 72)
                         .background(Circle().fill(.white))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Play")
                 .accessibilityIdentifier("playArtist")
-                circleButton("shuffle", size: 44, label: "Shuffle") { play(page, shuffle: true) }
+                circleButton("shuffle", size: 48, label: "Shuffle") { play(page, shuffle: true) }
             }
-            .offset(y: 32)
+            .offset(y: 36)
         }
-        .padding(.bottom, 32)
+        .padding(.bottom, 36)
     }
 
     private func nameText(_ name: String) -> some View {
@@ -181,15 +182,15 @@ struct ArtistView: View {
     private func latestCard(_ latest: HomeItem, artistId: String, artistName: String, secondary: Color) -> some View {
         NavigationLink(value: latest.route ?? .artist(id: artistId, name: artistName, catalog: true)) {
             HStack(spacing: 12) {
-                CoverImage(artwork: latest.artwork, pixels: 300, corner: 6)
-                    .frame(width: 76, height: 76)
+                CoverImage(artwork: latest.artwork, pixels: 300, corner: 10)
+                    .frame(width: 96, height: 96)
                     .zoomSource(latest.route)
                 VStack(alignment: .leading, spacing: 2) {
                     if let date = latest.releaseDate.flatMap(Self.longDate) {
                         Text(date).font(.footnote).foregroundStyle(secondary).lineLimit(1)
                     }
                     HStack(spacing: 4) {
-                        Text(latest.name).font(.headline).lineLimit(1)
+                        Text(latest.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                         if latest.explicit { ExplicitBadge(size: 10) }
                     }
                     if let n = latest.trackCount?.intValue {
@@ -199,8 +200,8 @@ struct ArtistView: View {
                 Spacer(minLength: 36)
             }
             .padding(12)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .buttonStyle(.plain)
         .overlay(alignment: .trailing) {
@@ -219,7 +220,8 @@ struct ArtistView: View {
             .padding(.trailing, 6)
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.top, 24)
+        .padding(.bottom, 12)
     }
 
     /// "Top canciones ›": cinco y, tocando el título, todas.
@@ -228,11 +230,11 @@ struct ArtistView: View {
         let shown = showAllTop ? page.topSongs : Array(page.topSongs.prefix(5))
         VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(Motion.content) { showAllTop.toggle() } } label: {
-                HStack(spacing: 4) {
-                    Text(page.topSongsTitle ?? String(localized: "Top Songs")).font(.title2.bold())
+                HStack(spacing: 7) {
+                    Text(page.topSongsTitle ?? String(localized: "Top Songs")).font(.title3.bold())
                     if page.topSongs.count > 5 {
                         Image(systemName: showAllTop ? "chevron.down" : "chevron.right")
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(secondary)
                     }
                 }
@@ -250,16 +252,16 @@ struct ArtistView: View {
                             .frame(width: 48, height: 48)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 4) {
-                                Text(song.name).lineLimit(1)
+                                Text(song.name).font(.system(size: 16)).lineLimit(1)
                                 if song.explicit { ExplicitBadge(size: 10) }
                             }
                             if let sub = song.subtitle {
-                                Text(sub).font(.subheadline).foregroundStyle(secondary).lineLimit(1)
+                                Text(sub).font(.footnote).foregroundStyle(secondary).lineLimit(1)
                             }
                         }
                         Spacer(minLength: 36)
                     }
-                    .frame(height: 60)
+                    .frame(height: 56)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

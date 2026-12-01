@@ -14,31 +14,31 @@ struct LibraryView: View {
     @State private var failure: String?
 
     private static let page: Int32 = 10
-    private let columns = [GridItem(.flexible(), spacing: 16, alignment: .top), GridItem(.flexible(), spacing: 16, alignment: .top)]
+    private let columns = [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if !pins.isEmpty {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: 3), spacing: 16) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3), spacing: 16) {
                         ForEach(pins, id: \.id) { pin in
                             PinTile(item: pin)
                         }
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 4)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, 20)
                 }
 
                 VStack(spacing: 0) {
                     CategoryRow(title: "Playlists", symbol: "music.note.list", route: .playlists, id: "playlists")
                     CategoryRow(title: "Artists", symbol: "music.microphone", route: .artists, id: "artists")
                     CategoryRow(title: "Albums", symbol: "square.stack", route: .albums, id: "albums")
-                    CategoryRow(title: "Songs", symbol: "music.note", route: .songs, id: "songs", divider: false)
+                    CategoryRow(title: "Songs", symbol: "music.note", route: .songs, id: "songs")
                 }
 
                 Text("Recently Added")
-                    .font(.title2.bold())
+                    .font(.title3.bold())
                     .padding(.horizontal, 20)
                     .padding(.top, 30)
                     .padding(.bottom, 12)
@@ -62,6 +62,8 @@ struct LibraryView: View {
             .padding(.bottom, 24)
         }
         .navigationTitle("Library")
+        // El título grande va en la fila de los botones, como en Apple Music.
+        .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { ConnectionMenuButton() } }
         .task(id: store.loadKey) { await load() }
         .refreshable { await load(reset: true) }
@@ -116,22 +118,24 @@ private struct CategoryRow: View {
     var body: some View {
         NavigationLink(value: route) {
             HStack(spacing: 0) {
+                // Como Apple Music en iOS 27: icono del color del texto, centrado a 32 pt del borde (su
+                // columna empieza en el margen de la página), y el texto del tamaño de una fila normal.
                 Image(systemName: symbol)
                     .font(.system(size: 21))
-                    .foregroundStyle(Color.appAccent)
-                    .frame(width: 30)
-                    .padding(.trailing, 14)
+                    .foregroundStyle(.primary)
+                    .frame(width: 24)
+                    .padding(.trailing, 17)
                 Text(title)
-                    .font(.system(size: 20))
+                    .font(.body)
                     .foregroundStyle(.primary)
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
-            .frame(height: 50)
+            .frame(height: 52)
             .overlay(alignment: .bottom) {
-                if divider { Divider().padding(.leading, 44) }
+                if divider { Divider().padding(.leading, 41) }
             }
             .padding(.horizontal, 20)
             .contentShape(Rectangle())
@@ -156,7 +160,7 @@ private struct PinTile: View {
 
     private var content: some View {
         let artist = item.type.hasSuffix("artists")
-        return VStack(spacing: 6) {
+        return VStack(spacing: 4) {
             Group {
                 if artist && item.artwork == nil {
                     Monogram(name: item.name)
@@ -169,7 +173,7 @@ private struct PinTile: View {
             .aspectRatio(1, contentMode: .fit)
             .zoomSource(artist ? nil : item.route)
             Text(item.name)
-                .font(.footnote)
+                .font(.caption.weight(.medium))
                 .lineLimit(1)
                 .multilineTextAlignment(.center)
         }
@@ -215,15 +219,16 @@ struct CoverTile: View {
             .aspectRatio(1, contentMode: .fit)
             .zoomSource(circle ? nil : route)
             HStack(spacing: 4) {
+                // 13 pt los dos renglones, como Apple Music.
                 Text(title)
-                    .font(.subheadline)
+                    .font(.footnote)
                     .lineLimit(1)
-                if explicit { ExplicitBadge() }
+                if explicit { ExplicitBadge(size: 10) }
             }
             .padding(.top, 7)
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
-                    .font(.subheadline)
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }

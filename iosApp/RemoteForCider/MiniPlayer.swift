@@ -22,11 +22,11 @@ struct MiniPlayer: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sheet.miniArt = $0 }
             VStack(alignment: .leading, spacing: 0) {
                 Text(track?.name ?? status)
-                    .font(.subheadline.weight(.medium))
+                    .font(.footnote.weight(.semibold))
                     .lineLimit(1)
                 if placement != .inline, let artist = track?.artistName, !artist.isEmpty {
                     Text(artist)
-                        .font(.caption)
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 } else if placement != .inline, track == nil, store.unreachable {
@@ -39,22 +39,24 @@ struct MiniPlayer: View {
             Spacer(minLength: 0)
             Button { store.togglePlay() } label: {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
-                    .font(.title3)
+                    .font(.system(size: 18))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 34, height: 34)
             }
             if placement != .inline {
                 Button { store.next() } label: {
                     Image(systemName: "forward.fill")
-                        .font(.title3)
+                        .font(.system(size: 18))
                         .frame(width: 34, height: 34)
                 }
             }
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .padding(.leading, 10)
-        .padding(.trailing, 6)
+        // Sangrías medidas en Apple Music (Pro Max): carátula a 16 pt del borde de la cápsula y el glifo
+        // de "siguiente" a 23 pt del otro.
+        .padding(.leading, 16)
+        .padding(.trailing, placement == .inline ? 8 : 18)
         .contentShape(Rectangle())
         .onTapGesture {
             if track != nil { open() } else if store.unreachable { store.searchNow() }

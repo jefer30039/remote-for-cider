@@ -36,6 +36,7 @@ struct ShelvesPage: View {
             .padding(.bottom, 24)
         }
         .navigationTitle(title)
+        .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { ConnectionMenuButton() } }
         .task(id: store.loadKey) { await load() }
         .refreshable { await load(force: true) }
@@ -87,16 +88,18 @@ struct ShelfView: View {
     var onTitle: (() -> Void)? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // Medidas de Apple Music en iOS 27: título de 20 pt en negrita, ~20 pt de su línea base al
+        // contenido y ~40 pt entre el final de una estantería y el título de la siguiente.
+        VStack(alignment: .leading, spacing: 14) {
             if let title = shelf.title, !title.isEmpty {
                 Button { onTitle?() } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 7) {
                         Text(title)
-                            .font(.title2.bold())
+                            .font(.title3.bold())
                             .lineLimit(1)
                         if onTitle != nil {
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 17, weight: .bold))
+                                .font(.system(size: 15, weight: .bold))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -108,19 +111,19 @@ struct ShelfView: View {
             }
             row
         }
-        .padding(.top, 22)
+        .padding(.top, 32)
     }
 
     @ViewBuilder private var row: some View {
         switch shelf.kind {
         case .hero:
-            carousel(width: 270, spacing: 12) { HeroCard(item: $0) }
+            carousel(width: { min($0 * 0.61, 300) }, spacing: 12) { HeroCard(item: $0) }
         case .superHero, .feature:
-            carousel(width: 340, spacing: 12) { FeatureCard(item: $0) }
+            carousel(width: Self.wideWidth, spacing: 12) { FeatureCard(item: $0) }
         case .songs:
             SongColumns(items: shelf.items)
         case .videos:
-            carousel(width: 260, spacing: 12) { item in
+            carousel(width: { _ in 260 }, spacing: 12) { item in
                 // Cider no reproduce vídeos: se ven en el iPhone (vista previa de 30 s de los vídeos
                 // musicales; los de "Más para ver", enteros), como en Android.
                 Button {
@@ -130,7 +133,7 @@ struct ShelfView: View {
                 .disabled(item.videoUrl == nil)
             }
         default:
-            carousel(width: 166, spacing: 14) { item in
+            carousel(width: Self.coverWidth, spacing: 12) { item in
                 CoverTile(
                     title: item.name, subtitle: item.subtitle, artwork: item.artwork, route: item.route,
                     explicit: item.explicit, circle: item.type.hasSuffix("artists"),
@@ -141,11 +144,18 @@ struct ShelfView: View {
         }
     }
 
-    private func carousel<Cell: View>(width: CGFloat, spacing: CGFloat, @ViewBuilder cell: @escaping (HomeItem) -> Cell) -> some View {
+    /// Anchos de Apple Music, en función del ancho de la página: dos carátulas y media caben con el
+    /// margen de 20 pt y 12 pt entre ellas, y la tarjeta ancha mide dos carátulas más su hueco. Con tope
+    /// para el iPad.
+    static let coverWidth: (CGFloat) -> CGFloat = { min(($0 - 80) / 2, 190) }
+    static let wideWidth: (CGFloat) -> CGFloat = { min($0 - 68, 392) }
+
+    private func carousel<Cell: View>(width: @escaping (CGFloat) -> CGFloat, spacing: CGFloat, @ViewBuilder cell: @escaping (HomeItem) -> Cell) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: spacing) {
                 ForEach(Array(shelf.items.enumerated()), id: \.offset) { _, item in
-                    cell(item).frame(width: width)
+                    // El contenedor es este carrusel, que ocupa el ancho de la página.
+                    cell(item).containerRelativeFrame(.horizontal) { length, _ in width(length) }
                 }
             }
             .scrollTargetLayout()
@@ -180,27 +190,29 @@ private struct HeroCard: View {
                 }
             }
             LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 2) {
+            // Como Apple Music: motivo, título y subtítulo del mismo tamaño (13 pt); el motivo en
+            // minúsculas y más tenue, el título en seminegrita.
+            VStack(alignment: .leading, spacing: 3) {
                 if let reason = item.reason {
-                    Text(reason.uppercased())
-                        .font(.system(size: 11, weight: .semibold))
+                    Text(reason)
+                        .font(.system(size: 13))
                         .foregroundStyle(.white.opacity(0.8))
                 }
                 HStack(spacing: 4) {
                     Text(item.name)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .lineLimit(2)
-                    if item.explicit { ExplicitBadge(size: 11) }
+                    if item.explicit { ExplicitBadge(size: 10) }
                 }
                 if let subtitle = item.subtitle {
                     Text(subtitle)
-                        .font(.system(size: 14))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .lineLimit(2)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .lineLimit(3)
                 }
             }
             .foregroundStyle(.white)
-            .padding(14)
+            .padding(16)
         }
         .aspectRatio(3 / 4, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -238,7 +250,7 @@ private struct FeatureCard: View {
                     .lineLimit(1)
             }
             Group {
-                if let wide = item.wideArtwork?.cropped(w: 1040, h: 650) ?? item.artwork?.sized(px: 650), let url = URL(string: wide) {
+                if let wide = item.wideArtwork?.cropped(w: 1040, h: 694) ?? item.artwork?.sized(px: 694), let url = URL(string: wide) {
                     AsyncImage(url: url) { phase in
                         if let image = phase.image { image.resizable().scaledToFill() } else { Color(hex: item.artwork?.bgColor) ?? Color(.secondarySystemFill) }
                     }
@@ -246,7 +258,7 @@ private struct FeatureCard: View {
                     Color(.secondarySystemFill)
                 }
             }
-            .aspectRatio(1.6, contentMode: .fit)
+            .aspectRatio(1.5, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .zoomSource(item.route)
             .padding(.top, 6)
@@ -296,12 +308,12 @@ private struct VideoTile: View {
                     }
                 }
             HStack(spacing: 4) {
-                Text(item.name).font(.subheadline).lineLimit(1)
+                Text(item.name).font(.footnote).lineLimit(1)
                 if item.explicit { ExplicitBadge(size: 10) }
             }
             .padding(.top, 7)
             if let subtitle = item.subtitle {
-                Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                Text(subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
             }
         }
     }
@@ -315,7 +327,7 @@ private struct SongColumns: View {
     var body: some View {
         let columns = stride(from: 0, to: items.count, by: 4).map { Array(items[$0..<min($0 + 4, items.count)]) }
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(alignment: .top, spacing: 16) {
+            LazyHStack(alignment: .top, spacing: 12) {
                 ForEach(Array(columns.enumerated()), id: \.offset) { c, column in
                     VStack(spacing: 0) {
                         ForEach(Array(column.enumerated()), id: \.offset) { r, item in
@@ -325,7 +337,7 @@ private struct SongColumns: View {
                                 store.play(all, from: index)
                             } label: {
                                 SongRow(title: item.name, subtitle: item.subtitle, artwork: item.artwork, explicit: item.explicit)
-                                    .frame(height: 60)
+                                    .frame(height: 56)
                                     .overlay(alignment: .bottom) {
                                         if r < column.count - 1 { Divider().padding(.leading, 60) }
                                     }
@@ -334,7 +346,7 @@ private struct SongColumns: View {
                             .songMenu(type: item.type, id: item.id, name: item.name)
                         }
                     }
-                    .frame(width: 320)
+                    .containerRelativeFrame(.horizontal) { length, _ in ShelfView.wideWidth(length) }
                     .id(c)
                 }
             }

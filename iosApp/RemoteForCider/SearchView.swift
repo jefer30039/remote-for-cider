@@ -37,7 +37,11 @@ struct SearchView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Search")
-        .searchable(text: $term, isPresented: $focused, prompt: "Artists, Songs, Lyrics, and More")
+        // Como Apple Music en iOS 27: el título en la fila de los botones y el campo siempre a la vista
+        // debajo, a todo el ancho.
+        .toolbarTitleDisplayMode(.inlineLarge)
+        .searchable(text: $term, isPresented: $focused, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Artists, Songs, Lyrics, and More")
         .onChange(of: SearchFocus.shared.requests) { focused = true }
         .task(id: term) { await search() }
         .task(id: store.loadKey) {
@@ -92,18 +96,13 @@ struct SearchView: View {
 
     private var categoryGrid: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !categories.isEmpty {
-                Text("Browse Categories")
-                    .font(.title2.bold())
-                    .padding(.top, 8)
-            }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 ForEach(categories, id: \.id) { c in
                     NavigationLink(value: Route.category(id: c.id, name: c.name)) {
                         // La imagen es 4:1 con la persona centrada: se recorta al centro dentro de la celda.
                         (Color(hex: c.bgColor) ?? Color(.secondarySystemFill))
                             .frame(maxWidth: .infinity)
-                            .frame(height: 112)
+                            .aspectRatio(7.0 / 4.0, contentMode: .fit)
                             .overlay {
                                 if let image = c.imageUrl.flatMap(URL.init(string:)) {
                                     AsyncImage(url: image) { phase in
@@ -114,13 +113,13 @@ struct SearchView: View {
                             .overlay { LinearGradient(colors: [.clear, .black.opacity(0.35)], startPoint: .center, endPoint: .bottom) }
                             .overlay(alignment: .bottomLeading) {
                                 Text(c.name)
-                                    .font(.system(size: 16, weight: .semibold))
+                                    .font(.system(size: 17, weight: .semibold))
                                     .foregroundStyle(.white)
                                     .lineLimit(2)
-                                    .padding(10)
+                                    .padding(12)
                             }
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .zoomSource(Route.category(id: c.id, name: c.name))
                     }
                     .buttonStyle(.plain)
@@ -296,7 +295,7 @@ struct CategoryView: View {
     var body: some View {
         ScrollView {
             if let items {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 16, alignment: .top), GridItem(.flexible(), spacing: 16, alignment: .top)], spacing: 18) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)], spacing: 18) {
                     ForEach(items, id: \.id) { item in
                         CoverTile(title: item.name, subtitle: item.attributes?.curatorName, artwork: item.artwork, route: item.route)
                     }

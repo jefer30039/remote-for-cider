@@ -152,7 +152,7 @@ struct CollectionView: View {
                 Button { toArtist() } label: {
                     Text(subtitle)
                         .font(.system(size: 20))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(.white)
                         .lineLimit(1)
                 }
                 .buttonStyle(.plain)
@@ -177,7 +177,7 @@ struct CollectionView: View {
                         Text(q.hiRes ? "Hi-Res Lossless" : "Lossless")
                     }
                 }
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(secondary)
                 .lineLimit(1)
                 .padding(.horizontal, 20)
@@ -185,7 +185,7 @@ struct CollectionView: View {
             } else if !route.isPlaylist, !coverSettled {
                 // Hueco de la línea "Género · año" mientras llega: al aparecer no empuja los botones.
                 Text(verbatim: " ")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 11, weight: .semibold))
                     .padding(.top, 6)
                     .accessibilityHidden(true)
             }
@@ -193,7 +193,7 @@ struct CollectionView: View {
             actionRow
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 14)
+                .padding(.bottom, 22)
 
             if let fullId = fullAlbumId {
                 Button {
@@ -244,6 +244,9 @@ struct CollectionView: View {
     private func trackList(secondary: Color) -> some View {
         if let tracks {
             LazyVStack(spacing: 0) {
+                // Línea fina de margen a margen sobre la primera canción, como Apple Music.
+                Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5)
+                    .padding(.horizontal, 20)
                 let discs = route.isPlaylist ? 1 : (tracks.map(\.disc).max() ?? 1)
                 // Por posición: una playlist puede llevar la misma canción dos veces (ids repetidos).
                 ForEach(Array(tracks.enumerated()), id: \.offset) { i, t in
@@ -260,33 +263,36 @@ struct CollectionView: View {
                     }
                     Button { play(from: i) } label: {
                         if route.isPlaylist {
+                            // Medidas de Apple Music: miniatura de 48 pt, fila de 56, título de 16 y artista de 13.
                             HStack(spacing: 12) {
-                                CoverImage(artwork: t.artwork, pixels: 120, corner: 5)
-                                    .frame(width: 44, height: 44)
+                                CoverImage(artwork: t.artwork, pixels: 150, corner: 5)
+                                    .frame(width: 48, height: 48)
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 4) {
-                                        Text(t.title).foregroundStyle(.white).lineLimit(1)
+                                        Text(t.title).font(.system(size: 16)).foregroundStyle(.white).lineLimit(1)
                                         if t.explicit { ExplicitBadge(size: 10) }
                                     }
-                                    Text(t.artist ?? "").font(.subheadline).foregroundStyle(secondary).lineLimit(1)
+                                    Text(t.artist ?? "").font(.footnote).foregroundStyle(secondary).lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
                                 Color.clear.frame(width: 36)
                             }
-                            .frame(height: 58)
+                            .frame(height: 56)
                         } else {
                             HStack(spacing: 0) {
+                                // Número centrado en su columna y fila de 52 pt (Apple Music).
                                 Text(t.number.map(String.init) ?? "")
                                     .font(.system(size: 16))
                                     .monospacedDigit()
                                     .foregroundStyle(secondary)
-                                    .frame(width: 30, alignment: .leading)
-                                Text(t.title).foregroundStyle(.white).lineLimit(1)
+                                    .frame(width: 22)
+                                    .padding(.trailing, 9)
+                                Text(t.title).font(.system(size: 16)).foregroundStyle(.white).lineLimit(1)
                                 if t.explicit { ExplicitBadge(size: 10).padding(.leading, 4) }
                                 Spacer(minLength: 8)
                                 Color.clear.frame(width: 36)
                             }
-                            .frame(height: 48)
+                            .frame(height: 52)
                         }
                     }
                     .buttonStyle(.plain)
@@ -300,7 +306,7 @@ struct CollectionView: View {
                     }
                     .overlay(alignment: .bottom) {
                         Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5)
-                            .padding(.leading, route.isPlaylist ? 56 : 30)
+                            .padding(.leading, route.isPlaylist ? 60 : 31)
                     }
                     .padding(.horizontal, 20)
                     .songMenu(type: t.type, id: t.id, name: t.title, enabled: t.available)

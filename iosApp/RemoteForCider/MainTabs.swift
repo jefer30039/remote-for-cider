@@ -12,6 +12,11 @@ struct MainTabs: View {
     @State private var tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "demoTab") ?? "") ?? .home
     @State private var sheet = PlayerSheet(open: UserDefaults.standard.bool(forKey: "demoOpenPlayer"))
 
+    /// La pila con la nota musical de la pestaña Biblioteca de Apple Music; si el símbolo no existe en
+    /// este sistema, la pila sola (un nombre desconocido dejaría la pestaña sin icono).
+    private static let libraryIcon = ["music.note.square.stack.fill", "music.square.stack.fill"]
+        .first { UIImage(systemName: $0) != nil } ?? "square.stack.fill"
+
     /// `-demoArtist <id de catálogo>` (CI): abre esa página de artista encima de la pestaña inicial.
     /// Novedades pendientes; con `sheet(item:)` la hoja recibe la lista al presentarse (con
     /// `isPresented` capturaba la lista vacía de antes y salía en blanco).
@@ -37,7 +42,7 @@ struct MainTabs: View {
             Tab("Radio", systemImage: "dot.radiowaves.left.and.right", value: AppTab.radio) {
                 TabStack(path: path(.radio)) { ShelvesPage(source: .radio) }
             }
-            Tab("Library", systemImage: "square.stack.fill", value: AppTab.library) {
+            Tab("Library", systemImage: Self.libraryIcon, value: AppTab.library) {
                 TabStack(path: path(.library)) { LibraryView() }
             }
             Tab(value: AppTab.search, role: .search) {

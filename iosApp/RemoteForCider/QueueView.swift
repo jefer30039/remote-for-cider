@@ -49,7 +49,7 @@ struct QueuePanel: View {
                 Spacer()
                 if let rows = model.rows, !rows.isEmpty {
                     Button("Clear") { model.clear(store) }
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 17))
                         .buttonStyle(.plain)
                         .vibrant(0.75)
                         .accessibilityIdentifier("queueClear")
@@ -111,7 +111,7 @@ struct QueuePanel: View {
 
     /// Aleatorio · repetir · ∞ · AutoMix: cuatro cápsulas iguales a todo el ancho (iOS 26).
     private var modes: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 14) {
             ModeCapsule(symbol: "shuffle", label: "Shuffle", on: player?.shuffle == true) { store.toggleShuffle() }
                 .accessibilityIdentifier("queueShuffle")
             ModeCapsule(
@@ -127,7 +127,7 @@ struct QueuePanel: View {
                 .disabled(model.automix == nil)
                 .accessibilityIdentifier("queueAutomix")
         }
-        .frame(height: 34)
+        .frame(height: 38)
     }
 }
 

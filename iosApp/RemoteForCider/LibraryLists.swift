@@ -75,27 +75,30 @@ struct PlaylistsList: View {
                 newName = ""
                 naming = true
             } label: {
-                HStack(spacing: 14) {
+                HStack(spacing: 12) {
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .fill(Color(.secondarySystemFill))
-                        .frame(width: 56, height: 56)
+                        .frame(width: 64, height: 64)
                         .overlay { Image(systemName: "plus").font(.title2).foregroundStyle(Color.appAccent) }
                     Text("New Playlist…")
                         .foregroundStyle(Color.appAccent)
                 }
             }
+            .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
             .listRowSeparator(.hidden, edges: .top)
             ForEach(Array(pager.items.enumerated()), id: \.element.id) { i, p in
                 let route = CollectionRoute(kind: "library-playlists", id: p.id, title: RenamedPlaylists.name(p.id) ?? p.name, subtitle: p.description_, artwork: p.artwork)
                 NavigationLink(value: Route.collection(route)) {
-                    HStack(spacing: 14) {
+                    // Carátula de 64 pt con 8 arriba y abajo (filas de 80 pt), como Apple Music.
+                    HStack(spacing: 12) {
                         PlaylistArtwork(artwork: p.artwork)
-                            .frame(width: 56, height: 56)
+                            .frame(width: 64, height: 64)
                             .zoomSource(.collection(route))
                         Text(route.title)
                             .lineLimit(1)
                     }
                 }
+                .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
                 .queueSwipe(type: "library-playlists", id: p.id, store: store)
                 .accessibilityIdentifier("playlistRow")
                 .onAppear { pager.near(i, store.api) }
@@ -170,7 +173,7 @@ struct AlbumsGrid: View {
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16, alignment: .top), GridItem(.flexible(), spacing: 16, alignment: .top)], spacing: 18) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)], spacing: 18) {
                 ForEach(Array(pager.items.enumerated()), id: \.element.id) { i, a in
                     CoverTile(
                         title: a.name, subtitle: a.artistName, artwork: a.artwork,
@@ -303,7 +306,7 @@ private struct CapsuleFill: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(background, in: Capsule())
             .opacity(configuration.isPressed ? 0.6 : 1)
             .contentShape(Rectangle())
     }

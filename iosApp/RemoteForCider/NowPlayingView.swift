@@ -53,11 +53,12 @@ struct NowPlayingView: View {
             let w = geo.size.width + insets.leading + insets.trailing
             let h = geo.size.height + insets.top + insets.bottom
             let edge = M.edge
-            let titleY = h - M.title
+            let m = M(height: h)
+            let titleY = h - m.title
             // Fila del título: 44 pt de alto (lo que miden los botones).
-            let artBottom = titleY - 22 - M.artGap
-            let artTop = insets.top + 14
-            let side = max(120, min(w - 2 * M.artSide, artBottom - artTop))
+            let artBottom = titleY - 22 - m.artGap
+            let artTop = insets.top + 24
+            let side = max(120, min(w - 2 * m.artSide, artBottom - artTop))
             let card = CGRect(x: (w - side) / 2, y: artBottom - side, width: side, height: side)
             // Cabecera de la letra (Android, medida en Apple Music): carátula de 70 pt a 28 pt del borde,
             // 30 pt bajo la barra de estado; la cabecera mide 120 pt.
@@ -104,7 +105,7 @@ struct NowPlayingView: View {
                 if lyrics {
                     // La letra sube por debajo de la cabecera y se desvanece al llegar a ella; la parte de
                     // arriba de la línea activa queda 34 pt bajo la cabecera.
-                    let bottom = hideControls ? h - 40 : h - M.progress - 34
+                    let bottom = hideControls ? h - 40 : h - m.progress - 34
                     LyricsPanel(player: player, anchorTop: insets.top + 154)
                         .frame(width: w, height: max(bottom, 1))
                         .mask {
@@ -120,7 +121,7 @@ struct NowPlayingView: View {
 
                 if mode == .queue {
                     // La cola pasa por debajo de la cabecera y se desvanece al llegar a ella.
-                    let bottom = h - M.progress - 34
+                    let bottom = h - m.progress - 34
                     QueuePanel(player: player, top: insets.top + 120)
                         .frame(width: w, height: max(bottom, 1))
                         .mask {
@@ -159,10 +160,11 @@ struct NowPlayingView: View {
                             }
                             .padding(.horizontal, 14)
                             Spacer(minLength: 0)
+                            FavoriteStar(player: player)
                             MoreMenu(player: player)
                         }
                         .padding(.leading, 28)
-                        .padding(.trailing, 24 - 6.5)
+                        .padding(.trailing, 24 - 12)
                         .frame(width: w, height: 70)
                         .offset(y: insets.top + 30)
                     }
@@ -171,16 +173,17 @@ struct NowPlayingView: View {
                 }
 
                 ZStack(alignment: .topLeading) {
+                    // Asa: 60 × 5 pt, 8 pt bajo la zona segura (medida en Apple Music).
                     Capsule()
                         .fill(.white.opacity(0.25))
-                        .frame(width: 36, height: 5)
+                        .frame(width: 60, height: 5)
                         .blendMode(.plusLighter)
-                        .position(x: w / 2, y: max(insets.top - 8, 10))
+                        .position(x: w / 2, y: insets.top + 8)
 
-                    // El "…" acaba en el margen: la fila va 7,5 pt más allá (el círculo de 31 pt va centrado en 44).
+                    // El "…" acaba en el margen: la fila va 12 pt más allá (el glifo de 20 pt va centrado en 44).
                     TitleRow(player: player)
-                        .frame(width: w - 2 * edge + 7.5, height: 44)
-                        .position(x: edge + (w - 2 * edge + 7.5) / 2, y: titleY)
+                        .frame(width: w - 2 * edge + 12, height: 44)
+                        .position(x: edge + (w - 2 * edge + 12) / 2, y: titleY)
                         .opacity(compact ? 0 : 1)
                         .allowsHitTesting(!compact)
 
@@ -190,17 +193,17 @@ struct NowPlayingView: View {
                     // y el centro de la barra queda 3 pt por encima del de la caja.
                     LiveScrubBar(badge: quality)
                     .frame(width: w - 2 * edge, height: 50)
-                    .position(x: w / 2, y: h - M.progress + 3)
+                    .position(x: w / 2, y: h - m.progress + 3)
 
-                    transport(playing: playing, width: w)
-                        .position(x: w / 2, y: h - M.controls)
+                    transport(playing: playing, width: w, skip: m.skipOffset)
+                        .position(x: w / 2, y: h - m.controls)
 
                     LiveVolumeRow()
                         .frame(width: w - 2 * edge, height: 44)
-                        .position(x: w / 2, y: h - M.volume)
+                        .position(x: w / 2, y: h - m.volume)
 
-                    bottomRow(width: w)
-                        .position(x: w / 2, y: h - M.bottom)
+                    bottomRow(width: w, spacing: m.bottomSpacing)
+                        .position(x: w / 2, y: h - m.bottom)
                     }
                     .opacity(hideControls ? 0 : 1)
                     .offset(y: hideControls ? 30 : 0)
@@ -287,17 +290,18 @@ struct NowPlayingView: View {
     }
 
     /// Anterior · reproducir/pausa · siguiente, centros separados 104 pt.
-    private func transport(playing: Bool, width: CGFloat) -> some View {
+    private func transport(playing: Bool, width: CGFloat, skip: CGFloat) -> some View {
         ZStack {
             Button { store.previous() } label: {
                 Image(systemName: "backward.fill").font(.system(size: 30))
                     .frame(width: 80, height: 80).contentShape(Circle())
             }
-            .offset(x: -M.skipOffset)
+            .offset(x: -skip)
             .accessibilityLabel("Previous")
             Button { store.togglePlay() } label: {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
-                    .font(.system(size: 42))
+                    // 39 pt de alto, como el ancho de anterior/siguiente (medido en Apple Music).
+                    .font(.system(size: 49))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 80, height: 80).contentShape(Circle())
             }
@@ -307,20 +311,20 @@ struct NowPlayingView: View {
                 Image(systemName: "forward.fill").font(.system(size: 30))
                     .frame(width: 80, height: 80).contentShape(Circle())
             }
-            .offset(x: M.skipOffset)
+            .offset(x: skip)
             .accessibilityLabel("Next")
         }
         .buttonStyle(.plain)
         .frame(width: width, height: 80)
     }
 
-    /// Letra · equipo · cola, centros a 111 pt.
-    private func bottomRow(width: CGFloat) -> some View {
+    /// Letra · equipo · cola.
+    private func bottomRow(width: CGFloat, spacing: CGFloat) -> some View {
         ZStack {
-            SheetIcon(mode == .lyrics ? "quote.bubble.fill" : "quote.bubble", label: "Lyrics", active: mode == .lyrics) {
+            SheetIcon("quote.bubble", label: "Lyrics", active: mode == .lyrics) {
                 withAnimation(Self.modeChange) { mode = mode == .lyrics ? .artwork : .lyrics }
             }
-            .offset(x: -M.bottomSpacing)
+            .offset(x: -spacing)
             .accessibilityIdentifier("lyricsButton")
             ComputerButton(label: AnyView(
                 Image(systemName: "laptopcomputer")
@@ -333,7 +337,7 @@ struct NowPlayingView: View {
                 withAnimation(Self.modeChange) { mode = mode == .queue ? .artwork : .queue }
             }
             .overlay(alignment: .topTrailing) { queueBadge }
-            .offset(x: M.bottomSpacing)
+            .offset(x: spacing)
             .accessibilityIdentifier("queueButton")
         }
         .frame(width: width, height: 44)
@@ -355,20 +359,33 @@ struct NowPlayingView: View {
     }
 
     /// Medidas (pt). Centros desde el borde inferior de la pantalla.
-    enum M {
+    ///
+    /// Apple no coloca las piezas igual en todos los iPhone: en los altos, el título, el progreso y los
+    /// controles suben (el título queda siempre hacia el 95 % del alto de la portada animada 3:4). Dos
+    /// puntos medidos y se interpola con el alto: un iPhone de 852 pt (captura real con "Mercury", de
+    /// donde salieron las medidas de Android) y un Pro Max de 956 pt (captura real de iOS 26 con
+    /// "Get Lucky": título a 390, progreso 324,6, controles 214,6, volumen 112, fila inferior 66,7,
+    /// anterior/siguiente a 107, letra/cola a 114, carátula de 97 a 492 con márgenes de 23).
+    struct M {
         static let edge: CGFloat = 33
-        static let artSide: CGFloat = 24
-        static let artGap: CGFloat = 44
-        static let title: CGFloat = 355
-        static let progress: CGFloat = 289
         static let timesBelow: CGFloat = 21
-        static let controls: CGFloat = 199
-        static let skipOffset: CGFloat = 104
-        static let volume: CGFloat = 112
-        static let bottom: CGFloat = 64
-        static let bottomSpacing: CGFloat = 111
         /// Radio de las esquinas de la pantalla del iPhone (aprox.): la hoja las lleva al moverse.
         static let screenCorner: CGFloat = 50
+
+        /// 0 en un iPhone de 852 pt de alto (o menos), 1 en uno de 956 pt (o más).
+        let t: CGFloat
+
+        init(height: CGFloat) { t = min(max((height - 852) / 104, 0), 1) }
+
+        var artSide: CGFloat { 24 - t }
+        var artGap: CGFloat { 44 + 8 * t }
+        var title: CGFloat { 355 + 35 * t }
+        var progress: CGFloat { 289 + 35 * t }
+        var controls: CGFloat { 199 + 15 * t }
+        var skipOffset: CGFloat { 104 + 3 * t }
+        var volume: CGFloat { 112 }
+        var bottom: CGFloat { 64 + 2 * t }
+        var bottomSpacing: CGFloat { 111 + 3 * t }
     }
 }
 
@@ -399,7 +416,8 @@ private struct TitleRow: View {
 
     var body: some View {
         let track = player?.track
-        HStack(spacing: 8) {
+        // Estrella y "…": dos cajas de 44 pt con 4 de hueco (centros a 48 pt, como Apple Music).
+        HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
                     Text(track?.name ?? " ")
@@ -424,6 +442,7 @@ private struct TitleRow: View {
                     .onTapGesture { go(album: false) }
             }
             Spacer(minLength: 0)
+            FavoriteStar(player: player)
             MoreMenu(player: player)
         }
     }
@@ -438,7 +457,30 @@ private struct TitleRow: View {
     }
 }
 
-/// "…": favorita, biblioteca y aleatorio (Apple Music deja solo este botón junto al título).
+/// La estrella de favorita junto al "…", como Apple Music: en iOS 27 las dos van sin círculo (en iOS 26
+/// llevaban uno de 32 pt), del blanco del título.
+private struct FavoriteStar: View {
+    @Environment(RemoteStore.self) private var store
+    let player: PlayerState?
+
+    var body: some View {
+        let loved = player?.inFavorites?.boolValue == true
+        Button { store.toggleLove() } label: {
+            Image(systemName: loved ? "star.fill" : "star")
+                .font(.system(size: 20, weight: .medium))
+                .contentTransition(.symbolEffect(.replace))
+                .vibrant(0.9)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(player?.track == nil)
+        .accessibilityLabel(loved ? Text("Remove from Favorites") : Text("Favorite"))
+        .accessibilityIdentifier("favoriteStar")
+    }
+}
+
+/// "…": favorita, biblioteca, aleatorio, temporizador y compartir.
 private struct MoreMenu: View {
     @Environment(RemoteStore.self) private var store
     let player: PlayerState?
@@ -482,12 +524,10 @@ private struct MoreMenu: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 31, height: 31)
-                .glassEffect(.clear.interactive(), in: .circle)
+                .font(.system(size: 20, weight: .bold))
+                .vibrant(0.9)
                 .frame(width: 44, height: 44)
-                .contentShape(Circle())
+                .contentShape(Rectangle())
         }
         .disabled(player?.track == nil)
         .accessibilityLabel("More Options")
@@ -673,13 +713,28 @@ private struct SheetIcon: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 20))
-                .vibrant(active ? 0.9 : Vibrancy.icon)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            Group {
+                if active {
+                    // Encendido: círculo claro con el icono recortado (se ve el fondo), como Apple Music.
+                    ZStack {
+                        Circle().fill(.white.opacity(0.6)).frame(width: 40, height: 40)
+                        Image(systemName: symbol)
+                            .font(.system(size: 20))
+                            .blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+                    .blendMode(.plusLighter)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 20))
+                        .vibrant(Vibrancy.icon)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }

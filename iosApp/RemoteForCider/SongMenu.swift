@@ -65,11 +65,13 @@ struct SongMoreButton: View {
             SongMenuItems(type: type, id: id, addToPlaylist: { addingToPlaylist = true })
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(tint)
                 .frame(width: 36, height: 44)
                 .contentShape(Rectangle())
         }
+        // Iconos del menú del color del texto, no del acento (como Apple Music).
+        .tint(.primary)
         // La valoración se pide al tocar, para que el menú ya diga "Favorito" o "Quitar de favoritos".
         .simultaneousGesture(TapGesture().onEnded { Account.shared.loadRating(store.api, type: type, id: id) })
         .accessibilityLabel("More Options")
