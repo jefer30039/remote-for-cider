@@ -71,21 +71,6 @@ struct PlaylistsList: View {
 
     var body: some View {
         List {
-            Button {
-                newName = ""
-                naming = true
-            } label: {
-                HStack(spacing: 12) {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .fill(Color(.secondarySystemFill))
-                        .frame(width: 64, height: 64)
-                        .overlay { Image(systemName: "plus").font(.title2).foregroundStyle(Color.appAccent) }
-                    Text("New Playlist…")
-                        .foregroundStyle(Color.appAccent)
-                }
-            }
-            .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
-            .listRowSeparator(.hidden, edges: .top)
             ForEach(Array(pager.items.enumerated()), id: \.element.id) { i, p in
                 let route = CollectionRoute(kind: "library-playlists", id: p.id, title: RenamedPlaylists.name(p.id) ?? p.name, subtitle: p.description_, artwork: p.artwork)
                 NavigationLink(value: Route.collection(route)) {
@@ -99,6 +84,7 @@ struct PlaylistsList: View {
                     }
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+                .listRowSeparator(i == 0 ? .hidden : .automatic, edges: .top)
                 .queueSwipe(type: "library-playlists", id: p.id, store: store)
                 .accessibilityIdentifier("playlistRow")
                 .onAppear { pager.near(i, store.api) }
@@ -108,6 +94,18 @@ struct PlaylistsList: View {
         .listStyle(.plain)
         .navigationTitle("Playlists")
         .toolbarTitleDisplayMode(.large)
+        .toolbar {
+            // Como Apple Music en iOS 27: la playlist nueva se crea desde la barra.
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    newName = ""
+                    naming = true
+                } label: {
+                    Label("New Playlist", systemImage: "plus")
+                }
+                .accessibilityIdentifier("newPlaylist")
+            }
+        }
         .task(id: store.loadKey) { if pager.items.isEmpty { await pager.loadMore(store.api) } }
         .refreshable { pager.reset(); await pager.loadMore(store.api) }
         .alert("New Playlist", isPresented: $naming) {

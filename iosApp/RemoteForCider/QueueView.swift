@@ -76,21 +76,34 @@ struct QueuePanel: View {
                         .moveDisabled(true)
                         .deleteDisabled(true)
                 }
-                ForEach(rows) { row in
-                    QueueRowView(row: row)
-                        .contentShape(Rectangle())
-                        .onTapGesture { model.jump(to: row, store) }
-                        // El asa mide 30 pt de ancho con el glifo centrado (~20 pt): su borde queda al margen.
-                        .listRowInsets(EdgeInsets(top: 0, leading: Self.edge, bottom: 0, trailing: Self.edge - 5))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) { model.remove(row, store) } label: {
-                                Label("Remove", systemImage: "trash")
-                            }
+                // Lo encolado por el usuario y, aparte, lo que añade la reproducción automática de Cider
+                // (`source: radio`), como la fila de Apple Music. Cada tramo se reordena por dentro.
+                let own = Array(rows.prefix { !$0.auto })
+                let suggested = Array(rows.dropFirst(own.count))
+                ForEach(own) { row in queueRow(row) }
+                    .onMove { from, to in model.move(from: from, to: to, store) }
+                if !suggested.isEmpty {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Label("Autoplay", systemImage: "infinity")
+                            .labelStyle(AutoplayTitle())
+                            .vibrant(0.75)
+                        Text("Similar music will keep playing")
+                            .font(.system(size: 13))
+                            .vibrant(0.47)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("queueAutoplaySection")
+                    .listRowInsets(EdgeInsets(top: own.isEmpty ? 4 : 16, leading: Self.edge, bottom: 6, trailing: Self.edge))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .moveDisabled(true)
+                    .deleteDisabled(true)
+                    ForEach(suggested) { row in queueRow(row) }
+                        .onMove { from, to in
+                            let shift = own.count
+                            model.move(from: IndexSet(from.map { $0 + shift }), to: to + shift, store)
                         }
                 }
-                .onMove { from, to in model.move(from: from, to: to, store) }
             } else {
                 ProgressView()
                     .tint(.white.opacity(0.6))
@@ -114,6 +127,21 @@ struct QueuePanel: View {
         .task(id: store.queueRevision) { await model.reload(store) }
     }
 
+    private func queueRow(_ row: QueueRow) -> some View {
+        QueueRowView(row: row)
+            .contentShape(Rectangle())
+            .onTapGesture { model.jump(to: row, store) }
+            // El asa mide 30 pt de ancho con el glifo centrado (~20 pt): su borde queda al margen.
+            .listRowInsets(EdgeInsets(top: 0, leading: Self.edge, bottom: 0, trailing: Self.edge - 5))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(role: .destructive) { model.remove(row, store) } label: {
+                    Label("Remove", systemImage: "trash")
+                }
+            }
+    }
+
     /// Aleatorio · repetir · ∞ · AutoMix: cuatro cápsulas iguales a todo el ancho (iOS 26).
     private var modes: some View {
         HStack(spacing: 14) {
@@ -133,6 +161,16 @@ struct QueuePanel: View {
                 .accessibilityIdentifier("queueAutomix")
         }
         .frame(height: 38)
+    }
+}
+
+/// "∞ Reproducción automática": el símbolo pegado al título, del mismo tamaño.
+private struct AutoplayTitle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            configuration.icon.font(.system(size: 15, weight: .bold))
+            configuration.title.font(.system(size: 17, weight: .semibold))
+        }
     }
 }
 
@@ -209,6 +247,8 @@ struct QueueRow: Identifiable, Equatable {
     let trackId: String
     let type: String
     let track: Track?
+    /// Sugerencia de la reproducción automática de Cider (no la encoló el usuario).
+    var auto = false
 
     var id: String { "\(index):\(trackId)" }
     static func == (a: QueueRow, b: QueueRow) -> Bool { a.index == b.index && a.trackId == b.trackId }
@@ -237,7 +277,8 @@ final class QueueModel {
             let start = try await api.queuePosition().position + 1
             let page = try await api.queue(offset: start, limit: Self.window).first
             let items = (page?.items ?? []).enumerated().map { i, item in
-                QueueRow(index: Int(start) + i, trackId: item.track.id, type: item.track.type, track: item.track.attributes)
+                QueueRow(index: Int(start) + i, trackId: item.track.id, type: item.track.type,
+                         track: item.track.attributes, auto: item.source == "radio")
             }
             if !busy, !Task.isCancelled { rows = items }
         } catch {
@@ -266,7 +307,7 @@ final class QueueModel {
 
     /// Las filas con índices consecutivos desde `start` (lo que Cider tendrá tras aplicar los cambios).
     private static func renumbered(_ list: [QueueRow], from start: Int) -> [QueueRow] {
-        list.enumerated().map { i, r in QueueRow(index: start + i, trackId: r.trackId, type: r.type, track: r.track) }
+        list.enumerated().map { i, r in QueueRow(index: start + i, trackId: r.trackId, type: r.type, track: r.track, auto: r.auto) }
     }
 
     func jump(to row: QueueRow, _ store: RemoteStore) {

@@ -16,6 +16,7 @@ struct ArtistView: View {
     @State private var loadedAt: Date?
     @State private var showAllTop = false
     @State private var showBio = false
+    @State private var shareUrl: URL?
 
     @MainActor private static var cache: [String: ArtistPage] = [:]
 
@@ -32,7 +33,53 @@ struct ArtistView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // Como Apple Music en iOS 27: compartir y "…" arriba a la derecha, igual que en un álbum.
+            if let page {
+                if let shareUrl {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ShareLink(item: shareUrl, subject: Text(page.name)) {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                        }
+                        .tint(.white)
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) { moreMenu(page).tint(.white) }
+            }
+        }
         .task(id: "\(id)|\(store.onlineEpoch)") { await load() }
+        // También cuando llega el permiso de cuenta (si la página se abrió antes, la ★ no sabría su estado).
+        .task(id: "\(page?.id ?? "")|\(Account.shared.granted)") {
+            if let page { Account.shared.loadArtistFavorite(store.api, id: page.id) }
+        }
+        .task(id: page?.id) {
+            guard let api = store.api, let page, shareUrl == nil else { return }
+            let url = (try? await api.collectionUrl(kind: "artists", id: page.id)).flatMap { $0.flatMap(URL.init(string:)) }
+            if let url { withAnimation(Motion.content) { shareUrl = url } }
+        }
+    }
+
+    /// "…" de la barra: favorito (con el permiso de cuenta), aleatorio y compartir.
+    private func moreMenu(_ page: ArtistPage) -> some View {
+        let account = Account.shared
+        let favorite = account.artistFavorites[page.id]
+        return Menu {
+            if account.granted {
+                Button(favorite == true ? "Remove from Favorites" : "Favorite", systemImage: favorite == true ? "star.slash" : "star") {
+                    account.setArtistFavorite(store.api, id: page.id, favorite != true)
+                }
+                .disabled(favorite == nil)
+            }
+            Button("Shuffle", systemImage: "shuffle") { play(page, shuffle: true) }
+            if let shareUrl {
+                ShareLink(item: shareUrl, subject: Text(page.name)) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .accessibilityIdentifier("artistMore")
     }
 
     // MARK: Página del catálogo
@@ -151,7 +198,18 @@ struct ArtistView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Play")
                 .accessibilityIdentifier("playArtist")
-                circleButton("shuffle", size: 48, label: "Shuffle") { play(page, shuffle: true) }
+                // Como Apple Music en iOS 27: ★ favorito (con el permiso de cuenta; el aleatorio pasa al
+                // "…" de la barra). Sin el permiso, aleatorio como antes.
+                if Account.shared.granted {
+                    let favorite = Account.shared.artistFavorites[page.id]
+                    circleButton(favorite == true ? "star.fill" : "star", size: 48, label: favorite == true ? "Remove from Favorites" : "Favorite") {
+                        Account.shared.setArtistFavorite(store.api, id: page.id, favorite != true)
+                    }
+                    .disabled(favorite == nil)
+                    .accessibilityIdentifier("artistFavorite")
+                } else {
+                    circleButton("shuffle", size: 48, label: "Shuffle") { play(page, shuffle: true) }
+                }
             }
             .offset(y: 36)
         }

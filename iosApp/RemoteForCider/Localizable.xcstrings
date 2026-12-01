@@ -1551,6 +1551,16 @@
         }
       }
     },
+    "Similar music will keep playing": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se seguirá reproduciendo música similar"
+          }
+        }
+      }
+    },
     "Sleep Timer": {
       "localizations": {
         "es": {

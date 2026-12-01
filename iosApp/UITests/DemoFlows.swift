@@ -286,7 +286,8 @@ final class DemoFlows: XCTestCase {
     /// accesibilidad (con el vídeo en marcha tardan minutos): arrastres por coordenadas.
     func testArtistZara() {
         record("34-artista-zara-larsson")
-        let app = launch(["-demoTab", "search", "-demoArtist", "570372593"])
+        // Con la cuenta de demostración: el tercer botón es la ★ de favorito (sin ella, aleatorio).
+        let app = launch(["-demoTab", "search", "-demoArtist", "570372593", "-demoAccount", "YES"])
         sleep(12)
         save("12a-artista-zara")
         for (i, name) in ["12b-artista-zara-top", "12c-artista-zara-estanterias", "12d-artista-zara-acerca"].enumerated() {
@@ -299,6 +300,13 @@ final class DemoFlows: XCTestCase {
             }
             sleep(3)
             save(name)
+        }
+        // "…" de la barra: favorito, aleatorio y compartir.
+        let more = app.descendants(matching: .any).matching(identifier: "artistMore").firstMatch
+        if more.waitForExistence(timeout: 5) {
+            more.tap()
+            sleep(2)
+            save("12e-artista-menu")
         }
     }
 

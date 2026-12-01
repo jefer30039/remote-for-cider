@@ -19,6 +19,8 @@ final class Account {
     private(set) var ratings: [String: Favorite] = [:]
     /// Id de biblioteca por "tipo:id" del catálogo (nil = no está); sin clave = aún sin leer.
     private(set) var libraryIds: [String: String?] = [:]
+    /// Artistas (id de catálogo) en Favoritos; sin entrada = aún no se sabe.
+    private(set) var artistFavorites: [String: Bool] = [:]
     /// Aviso breve ("Añadido a la biblioteca"…), lo pinta `AccountToast`.
     private(set) var toast: LocalizedStringKey?
     private var toastTask: Task<Void, Never>?
@@ -75,6 +77,7 @@ final class Account {
         access = .unknown
         ratings = [:]
         libraryIds = [:]
+        artistFavorites = [:]
     }
 
     /// Solo se puede añadir a la biblioteca lo que es del catálogo (no `library-…` ni ids `i.`/`l.`/`p.`).
@@ -111,6 +114,34 @@ final class Account {
                 try await api.account.setRating(type: type, id: id, rating: wire)
             } catch {
                 ratings[k] = before
+                show("Couldn't Update Your Library")
+            }
+        }
+    }
+
+    // MARK: Artistas favoritos
+
+    /// Los artistas no se valoran: se añaden a Favoritos o se quitan (la ★ de su página).
+    func loadArtistFavorite(_ api: CiderApi?, id: String) {
+        guard granted, artistFavorites[id] == nil else { return }
+        if demo { artistFavorites[id] = false; return }
+        guard let api else { return }
+        Task {
+            if let on = try? await api.account.artistFavorite(id: id) { artistFavorites[id] = on.boolValue }
+        }
+    }
+
+    func setArtistFavorite(_ api: CiderApi?, id: String, _ on: Bool) {
+        let before = artistFavorites[id]
+        artistFavorites[id] = on
+        show(on ? "Added to Favorites" : "Removed")
+        if demo { return }
+        guard let api else { return }
+        Task {
+            do {
+                try await api.account.setArtistFavorite(id: id, favorite: on)
+            } catch {
+                artistFavorites[id] = before
                 show("Couldn't Update Your Library")
             }
         }
