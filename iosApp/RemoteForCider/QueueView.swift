@@ -13,6 +13,10 @@ struct QueuePanel: View {
 
     @State private var model = QueueModel()
 
+    /// Margen de la hoja (el de la barra de progreso): miniaturas, cápsulas y asas se alinean con ella,
+    /// como en la fila de iOS 27.
+    private static let edge: CGFloat = 33
+
     var body: some View {
         List {
             Color.clear.frame(height: max(top - 12, 0))
@@ -23,7 +27,7 @@ struct QueuePanel: View {
                 .deleteDisabled(true)
 
             modes
-                .listRowInsets(EdgeInsets(top: 0, leading: 28, bottom: 14, trailing: 24))
+                .listRowInsets(EdgeInsets(top: 0, leading: Self.edge, bottom: 14, trailing: Self.edge))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .moveDisabled(true)
@@ -55,7 +59,7 @@ struct QueuePanel: View {
                         .accessibilityIdentifier("queueClear")
                 }
             }
-            .listRowInsets(EdgeInsets(top: 0, leading: 28, bottom: 6, trailing: 28))
+            .listRowInsets(EdgeInsets(top: 0, leading: Self.edge, bottom: 6, trailing: Self.edge))
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
             .moveDisabled(true)
@@ -66,7 +70,7 @@ struct QueuePanel: View {
                     Text("Nothing up next")
                         .font(.system(size: 15))
                         .vibrant(0.47)
-                        .listRowInsets(EdgeInsets(top: 8, leading: 28, bottom: 8, trailing: 28))
+                        .listRowInsets(EdgeInsets(top: 8, leading: Self.edge, bottom: 8, trailing: Self.edge))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .moveDisabled(true)
@@ -76,7 +80,8 @@ struct QueuePanel: View {
                     QueueRowView(row: row)
                         .contentShape(Rectangle())
                         .onTapGesture { model.jump(to: row, store) }
-                        .listRowInsets(EdgeInsets(top: 0, leading: 28, bottom: 0, trailing: 18))
+                        // El asa mide 30 pt de ancho con el glifo centrado (~20 pt): su borde queda al margen.
+                        .listRowInsets(EdgeInsets(top: 0, leading: Self.edge, bottom: 0, trailing: Self.edge - 5))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -167,11 +172,11 @@ private struct QueueRowView: View {
         let t = row.track
         HStack(spacing: 12) {
             CoverImage(artwork: t?.artwork, pixels: 120, corner: 5)
-                .frame(width: 48, height: 48)
-            VStack(alignment: .leading, spacing: 1) {
+                .frame(width: 50, height: 50)
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
                     Text(t?.name ?? row.trackId)
-                        .font(.system(size: 16))
+                        .font(.system(size: 17))
                         .lineLimit(1)
                         .vibrant(0.85)
                     if t?.isExplicit == true {
@@ -181,7 +186,7 @@ private struct QueueRowView: View {
                     }
                 }
                 Text(t?.artistName ?? "")
-                    .font(.system(size: 14))
+                    .font(.system(size: 13))
                     .lineLimit(1)
                     .vibrant(0.47)
             }
@@ -192,7 +197,7 @@ private struct QueueRowView: View {
                 .frame(width: 30, height: 44)
                 .accessibilityHidden(true)
         }
-        .frame(height: 60)
+        .frame(height: 58)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("queueRow")
     }

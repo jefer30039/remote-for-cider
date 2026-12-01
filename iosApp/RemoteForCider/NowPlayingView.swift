@@ -60,9 +60,9 @@ struct NowPlayingView: View {
             let artTop = insets.top + 24
             let side = max(120, min(w - 2 * m.artSide, artBottom - artTop))
             let card = CGRect(x: (w - side) / 2, y: artBottom - side, width: side, height: side)
-            // Cabecera de la letra (Android, medida en Apple Music): carátula de 70 pt a 28 pt del borde,
-            // 30 pt bajo la barra de estado; la cabecera mide 120 pt.
-            let header = CGRect(x: 28, y: insets.top + 30, width: 70, height: 70)
+            // Cabecera de la letra y la cola (guía de iOS 27): carátula de 74 pt al margen de la hoja,
+            // alineada con la barra de progreso; 28 pt bajo la barra de estado; la cabecera mide 120 pt.
+            let header = CGRect(x: edge, y: insets.top + 28, width: 74, height: 74)
             let art = compact ? header : card
             // La hoja sube desde el borde superior del miniplayer.
             let distance = sheet.miniArt == .zero ? h * 0.85 : max(sheet.miniArt.minY - 9, 0)
@@ -144,17 +144,17 @@ struct NowPlayingView: View {
                             .gesture(closeDrag(height: h))
                         HStack(spacing: 0) {
                             Color.clear
-                                .frame(width: 70, height: 70)
+                                .frame(width: 74, height: 74)
                                 .contentShape(Rectangle())
                                 .onTapGesture { withAnimation(Self.modeChange) { mode = .artwork } }
                                 .accessibilityLabel("Show Artwork")
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 Text(track?.name ?? " ")
-                                    .font(.system(size: 18, weight: .semibold))
+                                    .font(.system(size: 17, weight: .semibold))
                                     .lineLimit(1)
                                     .vibrant(Vibrancy.title)
                                 Text(track?.artistName ?? " ")
-                                    .font(.system(size: 17))
+                                    .font(.system(size: 15))
                                     .lineLimit(1)
                                     .vibrant(Vibrancy.artist)
                             }
@@ -163,10 +163,10 @@ struct NowPlayingView: View {
                             FavoriteStar(player: player)
                             MoreMenu(player: player)
                         }
-                        .padding(.leading, 28)
-                        .padding(.trailing, 24 - 12)
-                        .frame(width: w, height: 70)
-                        .offset(y: insets.top + 30)
+                        .padding(.leading, edge)
+                        .padding(.trailing, edge - 12)
+                        .frame(width: w, height: 74)
+                        .offset(y: insets.top + 28)
                     }
                     .modifier(SheetFade(progress: sheet.progress, drag: sheet.drag, distance: distance))
                     .transition(.opacity)
