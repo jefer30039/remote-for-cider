@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -260,7 +259,8 @@ fun TroubleSheet(
             }
             if (trouble == null) {
                 Column(Modifier.fillMaxWidth().padding(top = 120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(Modifier.size(28.dp), color = Apple.colors.secondaryLabel, strokeWidth = 2.5.dp)
+                    // La misma rueda de rayitas que al actualizar la Biblioteca (pedido del usuario).
+                    ActivitySpinner(spinning = true, progress = { 1f }, modifier = Modifier.size(34.dp))
                     Spacer(Modifier.height(16.dp))
                     Text(stringResource(R.string.trouble_checking), style = Apple.type.body, color = Apple.colors.secondaryLabel)
                 }

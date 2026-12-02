@@ -275,7 +275,11 @@ fun WideMiniPlayer(
  * Lo que dice el miniplayer cuando no hay canción o no hay conexión (siempre está, como en Apple Music:
  * "Nada sonando" con la carátula gris y los botones atenuados). Sin conexión: tocarlo busca el PC.
  */
-private class MiniStatus(val title: String, val subtitle: String?, val icon: ImageVector?, val active: Boolean, val onTap: () -> Unit)
+private class MiniStatus(
+    val title: String, val subtitle: String?, val icon: ImageVector?, val active: Boolean, val onTap: () -> Unit,
+    /** Conectando o buscando el PC: en el sitio de la carátula, la rueda de rayitas de la Biblioteca (pedido del usuario). */
+    val loading: Boolean = false,
+)
 
 @Composable
 private fun rememberMiniStatus(state: PlayerState, onOpen: () -> Unit): MiniStatus {
@@ -310,9 +314,10 @@ private fun rememberMiniStatus(state: PlayerState, onOpen: () -> Unit): MiniStat
                 else -> track.artistName
             },
             null, active = !offline, onTap = if (offline) diagnose else onOpen,
+            loading = if (offline) searching else state.link == Link.Connecting,
         )
-        offline -> MiniStatus(offlineTitle, offlineSubtitle, Icons.Filled.WifiOff, active = false, onTap = diagnose)
-        state.link == Link.Connecting || linkOffline -> MiniStatus(stringResource(R.string.status_connecting), null, Icons.Filled.MusicNote, active = false, onTap = {})
+        offline -> MiniStatus(offlineTitle, offlineSubtitle, Icons.Filled.WifiOff, active = false, onTap = diagnose, loading = searching)
+        state.link == Link.Connecting || linkOffline -> MiniStatus(stringResource(R.string.status_connecting), null, Icons.Filled.MusicNote, active = false, onTap = {}, loading = true)
         else -> MiniStatus(stringResource(R.string.status_not_playing), null, Icons.Filled.MusicNote, active = false, onTap = {})
     }
 }
@@ -321,7 +326,11 @@ private fun rememberMiniStatus(state: PlayerState, onOpen: () -> Unit): MiniStat
 @Composable
 private fun MiniArtwork(state: PlayerState, status: MiniStatus, size: androidx.compose.ui.unit.Dp, px: Int, thumb: Modifier, tint: () -> Color) {
     val icon = status.icon
-    if (state.track != null || icon == null) ArtworkImage(state.track?.artwork, size, thumb, shape = RoundedCornerShape(5.dp), px = px)
+    if (status.loading) Box(
+        thumb.size(size).clip(RoundedCornerShape(5.dp)).background(Apple.colors.fill),
+        contentAlignment = Alignment.Center,
+    ) { cider.remote.app.ui.components.ActivitySpinner(spinning = true, progress = { 1f }, modifier = Modifier.size(size * 0.6f)) }
+    else if (state.track != null || icon == null) ArtworkImage(state.track?.artwork, size, thumb, shape = RoundedCornerShape(5.dp), px = px)
     else Box(
         thumb.size(size).clip(RoundedCornerShape(5.dp)).background(Apple.colors.fill),
         contentAlignment = Alignment.Center,
