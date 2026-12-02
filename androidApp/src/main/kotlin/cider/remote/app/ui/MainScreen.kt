@@ -1034,6 +1034,8 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         if ((firstLook && !Appearance.chosen) || Appearance.chooserOpen) AppearanceDialog(pageBackdrop)
         // Informe de cierre (la última vez se cerró): de vidrio, con la app detrás.
         cider.remote.app.ui.components.CrashPrompt()
+        // Diagnóstico de la conexión (miniplayer sin conexión o ⋮ › Comprobar la conexión).
+        cider.remote.app.ui.components.ConnectionDoctorSheet(connection, onRepair = onForget)
 
         // Permiso `account` (favoritos y biblioteca): se mira al conectar y con cada token nuevo.
         LaunchedEffect(remote) {

@@ -19,8 +19,8 @@ android {
         applicationId = "io.github.jefer30039.remoteforcider"
         minSdk = 26
         targetSdk = 36
-        versionCode = 18
-        versionName = "1.6.5"
+        versionCode = 19
+        versionName = "1.6.6"
     }
 
     buildFeatures {

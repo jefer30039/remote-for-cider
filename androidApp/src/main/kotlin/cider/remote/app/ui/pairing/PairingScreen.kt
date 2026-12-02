@@ -95,6 +95,9 @@ import cider.remote.app.data.SavedConnection
 import cider.remote.app.ui.Apple
 import cider.remote.app.ui.components.AppIcon
 import cider.remote.app.ui.components.combinedClickableCompat
+import cider.remote.app.ui.components.Trouble
+import cider.remote.app.ui.components.TroubleCard
+import cider.remote.app.ui.components.troubleAt
 import cider.remote.app.ui.components.CardDark
 import cider.remote.app.ui.components.SheetDark
 import cider.remote.app.ui.components.SettingsFooter
@@ -152,7 +155,9 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
             !result.localNetwork -> Trouble.NoNetwork(vpn)
             result.bridgeOnly != null -> Trouble.CiderClosed(result.bridgeOnly, vpn)
             host.isEmpty() || !hostEdited -> Trouble.NoBridge(vpn)
-            else -> null
+            // Dirección escrita a mano que la búsqueda no encuentra: qué responde en ella (antes no decía nada y
+            // la línea de estado enseñaba "Cider en IP" aunque no respondiera; lo vio la sesión de iOS).
+            else -> finder.troubleAt(host, port.toIntOrNull() ?: BRIDGE_PORT)
         }
     }
     LaunchedEffect(Unit) { scan(force = false) }
@@ -173,17 +178,7 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
                     ?: resources.getString(R.string.pairing_try_later)
                 is PairingResult.Failed -> {
                     // Se mira qué responde en esa dirección para decir qué falla en vez de un error genérico.
-                    val p = port.toIntOrNull() ?: BRIDGE_PORT
-                    val vpn = finder.vpnActive()
-                    trouble = when {
-                        !finder.hasLocalNetwork() -> Trouble.NoNetwork(vpn)
-                        else -> when (finder.check(host, p)) {
-                            cider.remote.app.data.HostCheck.Cider -> null
-                            cider.remote.app.data.HostCheck.CiderClosed -> Trouble.CiderClosed(host, vpn)
-                            cider.remote.app.data.HostCheck.BridgeStopped -> Trouble.BridgeStopped(host, vpn)
-                            cider.remote.app.data.HostCheck.Silent -> Trouble.Silent(host, vpn)
-                        }
-                    }
+                    trouble = finder.troubleAt(host, port.toIntOrNull() ?: BRIDGE_PORT)
                     if (trouble == null) resources.getString(R.string.pairing_failed, host, port) else null
                 }
             }
@@ -425,214 +420,4 @@ private fun Field(
             }
         },
     )
-}
-
-/**
- * Por qué no se llega a Cider (2026-12-02, pedido del usuario: que el primer uso explique paso a paso qué falla en
- * vez de un aviso genérico). Se decide con lo que respondió la red: sin red local, nadie en el puerto del puente,
- * la máquina rechaza el puerto (puente parado), silencio (dirección, apagado o firewall) o el puente acepta y
- * cierra (Cider cerrado o con la API apagada).
- */
-private sealed interface Trouble {
-    val vpn: Boolean
-    data class NoNetwork(override val vpn: Boolean) : Trouble
-    data class NoBridge(override val vpn: Boolean) : Trouble
-    data class BridgeStopped(val ip: String, override val vpn: Boolean) : Trouble
-    data class Silent(val ip: String, override val vpn: Boolean) : Trouble
-    data class CiderClosed(val ip: String, override val vpn: Boolean) : Trouble
-}
-
-private enum class Step { Ok, Failed, Unknown }
-
-/**
- * Fila compacta en la bienvenida (el usuario: la tarjeta con todo el texto "se ve barato"): icono, la causa en una
- * línea y "Ver qué falla"; al tocarla se abre [TroubleSheet], con el estilo de Acerca de.
- */
-@Composable
-private fun TroubleCard(trouble: Trouble, port: Int, onSearch: () -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val look = trouble.look()
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(if (Apple.colors.isDark) Color(0xFF1C1C1E) else Color.White)
-            .combinedClickableCompat(onClick = { open = true }).semantics { role = Role.Button }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(look.tint.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-            Icon(look.icon, null, tint = look.tint, modifier = Modifier.size(20.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(troubleTitle(trouble), style = Apple.type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = Apple.colors.label, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text(stringResource(R.string.trouble_see), style = Apple.type.subhead, color = Apple.colors.secondaryLabel)
-        }
-        Icon(Icons.Rounded.ChevronRight, null, tint = Apple.colors.tertiaryLabel, modifier = Modifier.size(22.dp))
-    }
-    if (open) TroubleSheet(trouble, port, onDismiss = { open = false }, onSearch = { open = false; onSearch() })
-}
-
-private data class TroubleLook(val icon: androidx.compose.ui.graphics.vector.ImageVector, val tint: Color)
-
-@Composable
-private fun Trouble.look(): TroubleLook = when (this) {
-    is Trouble.NoNetwork -> TroubleLook(Icons.Rounded.WifiOff, Color(0xFFFF9500))
-    is Trouble.NoBridge, is Trouble.BridgeStopped -> TroubleLook(Icons.Rounded.Cable, Color(0xFFFF9500))
-    is Trouble.Silent -> TroubleLook(Icons.Filled.DesktopMac, Color(0xFFFF9500))
-    is Trouble.CiderClosed -> TroubleLook(Icons.Rounded.MusicOff, Apple.colors.accent)
-}
-
-@Composable
-private fun troubleTitle(trouble: Trouble): String = when (trouble) {
-    is Trouble.NoNetwork -> stringResource(R.string.trouble_network_title)
-    is Trouble.NoBridge -> stringResource(R.string.trouble_bridge_title)
-    is Trouble.BridgeStopped -> stringResource(R.string.trouble_stopped_title)
-    is Trouble.Silent -> stringResource(R.string.trouble_silent_title)
-    is Trouble.CiderClosed -> stringResource(R.string.trouble_cider_title)
-}
-
-/**
- * Qué falla, como la hoja de Acerca de: cabecera con "Listo", icono grande en círculo, título y una frase; luego
- * las comprobaciones (red local → puente → Cider, con ✓/✗/○), "Qué hacer" en pasos numerados y las acciones.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TroubleSheet(trouble: Trouble, port: Int, onDismiss: () -> Unit, onSearch: () -> Unit) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    fun close(then: () -> Unit = {}) { scope.launch { state.hide() }.invokeOnCompletion { onDismiss(); then() } }
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    val context = LocalContext.current
-    val bridgeUrl = stringResource(R.string.pairing_bridge_url)
-    val look = trouble.look()
-    val subtitle = when (trouble) {
-        is Trouble.NoNetwork -> stringResource(R.string.trouble_network_body)
-        is Trouble.NoBridge -> stringResource(R.string.trouble_bridge_body, port)
-        is Trouble.BridgeStopped -> stringResource(R.string.trouble_stopped_body, trouble.ip, port)
-        is Trouble.Silent -> stringResource(R.string.trouble_silent_body, trouble.ip, port)
-        is Trouble.CiderClosed -> stringResource(R.string.trouble_cider_body, trouble.ip)
-    }
-    val todo = when (trouble) {
-        is Trouble.NoNetwork -> listOf(stringResource(R.string.trouble_do_wifi), stringResource(R.string.trouble_do_same_network))
-        is Trouble.NoBridge -> listOf(stringResource(R.string.trouble_do_install), stringResource(R.string.trouble_do_same_network), stringResource(R.string.trouble_do_firewall, port))
-        is Trouble.BridgeStopped -> listOf(stringResource(R.string.trouble_do_install), stringResource(R.string.trouble_do_restart))
-        is Trouble.Silent -> listOf(stringResource(R.string.trouble_do_address, trouble.ip), stringResource(R.string.trouble_do_on), stringResource(R.string.trouble_do_firewall, port))
-        is Trouble.CiderClosed -> listOf(stringResource(R.string.trouble_do_open_cider), stringResource(R.string.trouble_do_api), stringResource(R.string.trouble_do_search))
-    }
-    val steps = when (trouble) {
-        is Trouble.NoNetwork -> listOf(Step.Failed, Step.Unknown, Step.Unknown)
-        is Trouble.CiderClosed -> listOf(Step.Ok, Step.Ok, Step.Failed)
-        else -> listOf(Step.Ok, Step.Failed, Step.Unknown)
-    }
-    val labels = listOf(
-        stringResource(R.string.trouble_step_network),
-        stringResource(R.string.trouble_step_bridge, port),
-        stringResource(R.string.trouble_step_cider),
-    )
-    ModalBottomSheet(
-        onDismissRequest = onDismiss, sheetState = state,
-        modifier = Modifier.statusBarsPadding().padding(top = 10.dp),
-        containerColor = if (Apple.colors.isDark) SheetDark else Apple.colors.groupedBackground,
-        shape = RoundedCornerShape(topStart = 38.dp, topEnd = 38.dp),
-        dragHandle = null,
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp)) {
-                Text(stringResource(R.string.trouble_sheet_title), style = Apple.type.headline, color = Apple.colors.label, modifier = Modifier.align(Alignment.Center))
-                Text(
-                    stringResource(R.string.action_done), style = Apple.type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
-                    color = Apple.colors.accentText,
-                    modifier = Modifier.align(Alignment.CenterEnd).clip(CircleShape)
-                        .background(if (Apple.colors.isDark) CardDark else Color.White)
-                        .border(0.5.dp, Apple.colors.circleBorder, CircleShape)
-                        .combinedClickableCompat(onClick = { close() }).semantics { role = Role.Button }
-                        .padding(horizontal = 16.dp, vertical = 9.dp),
-                )
-            }
-            Column(
-                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding()
-                    .padding(horizontal = 20.dp).padding(bottom = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Spacer(Modifier.height(28.dp))
-                Box(Modifier.size(80.dp).clip(CircleShape).background(look.tint.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                    Icon(look.icon, null, tint = look.tint, modifier = Modifier.size(40.dp))
-                }
-                Spacer(Modifier.height(14.dp))
-                Text(troubleTitle(trouble), style = Apple.type.title2, color = Apple.colors.label, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(6.dp))
-                Text(subtitle, style = Apple.type.body, color = Apple.colors.secondaryLabel, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 8.dp))
-                Spacer(Modifier.height(32.dp))
-                Column(Modifier.widthIn(max = 560.dp)) {
-                    SectionHeader(stringResource(R.string.trouble_checks))
-                    SettingsGroup {
-                        steps.zip(labels).forEachIndexed { i, (step, label) ->
-                            if (i > 0) SettingsSeparator(start = 52.dp)
-                            StepRow(step, label)
-                        }
-                    }
-                    Spacer(Modifier.height(28.dp))
-                    SectionHeader(stringResource(R.string.trouble_todo))
-                    SettingsGroup {
-                        todo.forEachIndexed { i, text ->
-                            if (i > 0) SettingsSeparator(start = 52.dp)
-                            TodoRow(i + 1, text)
-                        }
-                    }
-                    if (trouble.vpn) SettingsFooter(stringResource(R.string.trouble_vpn))
-                    Spacer(Modifier.height(28.dp))
-                    SettingsGroup {
-                        when (trouble) {
-                            is Trouble.NoNetwork -> SettingsLink(Icons.Rounded.Wifi, stringResource(R.string.trouble_wifi_settings)) {
-                                val intent = if (android.os.Build.VERSION.SDK_INT >= 29) android.content.Intent(android.provider.Settings.Panel.ACTION_WIFI)
-                                else android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)
-                                runCatching { context.startActivity(intent) }
-                            }
-                            is Trouble.CiderClosed -> Unit
-                            else -> {
-                                SettingsLink(Icons.Rounded.Cable, stringResource(R.string.pairing_bridge_action)) { uriHandler.openUri(bridgeUrl) }
-                            }
-                        }
-                        if (trouble !is Trouble.CiderClosed) SettingsSeparator()
-                        SettingsLink(Icons.Rounded.Refresh, stringResource(R.string.pairing_search_again)) { close(onSearch) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Título de sección agrupada de iOS: texto pequeño gris sobre la tarjeta. */
-@Composable
-private fun SectionHeader(text: String) {
-    Text(text, style = Apple.type.footnote, color = Apple.colors.secondaryLabel, modifier = Modifier.padding(start = 16.dp, bottom = 7.dp))
-}
-
-@Composable
-private fun StepRow(step: Step, label: String) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        val (icon, tint) = when (step) {
-            Step.Ok -> Icons.Rounded.CheckCircle to Color(0xFF34C759)
-            Step.Failed -> Icons.Rounded.Cancel to Color(0xFFFF3B30)
-            Step.Unknown -> Icons.Rounded.RadioButtonUnchecked to Apple.colors.tertiaryLabel
-        }
-        Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
-        Text(label, style = Apple.type.body, color = if (step == Step.Unknown) Apple.colors.tertiaryLabel else Apple.colors.label)
-    }
-}
-
-@Composable
-private fun TodoRow(n: Int, text: String) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(Modifier.size(22.dp).clip(CircleShape).background(Apple.colors.accent), contentAlignment = Alignment.Center) {
-            Text(n.toString(), style = Apple.type.footnote.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = Color.White)
-        }
-        Text(text, style = Apple.type.body, color = Apple.colors.label)
-    }
 }

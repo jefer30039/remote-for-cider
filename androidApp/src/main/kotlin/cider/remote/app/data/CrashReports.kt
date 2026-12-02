@@ -39,15 +39,31 @@ object CrashReports {
         File(context.filesDir, FileName).delete()
     }
 
-    /** Página de "nuevo issue" de GitHub con el título y el informe rellenos. */
+    /**
+     * Página de "nuevo issue" de GitHub con el título y el informe rellenos. GitHub rechaza direcciones de más de
+     * ~8 KB y la traza codificada crece (saltos y espacios ×3): se recorta el informe hasta que quepa en
+     * [MaxUrl] (aviso de la sesión de iOS); "Copiar el informe" lleva el texto entero. `Uri.encode` codifica el
+     * "+" como %2B (si no, GitHub lo leería como espacio).
+     */
     fun issueUrl(report: String): String {
         val title = "Crash: " + (report.lineSequence().firstOrNull { it.startsWith("Error: ") }?.removePrefix("Error: ")?.take(80) ?: "app closed")
-        val body = "<!-- Describe qué estabas haciendo / what were you doing? -->\n\n\n```\n$report\n```\n"
-        return Uri.parse(UpdateChecker.REPO_URL + "/issues/new").buildUpon()
-            .appendQueryParameter("title", title)
-            .appendQueryParameter("body", body)
-            .build().toString()
+        fun url(text: String): String {
+            val body = "<!-- Describe qué estabas haciendo / what were you doing? -->\n\n\n```\n$text\n```\n"
+            return Uri.parse(UpdateChecker.REPO_URL + "/issues/new").buildUpon()
+                .appendQueryParameter("title", title)
+                .appendQueryParameter("body", body)
+                .build().toString()
+        }
+        var text = report
+        var result = url(text)
+        while (result.length > MaxUrl && text.length > 200) {
+            text = text.take((text.length * 0.85).toInt()).trimEnd() + "\n…"
+            result = url(text)
+        }
+        return result
     }
+
+    private const val MaxUrl = 7_000
 
     private fun report(context: Context, thread: Thread, error: Throwable): String {
         val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()

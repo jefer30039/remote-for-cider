@@ -88,6 +88,7 @@ fun ConnectionMenu(host: String, onForget: () -> Unit, expanded: Boolean, onDism
             MenuIcons.Search, stringResource(R.string.connection_find),
             color = if (searching) Apple.colors.secondaryLabel else Apple.colors.label, enabled = !searching,
         ) { onDismiss(); session.searchNow() }
+        MenuRow(MenuIcons.Search, stringResource(R.string.connection_diagnose)) { onDismiss(); ConnectionDoctor.open = true }
         MenuRow(MenuIcons.Address, stringResource(R.string.connection_change_address)) { onDismiss(); editing = true }
         MenuRow(MenuIcons.Unlink, stringResource(R.string.connection_forget)) { onDismiss(); onForget() }
         updateStatus.update?.let { update ->

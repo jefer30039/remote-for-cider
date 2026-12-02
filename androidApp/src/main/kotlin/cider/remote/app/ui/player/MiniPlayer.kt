@@ -285,11 +285,22 @@ private fun rememberMiniStatus(state: PlayerState, onOpen: () -> Unit): MiniStat
     // Al volver a la app el socket tarda un momento en reconectar y el enlace pasa por "sin conexión":
     // solo se enseña si dura más de 3 s (antes parpadeaba "No se puede conectar con Cider" cada vez).
     val linkOffline = state.link is Link.Offline
-    val offline by androidx.compose.runtime.produceState(false, linkOffline) {
-        if (linkOffline) { kotlinx.coroutines.delay(3000); value = true } else value = false
+    // "Conectando…" que no acaba (la dirección guardada no existe en esta red, p. ej. fuera de casa): a los 8 s
+    // cuenta como sin conexión, para que se pueda tocar y ver qué falla.
+    // Cuenta el tiempo sin conexión de seguido: al reintentar, el enlace alterna entre "conectando" y "sin conexión"
+    // y con esos dos como clave el contador volvía a empezar en cada intento.
+    val linkDown = linkOffline || state.link == Link.Connecting
+    val offlineNow by androidx.compose.runtime.rememberUpdatedState(linkOffline)
+    val offline by androidx.compose.runtime.produceState(false, linkDown) {
+        if (!linkDown) { value = false; return@produceState }
+        kotlinx.coroutines.delay(3000)
+        if (!offlineNow) kotlinx.coroutines.delay(5000)
+        value = true
     }
     val offlineTitle = stringResource(R.string.status_offline)
-    val offlineSubtitle = stringResource(if (searching) R.string.status_searching_network else R.string.status_tap_to_search)
+    val offlineSubtitle = stringResource(if (searching) R.string.status_searching_network else R.string.status_tap_to_diagnose)
+    // Sin conexión, tocarlo abre el diagnóstico (que además busca el PC en la red).
+    val diagnose = { session.searchNow(); cider.remote.app.ui.components.ConnectionDoctor.open = true }
     return when {
         track != null -> MiniStatus(
             track.name,
@@ -298,9 +309,9 @@ private fun rememberMiniStatus(state: PlayerState, onOpen: () -> Unit): MiniStat
                 state.link == Link.Connecting -> stringResource(R.string.status_connecting)
                 else -> track.artistName
             },
-            null, active = !offline, onTap = onOpen,
+            null, active = !offline, onTap = if (offline) diagnose else onOpen,
         )
-        offline -> MiniStatus(offlineTitle, offlineSubtitle, Icons.Filled.WifiOff, active = false, onTap = { session.searchNow() })
+        offline -> MiniStatus(offlineTitle, offlineSubtitle, Icons.Filled.WifiOff, active = false, onTap = diagnose)
         state.link == Link.Connecting || linkOffline -> MiniStatus(stringResource(R.string.status_connecting), null, Icons.Filled.MusicNote, active = false, onTap = {})
         else -> MiniStatus(stringResource(R.string.status_not_playing), null, Icons.Filled.MusicNote, active = false, onTap = {})
     }
