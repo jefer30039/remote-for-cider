@@ -351,9 +351,5 @@
     <string name="look_option_full">Full</string>
     <string name="look_option_performance">Performance</string>
     <string name="look_suggested_tag">Suggested</string>
-    <string name="look_suggested_by">Suggested based on your device: %1$s.</string>
-    <string name="look_spec_android">Android %1$s</string>
-    <string name="look_spec_ram">%1$d GB of RAM</string>
-    <string name="look_spec_cpu">a %1$s GHz processor</string>
-    <string name="look_spec_and">" and "</string>
+    <string name="look_suggested_by">Suggested based on your device\'s features.</string>
 </resources>

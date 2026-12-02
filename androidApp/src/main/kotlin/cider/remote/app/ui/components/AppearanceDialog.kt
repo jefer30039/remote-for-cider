@@ -131,10 +131,10 @@ fun AppearanceDialog(backdrop: Backdrop?) {
                 LookOption(ConnectionIcons.RowLookPerformance, stringResource(R.string.look_option_performance), LookMode.Performance, mode, content, accent)
             }
             Spacer(Modifier.height(8.dp))
-            // Pie como el de las listas agrupadas de iOS: por qué se sugiere ese modo (los datos que mira Appearance.suggest)
-            // y dónde cambiarlo. Pedido por el usuario: "sugerido según las características de tu dispositivo".
+            // Pie como el de las listas agrupadas de iOS: de dónde sale la sugerencia, en una frase (el usuario no quiso
+            // desglosar Android, RAM y procesador) y dónde cambiarlo.
             BasicText(
-                lookFootnote(), plus.fillMaxWidth().padding(horizontal = 16.dp),
+                stringResource(R.string.look_suggested_by) + " " + stringResource(R.string.look_change_later), plus.fillMaxWidth().padding(horizontal = 16.dp),
                 style = Apple.type.footnote.copy(color = content.copy(alpha = 0.55f)),
             )
             Spacer(Modifier.height(20.dp))
@@ -143,24 +143,6 @@ fun AppearanceDialog(backdrop: Backdrop?) {
             }
         }
     }
-}
-
-/** "Sugerido según tu dispositivo: Android 16, 12 GB de RAM y procesador de 3,2 GHz. Puedes cambiarlo…" (lo que se sepa). */
-@Composable
-private fun lookFootnote(): String {
-    val parts = buildList {
-        Appearance.androidVersion.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.look_spec_android, it)) }
-        Appearance.ramGb.takeIf { it > 0 }?.let { add(stringResource(R.string.look_spec_ram, it)) }
-        Appearance.cpuGhz.takeIf { it > 0 }?.let { add(stringResource(R.string.look_spec_cpu, String.format(java.util.Locale.getDefault(), "%.1f", it))) }
-    }
-    val and = stringResource(R.string.look_spec_and)
-    val list = when (parts.size) {
-        0 -> null
-        1 -> parts[0]
-        else -> parts.dropLast(1).joinToString(", ") + and + parts.last()
-    }
-    val why = list?.let { stringResource(R.string.look_suggested_by, it) } ?: stringResource(R.string.look_suggested_this)
-    return why + " " + stringResource(R.string.look_change_later)
 }
 
 /** Fila de una opción: icono, nombre, "Sugerido" si es la del dispositivo y ✓ si es la elegida. Tocarla la prueba en vivo. */
