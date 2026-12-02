@@ -202,12 +202,12 @@ private val Red = Color(0xFFFF3B30)
 
 @Composable
 private fun Trouble.look(): TroubleLook = when (this) {
-    is Trouble.NoNetwork -> TroubleLook(Icons.Rounded.WifiOff, Orange)
-    is Trouble.NoBridge, is Trouble.BridgeStopped -> TroubleLook(Icons.Rounded.Cable, Orange)
-    is Trouble.Silent, is Trouble.NotHere -> TroubleLook(Icons.Filled.DesktopMac, Orange)
-    is Trouble.CiderClosed -> TroubleLook(Icons.Rounded.MusicOff, Apple.colors.accent)
-    is Trouble.Rejected -> TroubleLook(Icons.Rounded.Key, Orange)
-    is Trouble.Moved, is Trouble.Working -> TroubleLook(Icons.Rounded.CheckCircle, Green)
+    is Trouble.NoNetwork -> TroubleLook(ConnectionIcons.NoNetwork, Orange)
+    is Trouble.NoBridge, is Trouble.BridgeStopped -> TroubleLook(ConnectionIcons.Bridge, Orange)
+    is Trouble.Silent, is Trouble.NotHere -> TroubleLook(ConnectionIcons.Computer, Orange)
+    is Trouble.CiderClosed -> TroubleLook(ConnectionIcons.CiderClosed, Apple.colors.accent)
+    is Trouble.Rejected -> TroubleLook(ConnectionIcons.Key, Orange)
+    is Trouble.Moved, is Trouble.Working -> TroubleLook(ConnectionIcons.Working, Green)
 }
 
 @Composable
@@ -350,7 +350,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.TroubleContent(troubl
             SettingsGroup {
                 when (trouble) {
                     is Trouble.NoNetwork -> {
-                        SettingsLink(Icons.Rounded.Wifi, stringResource(R.string.trouble_wifi_settings)) {
+                        SettingsLink(ConnectionIcons.RowWifi, stringResource(R.string.trouble_wifi_settings)) {
                             val intent = if (android.os.Build.VERSION.SDK_INT >= 29) android.content.Intent(android.provider.Settings.Panel.ACTION_WIFI)
                             else android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)
                             runCatching { context.startActivity(intent) }
@@ -358,16 +358,16 @@ private fun androidx.compose.foundation.layout.ColumnScope.TroubleContent(troubl
                         SettingsSeparator()
                     }
                     is Trouble.NoBridge, is Trouble.BridgeStopped, is Trouble.Silent -> {
-                        SettingsLink(Icons.Rounded.Cable, stringResource(R.string.pairing_bridge_action)) { uriHandler.openUri(bridgeUrl) }
+                        SettingsLink(ConnectionIcons.RowPlug, stringResource(R.string.pairing_bridge_action)) { uriHandler.openUri(bridgeUrl) }
                         SettingsSeparator()
                     }
                     is Trouble.Rejected -> if (onRepair != null) {
-                        SettingsLink(Icons.Rounded.Key, stringResource(R.string.trouble_repair_action), onRepair)
+                        SettingsLink(ConnectionIcons.RowKey, stringResource(R.string.trouble_repair_action), onRepair)
                         SettingsSeparator()
                     }
                     else -> Unit
                 }
-                SettingsLink(Icons.Rounded.Refresh, stringResource(if (trouble is Trouble.Working || trouble is Trouble.Moved) R.string.trouble_check_again else R.string.pairing_search_again), onSearch)
+                SettingsLink(ConnectionIcons.RowRefresh, stringResource(if (trouble is Trouble.Working || trouble is Trouble.Moved) R.string.trouble_check_again else R.string.pairing_search_again), onSearch)
             }
         }
     }
@@ -388,7 +388,7 @@ private fun StepRow(step: Step, label: String) {
         val (icon, tint) = when (step) {
             Step.Ok -> Icons.Rounded.CheckCircle to Green
             Step.Failed -> Icons.Rounded.Cancel to Red
-            Step.Unknown -> Icons.Rounded.RadioButtonUnchecked to Apple.colors.tertiaryLabel
+            Step.Unknown -> ConnectionIcons.Unknown to Apple.colors.tertiaryLabel
         }
         Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
         Text(label, style = Apple.type.body, color = if (step == Step.Unknown) Apple.colors.tertiaryLabel else Apple.colors.label)

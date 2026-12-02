@@ -98,3 +98,56 @@ object MenuIcons {
     val Laptop: ImageVector by lazy { icon("Laptop", "M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z", "M20.054 15.987H3.946") }
 
 }
+
+/**
+ * Iconos de la hoja de conexión (pedido del usuario el 2026-12-02: que no parezcan de Android; en iOS la misma hoja
+ * usa SF Symbols). Lucide como en los menús: [hero] con su trazo de 2 para el icono grande de 40 dp (a 1,5 se veía
+ * débil) y [row] a 1,5 para las filas de acciones. Donde Lucide no tiene el icono se dibuja al estilo de SF Symbols.
+ */
+object ConnectionIcons {
+    private fun icon(name: String, stroke: Float, paths: List<String>, slash: Boolean = false): ImageVector =
+        ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+            fun path(d: String) = addPath(
+                pathData = addPathNodes(d), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = stroke,
+                strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+            )
+            if (slash) {
+                // Como los tachados de SF Symbols: la barra deja un hueco en el dibujo de debajo. El recorte quita la
+                // franja |y − x| < 2,6 (≈ 1,8 a cada lado en perpendicular: medio trazo + 0,8 de hueco; con 3,4 se
+                // comía media nota).
+                addGroup(clipPathData = addPathNodes("M2.6 0H24V21.4Z M0 2.6V24H21.4Z"))
+                paths.forEach(::path)
+                clearGroup()
+                path("m2 2 20 20")
+            } else paths.forEach(::path)
+        }.build()
+
+    private val wifiOff = listOf("M12 20h.01", "M8.5 16.429a5 5 0 0 1 7 0", "M5 12.859a10 10 0 0 1 5.17-2.69", "M19 12.859a10 10 0 0 0-2.007-1.523", "M2 8.82a15 15 0 0 1 4.177-2.643", "M22 8.82a15 15 0 0 0-11.288-3.764", "m2 2 20 20")
+    private val unplug = listOf("m19 5 3-3", "m2 22 3-3", "M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z", "M7.5 13.5 10 11", "M10.5 16.5 13 14", "m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z")
+    private val laptop = listOf("M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z", "M20.054 15.987H3.946")
+    /** Lucide «music-2»: una sola nota, como `music.note` (la de dos notas quedaba cortada por la barra). */
+    private val music = listOf("m19 6-5.2-3.9a.5.5 0 0 0-.8.4V18", "M5 18a4 4 0 1 0 8 0a4 4 0 1 0 -8 0")
+    private val keyRound = listOf("M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z", "M16 7.5a.5.5 0 1 0 1 0a.5.5 0 1 0 -1 0")
+    private val circleCheck = listOf("M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0", "m9 12 2 2 4-4")
+
+    /** Lucide «wifi-off» (SF `wifi.slash`). */
+    val NoNetwork by lazy { icon("NoNetwork", 2f, wifiOff) }
+    /** Lucide «unplug» (SF `cable.connector`): el puente. */
+    val Bridge by lazy { icon("Bridge", 2f, unplug) }
+    /** Lucide «laptop», el mismo equipo que la hoja de reproducción (SF `desktopcomputer` en iOS). */
+    val Computer by lazy { icon("Computer", 2f, laptop) }
+    /** Lucide no tiene «music-off»: su «music-2» con barra y hueco, al estilo de SF `music.note.slash`. */
+    val CiderClosed by lazy { icon("CiderClosed", 2f, music, slash = true) }
+    /** Lucide «key-round» (SF `key.fill`). */
+    val Key by lazy { icon("Key", 2f, keyRound) }
+    /** Lucide «circle-check» (SF `checkmark.circle`). */
+    val Working by lazy { icon("Working", 2f, circleCheck) }
+
+    /** Filas de acciones, a 1,5 como los menús. */
+    val RowWifi by lazy { icon("RowWifi", 1.5f, listOf("M12 20h.01", "M2 8.82a15 15 0 0 1 20 0", "M5 12.859a10 10 0 0 1 14 0", "M8.5 16.429a5 5 0 0 1 7 0")) }
+    val RowPlug by lazy { icon("RowPlug", 1.5f, listOf("M12 22v-5", "M15 8V2", "M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z", "M9 8V2")) }
+    val RowKey by lazy { icon("RowKey", 1.5f, keyRound) }
+    val RowRefresh by lazy { icon("RowRefresh", 1.5f, listOf("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5", "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5")) }
+    /** Lucide «circle»: paso sin comprobar (antes el anillo grueso de Material). */
+    val Unknown by lazy { icon("Unknown", 1.5f, listOf("M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0")) }
+}

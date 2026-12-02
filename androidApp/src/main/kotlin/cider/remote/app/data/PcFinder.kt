@@ -71,14 +71,19 @@ class PcFinder(private val context: Context, private val http: HttpClient) {
         if (candidates.isEmpty()) return ScanResult(null, null, localNetwork = false)
         val found = CompletableDeferred<String>()
         var bridgeOnly: String? = null
+        val lan = lanNetwork()
         withTimeoutOrNull(budgetMs) {
             coroutineScope {
                 val gate = Semaphore(48)
                 val jobs = candidates.map { ip ->
                     launch {
                         gate.withPermit {
-                            if (found.isCompleted || tcp(ip, port) != Tcp.Open) return@withPermit
-                            if (isCider(ip, port, null)) found.complete(ip) else if (bridgeOnly == null) bridgeOnly = ip
+                            if (found.isCompleted) return@withPermit
+                            when (probe(ip, port, lan = lan)) {
+                                Probe.Cider -> found.complete(ip)
+                                Probe.BridgeOnly -> if (bridgeOnly == null) bridgeOnly = ip
+                                else -> Unit
+                            }
                         }
                     }
                 }
@@ -95,10 +100,12 @@ class PcFinder(private val context: Context, private val http: HttpClient) {
     }
 
     /** Qué pasa en una dirección concreta (la escrita a mano cuando falla el emparejamiento). */
-    suspend fun check(ip: String, port: Int): HostCheck = when (tcp(ip, port, timeoutMs = 2_000)) {
-        Tcp.Refused -> HostCheck.BridgeStopped
-        Tcp.Silent -> HostCheck.Silent
-        Tcp.Open -> if (isCider(ip, port, null)) HostCheck.Cider else HostCheck.CiderClosed
+    suspend fun check(ip: String, port: Int): HostCheck = when (probe(ip, port, connectMs = 2_000, lan = lanNetwork()?.takeIf { onLan(it, ip) })) {
+        Probe.Cider -> HostCheck.Cider
+        Probe.BridgeOnly -> HostCheck.CiderClosed
+        Probe.Refused -> HostCheck.BridgeStopped
+        // Algo que no es el puente (otro servicio en ese puerto) o nada: para quien usa la app, "no responde".
+        Probe.Other, Probe.Silent -> HostCheck.Silent
     }
 
     /** Si el dispositivo tiene alguna red local (Wi-Fi, Ethernet, hotspot o anclaje) donde buscar. */
@@ -121,19 +128,83 @@ class PcFinder(private val context: Context, private val http: HttpClient) {
         return cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
     }
 
-    private enum class Tcp { Open, Refused, Silent }
+    private enum class Probe { Cider, BridgeOnly, Other, Refused, Silent }
 
-    private suspend fun tcp(ip: String, port: Int, timeoutMs: Int = 600): Tcp = withContext(Dispatchers.IO) {
+    /**
+     * La Wi-Fi o Ethernet de verdad (no la VPN). Las sondas de la red local salen por ella: con Tailscale activo, la
+     * conexión de la app a cualquier dirección pasaba por la VPN, que la aceptaba y la cerraba al momento (lo mismo que
+     * el puente con Cider cerrado): en una Wi-Fi ajena salían "puentes" en 10.202.202.87, 10.202.201.113… que desde
+     * el propio teléfono no existían ("No route to host"). 2026-12-02.
+     */
+    @Suppress("DEPRECATION")
+    private fun lanNetwork(): android.net.Network? {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return null
+        return cm.allNetworks.firstOrNull { n ->
+            val c = cm.getNetworkCapabilities(n) ?: return@firstOrNull false
+            !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+        }
+    }
+
+    /** Si [ip] está en la subred de [network] (una dirección escrita a mano de la Wi-Fi sale por ella; la de Tailscale, por la VPN). */
+    private fun onLan(network: android.net.Network, ip: String): Boolean = runCatching {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val target = java.net.InetAddress.getByName(ip) as? Inet4Address ?: return false
+        cm.getLinkProperties(network)?.linkAddresses.orEmpty().any { la ->
+            val own = la.address as? Inet4Address ?: return@any false
+            val prefix = la.prefixLength
+            val mask = if (prefix == 0) 0L else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
+            (own.toLong() and mask) == (target.toLong() and mask)
+        }
+    }.getOrDefault(false)
+
+    /**
+     * Qué hay en [ip]:[port], con un socket a mano (petición HTTP/1.0 a `/api/v2/client/info` sin token):
+     * - Cider: contesta pidiendo el token (`UNAUTHORIZED_APP_TOKEN`) o con su información (`framework`).
+     * - BridgeOnly: acepta y **cierra sin contestar nada** (EOF o reinicio): es lo que hace el puente (socat o
+     *   portproxy de Windows) cuando no hay nada en 127.0.0.1:10767, o sea Cider cerrado.
+     * - Other: contesta otra cosa o acepta y se queda callado. Antes contaba como "puente" cualquier cosa que
+     *   aceptara la conexión, y en una Wi-Fi ajena salió "el puente funciona en 10.202.202.134" (2026-12-02).
+     * - Refused: la máquina rechaza el puerto. Silent: no hay respuesta a la conexión.
+     */
+    private suspend fun probe(ip: String, port: Int, connectMs: Int = 600, lan: android.net.Network? = null): Probe = withContext(Dispatchers.IO) {
+        val socket = lan?.let { runCatching { it.socketFactory.createSocket() }.getOrNull() } ?: Socket()
         try {
-            Socket().use { it.connect(InetSocketAddress(ip, port), timeoutMs) }
-            Tcp.Open
-        } catch (e: ConnectException) {
-            // "ECONNREFUSED": la máquina existe y nadie escucha en el puerto. Sin ruta o inalcanzable: como el silencio.
-            if (e.message?.contains("refused", ignoreCase = true) == true) Tcp.Refused else Tcp.Silent
-        } catch (_: SocketTimeoutException) {
-            Tcp.Silent
-        } catch (_: java.io.IOException) {
-            Tcp.Silent
+            try {
+                socket.connect(InetSocketAddress(ip, port), connectMs)
+            } catch (e: ConnectException) {
+                return@withContext if (e.message?.contains("refused", ignoreCase = true) == true) Probe.Refused else Probe.Silent
+            } catch (_: java.io.IOException) {
+                return@withContext Probe.Silent
+            }
+            try {
+                socket.soTimeout = 1_500
+                socket.getOutputStream().apply {
+                    write("GET /api/v2/client/info HTTP/1.0\r\nHost: $ip\r\n\r\n".toByteArray())
+                    flush()
+                }
+                val input = socket.getInputStream()
+                val buffer = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(1024)
+                while (buffer.size() < 8_192) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    buffer.write(chunk, 0, n)
+                }
+                val text = buffer.toString(Charsets.UTF_8.name())
+                when {
+                    text.isEmpty() -> Probe.BridgeOnly
+                    "UNAUTHORIZED_APP_TOKEN" in text || "\"framework\"" in text -> Probe.Cider
+                    else -> Probe.Other
+                }
+            } catch (_: SocketTimeoutException) {
+                Probe.Other
+            } catch (_: java.io.IOException) {
+                // Reinicio de la conexión justo después de aceptarla: el puente sin Cider detrás.
+                Probe.BridgeOnly
+            }
+        } finally {
+            runCatching { socket.close() }
         }
     }
 
@@ -180,8 +251,12 @@ class PcFinder(private val context: Context, private val http: HttpClient) {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val network = cm?.activeNetwork
         val caps = network?.let { cm.getNetworkCapabilities(it) }
-        if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
+        // Con una VPN activa (Tailscale…), la red activa es la de la VPN aunque diga también Wi-Fi: sus direcciones
+        // (100.x/32 en Tailscale) no son la red de casa y al probar sus vecinas apareció un "puente" falso en
+        // 100.126.221.78 (2026-12-02). La Wi-Fi de verdad llega por las interfaces de abajo.
+        if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true && (
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true)
         ) {
             cm.getLinkProperties(network)?.linkAddresses?.filter { it.address is Inet4Address }
                 ?.forEach { subnets += it.address.toLong() to it.prefixLength }
