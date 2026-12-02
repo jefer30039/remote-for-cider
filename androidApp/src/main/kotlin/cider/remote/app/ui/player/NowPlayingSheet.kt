@@ -1046,6 +1046,7 @@ private fun GlassCircle(icon: ImageVector, description: String, tint: Color = Pr
 
 @Composable
 private fun Progress(remote: CiderRemote, state: PlayerState) {
+    if (state.track?.isLive == true) return LiveProgress()
     val progress = state.progress
     var position by remember { mutableDoubleStateOf(progress.positionNow()) }
     var dragging by remember { mutableStateOf<Float?>(null) }
@@ -1121,10 +1122,44 @@ private fun Progress(remote: CiderRemote, state: PlayerState) {
     }
 }
 
+/**
+ * Radio en directo, como Apple Music (captura del usuario del 2026-12-02): en lugar de la barra, "LIVE" en el centro
+ * con la pista a cada lado desvaneciéndose hacia el texto, y sin tiempos. Ocupa lo mismo que [Progress] para que los
+ * controles no se muevan.
+ */
+@Composable
+private fun LiveProgress() {
+    val tint = LocalSheetTint.current
+    Row(Modifier.fillMaxWidth().height(44.dp).plusBlend(), verticalAlignment = Alignment.CenterVertically) {
+        // Medido en la captura: pista sólida hasta algo menos de la mitad de cada lado, transparente a ~15 dp del texto.
+        Box(Modifier.weight(1f).height(7.dp).clip(CircleShape).background(Brush.horizontalGradient(0.45f to tint.track, 1f to Color.Transparent)))
+        Text(
+            stringResource(R.string.playback_live),
+            style = Apple.type.subhead.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp),
+            color = tint.icon, maxLines = 1, modifier = Modifier.padding(horizontal = 15.dp),
+        )
+        Box(Modifier.weight(1f).height(7.dp).clip(CircleShape).background(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to tint.track)))
+    }
+    // El hueco de los tiempos (mismo estilo y mismo recorte que en [Progress]).
+    Box(Modifier.fillMaxWidth().layout { m, c ->
+        val p = m.measure(c); val up = 8.5.dp.roundToPx()
+        layout(p.width, (p.height - up).coerceAtLeast(0)) { p.place(0, -up) }
+    }) {
+        Text("0", style = Apple.type.caption.copy(fontWeight = FontWeight.Medium).tabular(), color = Color.Transparent)
+    }
+}
+
 private fun androidx.compose.ui.text.TextStyle.tabular() = copy(fontFeatureSettings = "tnum")
 
 @Composable
 private fun Transport(remote: CiderRemote, state: PlayerState, compact: Boolean = false) {
+    // Radio en directo: solo detener (Apple Music), en el sitio de la pausa.
+    if (state.track?.isLive == true) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (compact) PlayPause(remote, state, 40.dp, 64.dp) else PlayPause(remote, state, 46.dp)
+        }
+        return
+    }
     if (compact) {
         // iPad: aleatorio · anterior · play · siguiente · repetir a lo ancho de la columna.
         val dim = Color.White.copy(alpha = 0.45f)
@@ -1154,9 +1189,15 @@ private fun Transport(remote: CiderRemote, state: PlayerState, compact: Boolean 
 
 @Composable
 private fun PlayPause(remote: CiderRemote, state: PlayerState, size: Dp, touch: Dp = 80.dp) = GlyphButton(
-    if (state.isPlaying) AppleIcons.Pause else AppleIcons.Play,
-    stringResource(if (state.isPlaying) R.string.action_pause else R.string.action_play), size, touch, onClick = remote::togglePlay,
+    playIcon(state), stringResource(playLabel(state)), size, touch, onClick = remote::togglePlay,
 )
+
+/** Pausa, o detener con una radio en directo; reproducir si no suena. */
+internal fun playIcon(state: PlayerState): ImageVector =
+    if (!state.isPlaying) AppleIcons.Play else if (state.track?.isLive == true) AppleIcons.Stop else AppleIcons.Pause
+
+internal fun playLabel(state: PlayerState): Int =
+    if (!state.isPlaying) R.string.action_play else if (state.track?.isLive == true) R.string.action_stop else R.string.action_pause
 
 /** Anterior/siguiente de iOS 26: el glifo, a 46 dp, sale 42 × 29 dp; Apple lo dibuja 38 × 22. */
 private val SkipSquash = Offset(0.91f, 0.76f)

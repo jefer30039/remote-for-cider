@@ -54,6 +54,8 @@
     <!-- Reproducción -->
     <string name="action_open_now_playing">Open Now Playing</string>
     <string name="action_play">Play</string>
+    <string name="action_stop">Stop</string>
+    <string name="playback_live">LIVE</string>
     <string name="action_pause">Pause</string>
     <string name="action_next">Next</string>
     <string name="action_previous">Previous</string>

@@ -134,10 +134,12 @@ fun MiniPlayer(
         // Sin canción o sin conexión los botones se ven atenuados y no hacen nada (Apple Music).
         val buttons: () -> Color = if (status.active) primary else ({ primary().copy(alpha = 0.3f) })
         MiniButton(
-            if (state.isPlaying) AppleIcons.Pause else AppleIcons.Play,
-            stringResource(if (state.isPlaying) R.string.action_pause else R.string.action_play), size = 22.dp, tint = buttons,
+            playIcon(state), stringResource(playLabel(state)), size = 22.dp, tint = buttons,
             enabled = status.active, onClick = remote::togglePlay,
         )
+        // Radio en directo: no hay siguiente (atenuado, como sin canción).
+        val live = state.track?.isLive == true
+        val next: () -> Color = if (status.active && !live) primary else ({ primary().copy(alpha = 0.3f) })
         // Minimizado: el botón de siguiente se estrecha y desvanece.
         Box(
             Modifier.layout { measurable, constraints ->
@@ -146,7 +148,7 @@ fun MiniPlayer(
                 layout((placeable.width * (1f - compact().coerceIn(0f, 1f))).roundToInt(), placeable.height) { placeable.place(0, 0) }
             }.graphicsLayer { alpha = (1f - compact() * 2f).coerceIn(0f, 1f) },
         ) {
-            MiniButton(AppleIcons.Forward, stringResource(R.string.action_next), tint = buttons, enabled = status.active, onClick = remote::next)
+            MiniButton(AppleIcons.Forward, stringResource(R.string.action_next), tint = next, enabled = status.active && !live, onClick = remote::next)
         }
     }
 }
@@ -235,18 +237,19 @@ fun WideMiniPlayer(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Radio en directo: solo detener; lo demás atenuado y sin efecto.
+        val skip = on && state.track?.isLive != true
         val shuffle = state.shuffle
-        MiniButton(Icons.Filled.Shuffle, stringResource(R.string.action_shuffle), tint = { if (!on) off() else if (shuffle) accent else dim() }, size = 22.dp, enabled = on) { remote.toggleShuffle() }
-        MiniButton(AppleIcons.Backward, stringResource(R.string.action_previous), tint = main, size = 30.dp, enabled = on, onClick = remote::previous)
+        MiniButton(Icons.Filled.Shuffle, stringResource(R.string.action_shuffle), tint = { if (!skip) off() else if (shuffle) accent else dim() }, size = 22.dp, enabled = skip) { remote.toggleShuffle() }
+        MiniButton(AppleIcons.Backward, stringResource(R.string.action_previous), tint = if (skip) main else ({ off() }), size = 30.dp, enabled = skip, onClick = remote::previous)
         MiniButton(
-            if (state.isPlaying) AppleIcons.Pause else AppleIcons.Play,
-            stringResource(if (state.isPlaying) R.string.action_pause else R.string.action_play), tint = main, size = 26.dp, enabled = on, onClick = remote::togglePlay,
+            playIcon(state), stringResource(playLabel(state)), tint = main, size = 26.dp, enabled = on, onClick = remote::togglePlay,
         )
-        MiniButton(AppleIcons.Forward, stringResource(R.string.action_next), tint = main, size = 30.dp, enabled = on, onClick = remote::next)
+        MiniButton(AppleIcons.Forward, stringResource(R.string.action_next), tint = if (skip) main else ({ off() }), size = 30.dp, enabled = skip, onClick = remote::next)
         val repeat = state.repeat
         MiniButton(
             if (repeat == cider.remote.model.RepeatMode.One) Icons.Filled.RepeatOne else Icons.Filled.Repeat, stringResource(R.string.action_repeat),
-            tint = { if (!on) off() else if (repeat != cider.remote.model.RepeatMode.None) accent else dim() }, size = 22.dp, enabled = on,
+            tint = { if (!skip) off() else if (repeat != cider.remote.model.RepeatMode.None) accent else dim() }, size = 22.dp, enabled = skip,
         ) { remote.cycleRepeat() }
         Row(
             Modifier.weight(1f).padding(horizontal = 10.dp).clip(RoundedCornerShape(8.dp))

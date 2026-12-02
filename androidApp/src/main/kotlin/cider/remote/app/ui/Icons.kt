@@ -143,6 +143,23 @@ object AppleIcons {
         }.build()
     }
 
+    /**
+     * `stop.fill`: cuadrado redondeado de la radio en directo. En la captura de Apple Music del usuario
+     * (2026-12-02) mide lo mismo de alto que la pausa (20 de 24) con esquinas de ~2,4.
+     */
+    val Stop: ImageVector by lazy {
+        ImageVector.Builder("Stop", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                val l = 2.6f; val r = 21.4f; val t = 2.6f; val b = 21.4f; val c = 2.4f
+                moveTo(l + c, t); lineTo(r - c, t)
+                arcToRelative(c, c, 0f, false, true, c, c); lineTo(r, b - c)
+                arcToRelative(c, c, 0f, false, true, -c, c); lineTo(l + c, b)
+                arcToRelative(c, c, 0f, false, true, -c, -c); lineTo(l, t + c)
+                arcToRelative(c, c, 0f, false, true, c, -c); close()
+            }
+        }.build()
+    }
+
     /** `forward.fill`: dos triángulos seguidos. */
     val Forward: ImageVector by lazy {
         transport("Forward") {
