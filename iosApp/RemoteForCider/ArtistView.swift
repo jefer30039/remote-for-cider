@@ -12,7 +12,7 @@ struct ArtistView: View {
 
     @State private var page: ArtistPage?
     @State private var libraryAlbums: [LibraryAlbum]?
-    @State private var failure: String?
+    @State private var failure: LoadFailure?
     @State private var loadedAt: Date?
     @State private var showAllTop = false
     @State private var showBio = false
@@ -27,7 +27,7 @@ struct ArtistView: View {
             } else if let libraryAlbums {
                 albumsOnly(libraryAlbums)
             } else if let failure {
-                EmptyStateView(title: "Couldn't load", detail: failure)
+                LoadErrorView(title: "Couldn't load", failure: failure)
             } else {
                 LoadingView()
             }
@@ -441,7 +441,7 @@ struct ArtistView: View {
                 return
             } catch {
                 if Task.isCancelled { return }
-                if page == nil && catalog { failure = error.localizedDescription }
+                if page == nil && catalog { failure = LoadFailure(error) }
             }
         }
         if page == nil && !catalog {
@@ -449,7 +449,7 @@ struct ArtistView: View {
                 libraryAlbums = try await api.artistAlbums(id: id, offset: 0, limit: 100).items.compactMap { $0 as? LibraryAlbum }
                 failure = nil
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = LoadFailure(error) }
             }
         }
     }

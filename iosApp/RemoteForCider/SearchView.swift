@@ -11,7 +11,7 @@ struct SearchView: View {
     @State private var results: SearchResults?
     /// El texto al que corresponden `results`.
     @State private var searched = ""
-    @State private var failure: String?
+    @State private var failure: LoadFailure?
     @State private var categories: [SearchCategory] = []
     @State private var recents = RecentSearches.load()
     @State private var focused = false
@@ -28,7 +28,7 @@ struct SearchView: View {
                 } else if let results {
                     resultList(results)
                 } else if let failure {
-                    EmptyStateView(title: "Couldn't search", detail: failure)
+                    LoadErrorView(title: "Couldn't search", failure: failure)
                 } else {
                     LoadingView()
                 }
@@ -43,7 +43,8 @@ struct SearchView: View {
         .searchable(text: $term, isPresented: $focused, placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "Artists, Songs, Lyrics, and More")
         .onChange(of: SearchFocus.shared.requests) { focused = true }
-        .task(id: term) { await search() }
+        // Con el contador de reintentos: "Reintentar" repite la búsqueda que falló.
+        .task(id: "\(term)|\(store.onlineEpoch)") { await search() }
         .task(id: store.loadKey) {
             if categories.isEmpty, let api = store.api { categories = (try? await api.searchCategories()) ?? [] }
         }
@@ -68,7 +69,7 @@ struct SearchView: View {
             searched = q
             failure = nil
         } catch {
-            if !Task.isCancelled { failure = error.localizedDescription }
+            if !Task.isCancelled { failure = LoadFailure(error) }
         }
     }
 
@@ -290,7 +291,7 @@ struct CategoryView: View {
     let id: String
     let name: String
     @State private var items: [AmItem]?
-    @State private var failure: String?
+    @State private var failure: LoadFailure?
 
     var body: some View {
         ScrollView {
@@ -302,7 +303,7 @@ struct CategoryView: View {
                 }
                 .padding(.horizontal, 20)
             } else if let failure {
-                EmptyStateView(title: "Couldn't load", detail: failure)
+                LoadErrorView(title: "Couldn't load", failure: failure)
             } else {
                 LoadingView()
             }
@@ -315,7 +316,7 @@ struct CategoryView: View {
                 items = try await api.curatorPlaylists(id: id)
                 failure = nil
             } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                if !Task.isCancelled { failure = LoadFailure(error) }
             }
         }
     }

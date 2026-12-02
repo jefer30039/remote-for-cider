@@ -40,7 +40,7 @@ struct CollectionView: View {
     let route: CollectionRoute
 
     @State private var tracks: [TrackItem]?
-    @State private var failure: String?
+    @State private var failure: LoadFailure?
     @State private var cover: AnimatedCover?
     @State private var extras: AlbumExtras?
     @State private var traits: [String] = []
@@ -313,7 +313,7 @@ struct CollectionView: View {
                 }
             }
         } else if let failure {
-            EmptyStateView(title: "Couldn't load", detail: failure)
+            LoadErrorView(title: "Couldn't load", failure: failure)
         } else {
             LoadingView()
         }
@@ -544,7 +544,7 @@ struct CollectionView: View {
         } catch {
             if Task.isCancelled { return }
             pageLog.error("\(route.id, privacy: .public): \(String(describing: error), privacy: .public)")
-            if tracks == nil { failure = error.localizedDescription }
+            if tracks == nil { failure = LoadFailure(error) }
         }
         await coverDone
         guard !Task.isCancelled else { return }

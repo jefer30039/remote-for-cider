@@ -177,6 +177,89 @@ struct EmptyStateView: View {
     }
 }
 
+/// Por qué falló una carga: no se llegó a Cider (red o tiempo agotado) o Cider respondió con un error.
+enum LoadFailure: Equatable {
+    case offline
+    case cider
+
+    /// Los fallos de red llegan de Kotlin como excepciones de Ktor que envuelven el error de `URLSession`
+    /// o un tiempo agotado; lo demás (un HTTP de error, una respuesta que no se entiende) es de Cider.
+    init(_ error: Error) {
+        let text = String(describing: error) + " " + error.localizedDescription
+        let network = ["NSURLErrorDomain", "kCFErrorDomainCFNetwork", "DarwinHttpRequestException", "IOException",
+                       "Timeout", "timeout", "timed out", "UnresolvedAddress"]
+        self = network.contains { text.contains($0) } ? .offline : .cider
+    }
+}
+
+/// Una pantalla que no pudo cargar (como Android; pedido del usuario: "un mensaje de error corto y un
+/// icono", nunca el texto de la excepción). Centrado como `ContentUnavailableView`: icono gris, título,
+/// una frase y "Reintentar"; sin conexión, además "Ver qué falla", que abre el diagnóstico.
+struct LoadErrorView: View {
+    @Environment(RemoteStore.self) private var store
+    /// El de cada pantalla ("No se pudo cargar", "No se pudo buscar"); sin conexión se dice eso.
+    let title: LocalizedStringKey
+    let failure: LoadFailure
+    @State private var retrying = false
+
+    var body: some View {
+        // Sin enlace con Cider, cualquier fallo es de conexión.
+        let offline = failure == .offline || store.unreachable
+        VStack(spacing: 0) {
+            Image(systemName: offline ? "wifi.slash" : "exclamationmark.triangle")
+                .font(.system(size: 36, weight: .light))
+                .foregroundStyle(.secondary)
+                .frame(height: 44)
+                .padding(.bottom, 14)
+                .accessibilityHidden(true)
+            Text(offline ? "Can't reach Cider" : title)
+                .font(.title3.weight(.semibold))
+                .padding(.bottom, 6)
+            Text(offline ? LocalizedStringKey("Check that your computer is on and on the same network.")
+                 : LocalizedStringKey("Cider couldn't get this right now. Try again in a moment."))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 320)
+                .padding(.bottom, 18)
+            Button {
+                // Vuelve a cargar la pantalla; la rueda dura un momento para que se note aunque falle enseguida.
+                retrying = true
+                store.retryLoads()
+                Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    retrying = false
+                }
+            } label: {
+                Text("Try Again")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.appAccent)
+                    .opacity(retrying ? 0 : 1)
+                    .overlay { if retrying { ProgressView().controlSize(.small) } }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 9)
+                    .background(Color(.tertiarySystemFill), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(retrying)
+            .accessibilityIdentifier("loadRetry")
+            if offline {
+                Button { ConnectionDoctor.shared.open = true } label: {
+                    Text("See what's wrong")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.appAccent)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 32)
+        .padding(.vertical, 56)
+    }
+}
+
 /// Iniciales sobre gris (artistas sin foto).
 struct Monogram: View {
     let name: String

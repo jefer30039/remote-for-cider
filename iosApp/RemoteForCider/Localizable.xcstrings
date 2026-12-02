@@ -511,6 +511,16 @@
         }
       }
     },
+    "Check that your computer is on and on the same network.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba que la computadora esté encendida y en la misma red."
+          }
+        }
+      }
+    },
     "Checking the connection…": {
       "localizations": {
         "es": {
@@ -577,6 +587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cider aplica Dolby Atmos desde la siguiente canción."
+          }
+        }
+      }
+    },
+    "Cider couldn't get this right now. Try again in a moment.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cider no pudo traer esto ahora. Vuelve a intentarlo en un momento."
           }
         }
       }
@@ -2297,6 +2317,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Top canciones"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reintentar"
           }
         }
       }

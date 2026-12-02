@@ -109,6 +109,8 @@ final class RemoteStore {
     private(set) var unreachable = false
     @ObservationIgnored private var unreachableTimer: Task<Void, Never>?
     @ObservationIgnored private var finder: Task<Void, Never>?
+    /// Hay una búsqueda del PC en marcha (visible o no; `searching` es solo la que se enseña).
+    @ObservationIgnored private var finding = false
     /// Portada animada de la canción actual (se consulta al cambiar de canción).
     let covers = AnimatedCovers()
     /// Temporizador de apagado (pausa Cider).
@@ -137,6 +139,10 @@ final class RemoteStore {
     /// `-demoLive YES` (CI) lo fuerza con la canción de demostración.
     var isLive: Bool { player?.track?.isLive == true || Self.demoLive }
     private static let demoLive = UserDefaults.standard.bool(forKey: "demoLive")
+
+    /// "Reintentar" de una pantalla que no cargó: las páginas recargan con el mismo contador con el que
+    /// lo hacen al volver la conexión.
+    func retryLoads() { onlineEpoch += 1 }
 
     var loadKey: String { "\(connection?.host ?? "")|\(connection?.port ?? 0)|\(connection?.token.hashValue ?? 0)|\(onlineEpoch)" }
 
@@ -269,8 +275,12 @@ final class RemoteStore {
             // Como Android: 1 s después de perderla se busca el PC en la red y luego cada 10 s.
             finder = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(1))
+                // Solo la primera se enseña ("Buscando el PC…"): con las de cada 10 s el miniplayer
+                // alternaba ese texto y "No se puede conectar" sin parar (visto en Android).
+                var first = true
                 while !Task.isCancelled {
-                    guard let self, await self.findPc() == false else { return }
+                    guard let self, await self.findPc(quiet: !first) == false else { return }
+                    first = false
                     try? await Task.sleep(for: .seconds(10))
                 }
             }
@@ -306,12 +316,21 @@ final class RemoteStore {
     }
 
     /// Busca el Cider emparejado (mismo token) en la red local y, si cambió de IP, se reconecta.
-    /// Verdadero si lo encontró.
+    /// Verdadero si lo encontró. Con `quiet` no se enseña (`searching` no cambia).
     @discardableResult
-    func findPc() async -> Bool {
-        guard let current = connection, !searching else { return false }
-        searching = true
-        defer { searching = false }
+    func findPc(quiet: Bool = false) async -> Bool {
+        guard let current = connection else { return false }
+        if finding {
+            // Ya hay una en marcha: si esta la pide el usuario, que se vea hasta que acabe.
+            if !quiet { searching = true }
+            return false
+        }
+        finding = true
+        if !quiet { searching = true }
+        defer {
+            finding = false
+            if searching { searching = false }
+        }
         guard let ip = await PcFinder.find(port: current.port, token: current.token, preferred: current.host) else { return false }
         // La búsqueda tarda hasta 8 s: si entretanto se olvidó el PC o cambió el token, no se toca nada.
         guard connection == current else { return false }

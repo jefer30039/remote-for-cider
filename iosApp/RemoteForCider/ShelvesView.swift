@@ -14,7 +14,7 @@ struct ShelvesPage: View {
     /// `-demoOpenHero YES` (CI): abre la primera tarjeta grande al cargar. Buscarla con XCUITest tardaba
     /// minutos (con las portadas animadas en marcha cada consulta del árbol de accesibilidad es lentísima).
     @MainActor private static var heroOpened = !UserDefaults.standard.bool(forKey: "demoOpenHero")
-    @State private var failure: String?
+    @State private var failure: LoadFailure?
     /// Última carga buena: al reaparecer (volver atrás, cambiar de pestaña) no se repite si es reciente.
     @State private var loadedAt: Date?
 
@@ -28,7 +28,7 @@ struct ShelvesPage: View {
                         ShelfView(shelf: shelf, slot: "s\(i)")
                     }
                 } else if let failure {
-                    EmptyStateView(title: "Couldn't load", detail: failure)
+                    LoadErrorView(title: "Couldn't load", failure: failure)
                 } else {
                     LoadingView()
                 }
@@ -77,7 +77,7 @@ struct ShelvesPage: View {
             }
         } catch {
             // Salir de la página a medio cargar no es un fallo.
-            if shelves == nil, !Task.isCancelled { failure = error.localizedDescription }
+            if shelves == nil, !Task.isCancelled { failure = LoadFailure(error) }
         }
     }
 }

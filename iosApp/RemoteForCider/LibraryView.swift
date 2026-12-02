@@ -11,7 +11,7 @@ struct LibraryView: View {
     @State private var recent: [AmItem]?
     @State private var recentEnd = false
     @State private var loadingMore = false
-    @State private var failure: String?
+    @State private var failure: LoadFailure?
 
     private static let page: Int32 = 10
     private let columns = [GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top)]
@@ -44,7 +44,7 @@ struct LibraryView: View {
                     .padding(.bottom, 12)
 
                 if let failure, recent == nil {
-                    EmptyStateView(title: "Couldn't load", detail: failure)
+                    LoadErrorView(title: "Couldn't load", failure: failure)
                 } else if let recent {
                     LazyVGrid(columns: columns, spacing: 18) {
                         ForEach(Array(recent.enumerated()), id: \.element.id) { i, item in
@@ -85,7 +85,7 @@ struct LibraryView: View {
             }
             failure = nil
         } catch {
-            if !Task.isCancelled { failure = error.localizedDescription }
+            if !Task.isCancelled { failure = LoadFailure(error) }
         }
         if let fresh = try? await api.libraryPins() { pins = fresh }
     }

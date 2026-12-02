@@ -7,7 +7,7 @@ import SwiftUI
 final class Pager<Item> {
     private(set) var items: [Item] = []
     private(set) var total: Int?
-    private(set) var failure: String?
+    private(set) var failure: LoadFailure?
     private(set) var loading = false
     @ObservationIgnored private let fetch: (CiderApi, Int32) async throws -> (items: [Item], total: Int)
     @ObservationIgnored private let key: (Item) -> String
@@ -37,7 +37,7 @@ final class Pager<Item> {
         } catch {
             // Sin tocar `total`: tras un fallo (o al cancelarse por salir de la página) se puede reintentar.
             guard gen == generation, !Task.isCancelled else { return }
-            failure = error.localizedDescription
+            failure = LoadFailure(error)
         }
     }
 
@@ -184,8 +184,10 @@ struct AlbumsGrid: View {
             }
             .padding(.horizontal, 20)
             if pager.loading { LoadingView() }
-            if pager.items.isEmpty, pager.total == 0 {
-                EmptyStateView(title: "Albums in your library will appear here.", detail: pager.failure)
+            if pager.items.isEmpty, !pager.loading, let failure = pager.failure {
+                LoadErrorView(title: "Couldn't load", failure: failure)
+            } else if pager.items.isEmpty, pager.total == 0 {
+                EmptyStateView(title: "Albums in your library will appear here.")
             }
         }
         .navigationTitle("Albums")
@@ -320,7 +322,7 @@ private func footer<T>(_ pager: Pager<T>, empty: LocalizedStringKey) -> some Vie
     if pager.loading {
         LoadingView().listRowSeparator(.hidden)
     } else if pager.items.isEmpty, let failure = pager.failure {
-        EmptyStateView(title: "Couldn't load", detail: failure).listRowSeparator(.hidden)
+        LoadErrorView(title: "Couldn't load", failure: failure).listRowSeparator(.hidden)
     } else if pager.items.isEmpty, pager.total == 0 {
         EmptyStateView(title: empty).listRowSeparator(.hidden)
     }

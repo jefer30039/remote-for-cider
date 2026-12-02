@@ -149,6 +149,11 @@ done
 xcrun simctl ui "$UDID" appearance light
 shot "bienvenida/miniplayer-sin-conexion-es" 9 -ciderHost 127.0.0.1 -ciderPort 10799 -ciderToken demo "${SPANISH[@]}" -demoTab library
 shot "bienvenida/hoja-sin-conexion-de-verdad-es" 9 -ciderHost 127.0.0.1 -ciderPort 10799 -ciderToken demo "${SPANISH[@]}" -demoTab library -demoDoctor real
+# Pantallas que no cargan: sin conexión (la Biblioteca de arriba) también en inglés y en una lista, y
+# Cider respondiendo con error (un artista que el Cider de demostración no tiene: 404).
+shot "bienvenida/error-sin-conexion-en" 9 -ciderHost 127.0.0.1 -ciderPort 10799 -ciderToken demo "${ENGLISH[@]}" -demoTab home
+shot "bienvenida/error-de-cider-es" 9 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab search -demoArtist 1
+shot "bienvenida/error-de-cider-en" 9 "${CONNECTED[@]}" "${ENGLISH[@]}" -demoTab search -demoArtist 1
 # Informe de cierres de verdad: se provoca un cierre de cada tipo (Swift, Objective-C y Kotlin), se guarda
 # el informe que dejó la app y, al volver a abrirla, el aviso y el informe tal como se enviaría.
 mkdir -p "$OUT/cierre"
