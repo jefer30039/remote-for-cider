@@ -193,7 +193,7 @@ enum LoadFailure: Equatable {
 }
 
 /// Una pantalla que no pudo cargar (como Android; pedido del usuario: "un mensaje de error corto y un
-/// icono", nunca el texto de la excepción). Centrado como `ContentUnavailableView`: icono gris, título,
+/// icono", nunca el texto de la excepción). Arriba y centrado a lo ancho: icono gris, título,
 /// una frase y "Reintentar"; sin conexión, además "Ver qué falla", que abre el diagnóstico.
 struct LoadErrorView: View {
     @Environment(RemoteStore.self) private var store

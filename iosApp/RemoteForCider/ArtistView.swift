@@ -27,7 +27,9 @@ struct ArtistView: View {
             } else if let libraryAlbums {
                 albumsOnly(libraryAlbums)
             } else if let failure {
+                // Arriba, como en las demás pantallas (que lo llevan dentro de su lista), no centrado en el alto.
                 LoadErrorView(title: "Couldn't load", failure: failure)
+                    .frame(maxHeight: .infinity, alignment: .top)
             } else {
                 LoadingView()
             }
