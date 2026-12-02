@@ -99,6 +99,45 @@ enum PcFinder {
         }
     }
 
+    /// Diagnóstico con la app emparejada: la dirección guardada y, si no responde, la red (con el token: si
+    /// Cider está en otra IP es `.moved`; si solo aparece el puente, Cider está cerrado ahí).
+    static func diagnose(_ connection: Connection) async -> Trouble {
+        let host = connection.host, port = connection.port
+        guard hasLocalNetwork() else { return .noNetwork }
+        switch await check(host, port: port) {
+        case .cider:
+            // "Rechazada" solo si Cider lo dice (lleva a emparejar de nuevo): una respuesta que no llega
+            // se prueba otra vez y, si sigue sin llegar, es que no contesta.
+            for _ in 0..<2 {
+                if let accepted = await accepts(host, port: port, token: connection.token) {
+                    return accepted ? .working(host) : .rejected(host)
+                }
+            }
+            return .silent(host)
+        case .ciderClosed: return .ciderClosed(host)
+        case .bridgeStopped: return .bridgeStopped(host)
+        case .denied: return .noPermission
+        case .silent:
+            if let ip = await find(port: port, token: connection.token) { return .moved(ip) }
+            let seen = await scan(port: port)
+            if seen.denied { return .noPermission }
+            if let ip = seen.bridgeOnly { return .ciderClosed(ip) }
+            return .notHere(host)
+        }
+    }
+
+    /// Si Cider acepta `token` en `ip`: verdadero (200), falso (lo rechaza) o nil si no hubo respuesta.
+    private static func accepts(_ ip: String, port: Int, token: String) async -> Bool? {
+        guard let url = URL(string: "http://\(ip):\(port)/api/v2/client/info") else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 1.2
+        request.setValue(token, forHTTPHeaderField: "apptoken")
+        guard let (_, response) = try? await session.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return nil }
+        if status == 200 { return true }
+        return status == 401 || status == 403 ? false : nil
+    }
+
     /// Si el iPhone tiene alguna red local (Wi-Fi, Ethernet o su propio hotspot) donde buscar.
     static func hasLocalNetwork() -> Bool {
         #if targetEnvironment(simulator)

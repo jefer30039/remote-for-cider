@@ -21,6 +21,7 @@ struct MainTabs: View {
     /// Novedades pendientes; con `sheet(item:)` la hoja recibe la lista al presentarse (con
     /// `isPresented` capturaba la lista vacía de antes y salía en blanco).
     @State private var whatsNew: WhatsNew.Batch?
+    @State private var doctor = ConnectionDoctor.shared
     @State private var paths: [AppTab: [Route]] = {
         guard let id = UserDefaults.standard.string(forKey: "demoArtist") else { return [:] }
         let tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "demoTab") ?? "") ?? .home
@@ -74,6 +75,10 @@ struct MainTabs: View {
         .overlay(alignment: .bottom) { AccountToast().padding(.bottom, 130).allowsHitTesting(false) }
         // Novedades tras actualizar (una vez por versión; no a quien acaba de emparejar).
         .sheet(item: $whatsNew) { batch in WhatsNewSheet(items: batch.items) }
+        // Diagnóstico de la conexión (miniplayer sin conexión o "…" › Comprobar la conexión).
+        .sheet(isPresented: $doctor.open) { ConnectionDoctorSheet() }
+        // `-demoDoctor <estado>` (CI): abre el diagnóstico nada más aparecer.
+        .onAppear { if UserDefaults.standard.string(forKey: "demoDoctor") != nil { doctor.open = true } }
         .task {
             let items = WhatsNew.pending()
             guard !items.isEmpty else { return }

@@ -52,14 +52,14 @@ struct ConnectView: View {
         .sheet(isPresented: $manual) { manualSheet }
         .sheet(isPresented: $troubleOpen) {
             if let trouble {
-                TroubleSheet(trouble: trouble, port: Int(port) ?? Connection.defaultPort, vpn: vpn) {
+                TroubleSheet(trouble: trouble, port: Int(port) ?? Connection.defaultPort, vpn: vpn, onSearch: {
                     message = nil
                     // Cuando la hoja ya bajó: buscar borra la causa y la hoja se quedaría en blanco al cerrarse.
                     Task {
                         try? await Task.sleep(for: .milliseconds(350))
                         await search()
                     }
-                }
+                })
             }
         }
         // "Informe copiado" del aviso de cierre (dentro de la app lo pinta MainTabs).

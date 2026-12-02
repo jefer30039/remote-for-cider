@@ -4,7 +4,9 @@ import UIKit
 /// Por qué no se llega a Cider (como Android, `PairingScreen.kt`): se decide con lo que respondió la red
 /// (`PcFinder.scan`/`check`). Sin red local, permiso de red local denegado (solo existe en iOS), nadie en
 /// el puerto del puente, la máquina rechaza el puerto (puente parado), silencio (dirección, apagada o
-/// firewall) o el puente acepta y cierra (Cider cerrado o con la API apagada).
+/// firewall) o el puente acepta y cierra (Cider cerrado o con la API apagada). Con la app ya emparejada
+/// (`PcFinder.diagnose`) además: Cider responde pero no acepta el token, la computadora no aparece en esta
+/// red, cambió de dirección o todo funciona.
 enum Trouble: Equatable {
     case noNetwork
     case noPermission
@@ -12,20 +14,41 @@ enum Trouble: Equatable {
     case bridgeStopped(String)
     case silent(String)
     case ciderClosed(String)
+    /// Emparejada: no responde en la dirección guardada ni aparece en esta red (casi siempre: fuera de casa).
+    case notHere(String)
+    /// Emparejada: Cider responde pero ya no acepta el token (se quitó la app en Cider).
+    case rejected(String)
+    /// Emparejada: Cider apareció en otra dirección (la sesión se cambia a ella).
+    case moved(String)
+    /// Emparejada: todo responde.
+    case working(String)
+
+    /// Nada que arreglar: todo funciona o ya se está reconectando.
+    var fine: Bool {
+        switch self {
+        case .moved, .working: true
+        default: false
+        }
+    }
 
     var symbol: String {
         switch self {
         case .noNetwork: "wifi.slash"
         case .noPermission: "hand.raised.fill"
         case .noBridge, .bridgeStopped: Self.available("cable.connector", or: "powerplug.fill")
-        case .silent: "desktopcomputer"
+        case .silent, .notHere: "desktopcomputer"
         case .ciderClosed: Self.available("music.note.slash", or: "music.note")
+        case .rejected: "key.fill"
+        case .moved, .working: "checkmark.circle.fill"
         }
     }
 
     var tint: Color {
-        if case .ciderClosed = self { return .appAccent }
-        return .orange
+        switch self {
+        case .ciderClosed: .appAccent
+        case .moved, .working: Color(.systemGreen)
+        default: .orange
+        }
     }
 
     /// Un símbolo que quizá no exista en esta versión de SF Symbols: `Image(systemName:)` lo dejaría vacío.
@@ -41,6 +64,10 @@ enum Trouble: Equatable {
         case .bridgeStopped: String(localized: "The bridge isn't running")
         case .silent: String(localized: "Computer not responding")
         case .ciderClosed: String(localized: "Open Cider")
+        case .notHere: String(localized: "Your computer isn't on this network")
+        case .rejected: String(localized: "Cider doesn't accept this app")
+        case .moved: String(localized: "Cider has a new address")
+        case .working: String(localized: "Everything works")
         }
     }
 
@@ -52,6 +79,10 @@ enum Trouble: Equatable {
         case .bridgeStopped(let ip): String(localized: "\(ip) is reachable, but nothing is listening on port \(port).")
         case .silent(let ip): String(localized: "No answer from \(ip) on port \(port).")
         case .ciderClosed(let ip): String(localized: "The bridge is running on \(ip), but Cider isn't answering.")
+        case .notHere(let ip): String(localized: "It doesn't answer at \(ip) and it doesn't show up on this network.")
+        case .rejected(let ip): String(localized: "Cider answers at \(ip), but it no longer recognizes this app.")
+        case .moved(let ip): String(localized: "Found at \(ip). Reconnecting…")
+        case .working(let ip): String(localized: "Cider answers at \(ip).")
         }
     }
 
@@ -69,7 +100,11 @@ enum Trouble: Equatable {
             return [(.ok, network), (.failed, String(localized: "This app can use the local network")), (.unknown, bridge), (.unknown, cider)]
         case .ciderClosed:
             return [(.ok, network), (.ok, bridge), (.failed, cider)]
-        case .noBridge, .bridgeStopped, .silent:
+        case .rejected:
+            return [(.ok, network), (.ok, bridge), (.failed, String(localized: "Cider accepts this app"))]
+        case .moved, .working:
+            return [(.ok, network), (.ok, bridge), (.ok, cider)]
+        case .noBridge, .bridgeStopped, .silent, .notHere:
             return [(.ok, network), (.failed, bridge), (.unknown, cider)]
         }
     }
@@ -99,6 +134,13 @@ enum Trouble: Equatable {
             return [String(localized: "Open Cider on the computer."),
                     String(localized: "If it's open, turn on its API (WebSockets) in Cider's connectivity settings."),
                     String(localized: "Search again.")]
+        case .notHere:
+            return [String(localized: "Use the same network as the computer running Cider."),
+                    String(localized: "Check that the computer is on and Cider is open."), firewall]
+        case .rejected:
+            return [String(localized: "Pair the app again: Cider will ask you to allow it.")]
+        case .moved, .working:
+            return []
         }
     }
 }
@@ -155,11 +197,16 @@ struct TroubleRow: View {
 
 /// Qué falla, con el estilo de "Acerca de": icono grande en círculo, título y una frase; las
 /// comprobaciones (✓ / ✗ / ○), "Qué hacer" en pasos numerados (con la nota de la VPN al pie) y las acciones.
+/// Con `trouble` nil, comprobando.
 struct TroubleSheet: View {
-    let trouble: Trouble
+    let trouble: Trouble?
     let port: Int
     let vpn: Bool
-    /// "Buscar de nuevo": la hoja se cierra antes.
+    /// "Buscar de nuevo" comprueba otra vez sin cerrar la hoja (diagnóstico con la app emparejada).
+    var keepOpenOnSearch = false
+    /// "Volver a emparejar" (solo si Cider ya no acepta la app).
+    var onRepair: (() -> Void)?
+    /// "Buscar de nuevo": la hoja se cierra antes, salvo con `keepOpenOnSearch`.
     let onSearch: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -168,29 +215,51 @@ struct TroubleSheet: View {
     private static let bridgeHelpEs = URL(string: "https://github.com/jefer30039/remote-for-cider/blob/main/README.es.md#1-instalar-el-puente-en-la-computadora")!
 
     var body: some View {
+        NavigationStack {
+            Group {
+                if let trouble {
+                    content(trouble)
+                } else {
+                    VStack(spacing: 16) {
+                        ProgressView().controlSize(.large)
+                        Text("Checking the connection…").foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(.systemGroupedBackground))
+                }
+            }
+            .navigationTitle("Connection")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+
+    private func content(_ trouble: Trouble) -> some View {
         // Como texto: un número en un texto localizado saldría con separador de millares ("10,768").
         let p = String(port)
         let steps = trouble.steps(port: p)
-        NavigationStack {
-            List {
-                Section {
-                    VStack(spacing: 6) {
-                        TroubleBadge(trouble: trouble, size: 80)
-                            .padding(.bottom, 8)
-                        Text(verbatim: trouble.title)
-                            .font(.title2.bold())
-                        Text(verbatim: trouble.detail(port: p))
-                            .foregroundStyle(.secondary)
-                    }
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
+        return List {
+            Section {
+                VStack(spacing: 6) {
+                    TroubleBadge(trouble: trouble, size: 80)
+                        .padding(.bottom, 8)
+                    Text(verbatim: trouble.title)
+                        .font(.title2.bold())
+                    Text(verbatim: trouble.detail(port: p))
+                        .foregroundStyle(.secondary)
                 }
-                Section("Checks") {
-                    ForEach(Array(trouble.checks(port: p).enumerated()), id: \.offset) { _, check in
-                        checkRow(check.0, check.1)
-                    }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+            }
+            Section("Checks") {
+                ForEach(Array(trouble.checks(port: p).enumerated()), id: \.offset) { _, check in
+                    checkRow(check.0, check.1)
                 }
+            }
+            if !steps.isEmpty {
                 Section {
                     ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                         HStack(spacing: 12) {
@@ -209,21 +278,16 @@ struct TroubleSheet: View {
                         Text("A VPN is on: it may hide your computer. Turn it off or allow local network access.")
                     }
                 }
-                Section {
-                    actions
-                    Button {
-                        dismiss()
-                        onSearch()
-                    } label: {
-                        Label("Search Again", systemImage: "arrow.clockwise")
-                    }
-                    .accessibilityIdentifier("troubleSearch")
-                }
             }
-            .navigationTitle("Connection")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            Section {
+                actions(trouble)
+                Button {
+                    if !keepOpenOnSearch { dismiss() }
+                    onSearch()
+                } label: {
+                    Label(trouble.fine ? LocalizedStringKey("Check Again") : LocalizedStringKey("Search Again"), systemImage: "arrow.clockwise")
+                }
+                .accessibilityIdentifier("troubleSearch")
             }
         }
     }
@@ -246,7 +310,7 @@ struct TroubleSheet: View {
     }
 
     /// Lo que se puede hacer desde el iPhone según la causa.
-    @ViewBuilder private var actions: some View {
+    @ViewBuilder private func actions(_ trouble: Trouble) -> some View {
         switch trouble {
         case .noNetwork:
             Button { openWifi() } label: { Label("Open Wi‑Fi Settings", systemImage: "wifi") }
@@ -257,7 +321,16 @@ struct TroubleSheet: View {
             Button { Self.openSettings() } label: { Label("Open Settings", systemImage: "gear") }
         case .bridgeStopped:
             bridgeLink
-        case .ciderClosed:
+        case .rejected:
+            if let onRepair {
+                Button {
+                    dismiss()
+                    onRepair()
+                } label: {
+                    Label("Pair Again", systemImage: "key")
+                }
+            }
+        case .ciderClosed, .notHere, .moved, .working:
             EmptyView()
         }
     }
@@ -282,5 +355,53 @@ struct TroubleSheet: View {
         UIApplication.shared.open(wifi, options: [:]) { opened in
             if !opened { Self.openSettings() }
         }
+    }
+}
+
+/// Abre el diagnóstico de la conexión emparejada desde cualquier sitio (miniplayer sin conexión, menú "…").
+@Observable
+final class ConnectionDoctor {
+    static let shared = ConnectionDoctor()
+    var open = false
+}
+
+/// La hoja de `ConnectionDoctor`: comprueba la conexión emparejada al abrirse y con "Buscar de nuevo".
+struct ConnectionDoctorSheet: View {
+    @Environment(RemoteStore.self) private var store
+    @State private var trouble: Trouble?
+    @State private var vpn = false
+    @State private var round = 0
+
+    var body: some View {
+        TroubleSheet(trouble: trouble, port: store.connection?.port ?? Connection.defaultPort, vpn: vpn,
+                     keepOpenOnSearch: true,
+                     onRepair: {
+                         // "Volver a emparejar" = olvidar: la app vuelve a la bienvenida.
+                         ConnectionDoctor.shared.open = false
+                         store.forget()
+                     },
+                     onSearch: { round += 1 })
+            .task(id: round) {
+                trouble = nil
+                // `-demoDoctor checking|notHere|rejected|moved|working` (CI): cada resultado fijo; `real` comprueba.
+                if let demo = UserDefaults.standard.string(forKey: "demoDoctor"), demo != "real" {
+                    vpn = UserDefaults.standard.bool(forKey: "demoVpn")
+                    switch demo {
+                    case "notHere": trouble = .notHere("192.168.0.110")
+                    case "rejected": trouble = .rejected("192.168.0.110")
+                    case "moved": trouble = .moved("192.168.0.124")
+                    case "working": trouble = .working("192.168.0.110")
+                    default: break
+                    }
+                    return
+                }
+                guard let connection = store.connection else { return }
+                let result = await PcFinder.diagnose(connection)
+                guard !Task.isCancelled else { return }
+                vpn = PcFinder.vpnActive()
+                // Si apareció en otra dirección, la sesión se cambia a ella (la misma búsqueda de siempre).
+                if case .moved = result { store.searchNow() }
+                trouble = result
+            }
     }
 }

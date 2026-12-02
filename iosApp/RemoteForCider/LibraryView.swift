@@ -284,6 +284,7 @@ struct ConnectionMenuButton: View {
                 }
             }
             Button("Find the Computer on the Network", systemImage: "wifi") { store.searchNow() }
+            Button("Check Connection", systemImage: "stethoscope") { ConnectionDoctor.shared.open = true }
             Button("Change Address…", systemImage: "pencil") {
                 address = store.connection?.host ?? ""
                 editing = true

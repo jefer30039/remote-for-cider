@@ -30,7 +30,7 @@ struct MiniPlayer: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 } else if placement != .inline, track == nil, store.unreachable {
-                    Text(store.searching ? LocalizedStringKey("Looking for the computer on the network…") : LocalizedStringKey("Tap to find your computer"))
+                    Text(store.searching ? LocalizedStringKey("Looking for the computer on the network…") : LocalizedStringKey("Tap to see what's wrong"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -62,7 +62,13 @@ struct MiniPlayer: View {
         .padding(.trailing, placement == .inline ? 8 : 18)
         .contentShape(Rectangle())
         .onTapGesture {
-            if track != nil { open() } else if store.unreachable { store.searchNow() }
+            // Sin conexión, tocarlo abre el diagnóstico (y además busca el PC en la red), como Android.
+            if store.unreachable {
+                store.searchNow()
+                ConnectionDoctor.shared.open = true
+            } else if track != nil {
+                open()
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("miniPlayer")

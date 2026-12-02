@@ -431,6 +431,26 @@
         }
       }
     },
+    "Check Again": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobar de nuevo"
+          }
+        }
+      }
+    },
+    "Check Connection": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobar la conexión"
+          }
+        }
+      }
+    },
     "Check Now": {
       "localizations": {
         "es": {
@@ -481,6 +501,26 @@
         }
       }
     },
+    "Check that the computer is on and Cider is open.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba que la computadora esté encendida y Cider abierto."
+          }
+        }
+      }
+    },
+    "Checking the connection…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando la conexión…"
+          }
+        }
+      }
+    },
     "Checks": {
       "localizations": {
         "es": {
@@ -491,12 +531,42 @@
         }
       }
     },
+    "Cider accepts this app": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cider acepta esta app"
+          }
+        }
+      }
+    },
     "Cider answers": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Cider responde"
+          }
+        }
+      }
+    },
+    "Cider answers at %@, but it no longer recognizes this app.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cider responde en %@, pero ya no reconoce esta app."
+          }
+        }
+      }
+    },
+    "Cider answers at %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cider responde en %@."
           }
         }
       }
@@ -521,12 +591,32 @@
         }
       }
     },
+    "Cider doesn't accept this app": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cider no acepta esta app"
+          }
+        }
+      }
+    },
     "Cider found": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Cider encontrado"
+          }
+        }
+      }
+    },
+    "Cider has a new address": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cider cambió de dirección"
           }
         }
       }
@@ -901,6 +991,16 @@
         }
       }
     },
+    "Everything works": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo funciona"
+          }
+        }
+      }
+    },
     "Explicit": {
       "localizations": {
         "es": {
@@ -997,6 +1097,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Olvidar este PC"
+          }
+        }
+      }
+    },
+    "Found at %@. Reconnecting…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se encontró en %@. Reconectando…"
           }
         }
       }
@@ -1137,6 +1247,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Instala antes el puente en el PC: Cider solo escucha en el propio PC. El puente usa el puerto 10768."
+          }
+        }
+      }
+    },
+    "It doesn't answer at %@ and it doesn't show up on this network.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No responde en %@ ni aparece en esta red."
           }
         }
       }
@@ -1437,6 +1557,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Origen"
+          }
+        }
+      }
+    },
+    "Pair Again": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a emparejar"
+          }
+        }
+      }
+    },
+    "Pair the app again: Cider will ask you to allow it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a emparejar la app: Cider te pedirá que la permitas."
           }
         }
       }
@@ -2011,12 +2151,12 @@
         }
       }
     },
-    "Tap to find your computer": {
+    "Tap to see what's wrong": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toca para buscar el PC"
+            "value": "Toca para ver qué falla"
           }
         }
       }
@@ -2427,6 +2567,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verás menos como esto"
+          }
+        }
+      }
+    },
+    "Your computer isn't on this network": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La computadora no está en esta red"
           }
         }
       }

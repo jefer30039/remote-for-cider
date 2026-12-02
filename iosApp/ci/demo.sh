@@ -120,13 +120,22 @@ for scheme in light dark; do
     for state in searching found waiting denied notFound manual; do
       shot "bienvenida/$state-$lang-$scheme" 4 "${L[@]}" -demoWelcome $state
     done
-    # Qué falla (diagnóstico de conexión): la fila de cada causa en la bienvenida y su hoja.
-    for state in noNetwork noPermission stopped silent ciderClosed; do
-      shot "bienvenida/$state-$lang-$scheme" 4 "${L[@]}" -demoWelcome $state
-    done
+    # Qué falla (diagnóstico de conexión): la fila de cada causa en la bienvenida (solo en claro: en
+    # oscuro ya está la de notFound) y su hoja.
+    if [ $scheme = light ]; then
+      for state in noNetwork noPermission stopped silent ciderClosed; do
+        shot "bienvenida/$state-$lang-$scheme" 4 "${L[@]}" -demoWelcome $state
+      done
+    fi
     for state in noNetwork noPermission notFound stopped silent ciderClosed; do
       shot "bienvenida/hoja-$state-$lang-$scheme" 5 "${L[@]}" -demoWelcome $state -demoTrouble YES -demoVpn YES
     done
+    # El mismo diagnóstico con la app emparejada: resultados fijos y uno de verdad contra el Cider de
+    # demostración (debe salir "Todo funciona").
+    for state in checking notHere rejected moved; do
+      shot "bienvenida/hoja-$state-$lang-$scheme" 6 "${CONNECTED[@]}" "${L[@]}" -demoTab home -demoDoctor $state
+    done
+    shot "bienvenida/hoja-working-$lang-$scheme" 9 "${CONNECTED[@]}" "${L[@]}" -demoTab home -demoDoctor real
     # Aviso de cierre (informe de ejemplo), dentro de la app y en la bienvenida.
     shot "bienvenida/cierre-$lang-$scheme" 8 "${CONNECTED[@]}" "${L[@]}" -demoTab home -demoCrash YES
     shot "bienvenida/cierre-bienvenida-$lang-$scheme" 6 "${L[@]}" -demoWelcome found -demoCrash YES
@@ -135,6 +144,11 @@ for scheme in light dark; do
     shot "bienvenida/novedades-$lang-$scheme" 6 "${CONNECTED[@]}" "${L[@]}" -demoTab home -demoWhatsNew YES
   done
 done
+# Sin conexión de verdad (un puerto donde no escucha nadie): el miniplayer invita a ver qué falla y el
+# diagnóstico debe decir que el puente no está funcionando.
+xcrun simctl ui "$UDID" appearance light
+shot "bienvenida/miniplayer-sin-conexion-es" 9 -ciderHost 127.0.0.1 -ciderPort 10799 -ciderToken demo "${SPANISH[@]}" -demoTab library
+shot "bienvenida/hoja-sin-conexion-de-verdad-es" 9 -ciderHost 127.0.0.1 -ciderPort 10799 -ciderToken demo "${SPANISH[@]}" -demoTab library -demoDoctor real
 # Informe de cierres de verdad: se provoca un cierre de cada tipo (Swift, Objective-C y Kotlin), se guarda
 # el informe que dejó la app y, al volver a abrirla, el aviso y el informe tal como se enviaría.
 mkdir -p "$OUT/cierre"
