@@ -66,6 +66,7 @@ import cider.remote.app.app
 import cider.remote.app.data.HostCheck
 import cider.remote.app.data.PcFinder
 import cider.remote.app.data.SavedConnection
+import cider.remote.app.data.TokenStatus
 import cider.remote.app.ui.Apple
 import kotlinx.coroutines.launch
 
@@ -117,7 +118,16 @@ suspend fun PcFinder.diagnose(connection: SavedConnection): Trouble {
     val vpn = vpnActive()
     if (!hasLocalNetwork()) return Trouble.NoNetwork(vpn)
     return when (check(host, port)) {
-        HostCheck.Cider -> if (answers(host, port, connection.token)) Trouble.Working(host, vpn) else Trouble.Rejected(host, vpn)
+        HostCheck.Cider -> {
+            // Un segundo intento si no contesta; sin respuesta, como si no respondiera (nunca "no acepta esta app").
+            val status = tokenStatus(host, port, connection.token).takeUnless { it == TokenStatus.NoAnswer }
+                ?: tokenStatus(host, port, connection.token)
+            when (status) {
+                TokenStatus.Accepted -> Trouble.Working(host, vpn)
+                TokenStatus.Rejected -> Trouble.Rejected(host, vpn)
+                TokenStatus.NoAnswer -> Trouble.Silent(host, vpn)
+            }
+        }
         HostCheck.CiderClosed -> Trouble.CiderClosed(host, vpn)
         HostCheck.BridgeStopped -> Trouble.BridgeStopped(host, vpn)
         HostCheck.Silent -> {

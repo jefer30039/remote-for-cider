@@ -137,6 +137,23 @@ class PcFinder(private val context: Context, private val http: HttpClient) {
         }
     }
 
+    /**
+     * Qué dice Cider de [token] en [ip]: lo acepta (200), lo rechaza (401/403) o no contesta a tiempo. Solo un
+     * rechazo explícito cuenta como "no acepta esta app": un tiempo agotado justo después de que el puerto contestara
+     * no (falso positivo que vio la sesión de iOS; la acción de ese caso olvida el PC).
+     */
+    suspend fun tokenStatus(ip: String, port: Int, token: String): TokenStatus = runCatching {
+        val response = http.get("http://$ip:$port/api/v2/client/info") {
+            header("apptoken", token)
+            timeout { connectTimeoutMillis = 2_000; requestTimeoutMillis = 4_000; socketTimeoutMillis = 4_000 }
+        }
+        when (response.status.value) {
+            200 -> TokenStatus.Accepted
+            401, 403 -> TokenStatus.Rejected
+            else -> TokenStatus.NoAnswer
+        }
+    }.getOrDefault(TokenStatus.NoAnswer)
+
     /** Si Cider responde en [ip] (con [token], o pidiéndolo si no hay). */
     suspend fun answers(ip: String, port: Int, token: String?): Boolean = isCider(ip, port, token)
 
@@ -212,3 +229,6 @@ enum class HostCheck {
     /** Sin respuesta: dirección equivocada, PC apagado, otra red o un firewall. */
     Silent,
 }
+
+/** Respuesta de Cider a un token ([PcFinder.tokenStatus]). */
+enum class TokenStatus { Accepted, Rejected, NoAnswer }
