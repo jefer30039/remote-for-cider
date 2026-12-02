@@ -31,13 +31,16 @@ enum Trouble: Equatable {
         }
     }
 
+    /// SF Symbols; todos existen en iOS 27 (vistos en el simulador). Regla del usuario (2026-12-02): si
+    /// algún día hace falta uno que SF no traiga, no se cambia por otro distinto: se dibuja con su estilo.
     var symbol: String {
         switch self {
         case .noNetwork: "wifi.slash"
         case .noPermission: "hand.raised.fill"
-        case .noBridge, .bridgeStopped: Self.available("cable.connector", or: "powerplug.fill")
-        case .silent, .notHere: "desktopcomputer"
-        case .ciderClosed: Self.available("music.note.slash", or: "music.note")
+        case .noBridge, .bridgeStopped: "cable.connector"
+        // El portátil del botón del equipo de la hoja de reproducción: la misma computadora.
+        case .silent, .notHere: "laptopcomputer"
+        case .ciderClosed: "music.note.slash"
         case .rejected: "key.fill"
         case .moved, .working: "checkmark.circle.fill"
         }
@@ -49,11 +52,6 @@ enum Trouble: Equatable {
         case .moved, .working: Color(.systemGreen)
         default: .orange
         }
-    }
-
-    /// Un símbolo que quizá no exista en esta versión de SF Symbols: `Image(systemName:)` lo dejaría vacío.
-    private static func available(_ name: String, or fallback: String) -> String {
-        UIImage(systemName: name) != nil ? name : fallback
     }
 
     var title: String {
@@ -234,7 +232,13 @@ struct TroubleSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+        // Como "Acerca de", que hereda el acento de las pestañas: sin él, "Listo" sale del color del texto.
+        .tint(.appAccent)
     }
+
+    /// Icono de 22 pt y 12 de separación: la línea entre filas empieza siempre donde el texto (sin esto,
+    /// unas veces salía desde el icono y otras desde el borde).
+    private static let textInset: CGFloat = 34
 
     private func content(_ trouble: Trouble) -> some View {
         // Como texto: un número en un texto localizado saldría con separador de millares ("10,768").
@@ -270,6 +274,7 @@ struct TroubleSheet: View {
                                 .background(Color.appAccent, in: Circle())
                             Text(verbatim: step)
                         }
+                        .alignmentGuide(.listRowSeparatorLeading) { _ in Self.textInset }
                     }
                 } header: {
                     Text("What to Do")
@@ -301,11 +306,13 @@ struct TroubleSheet: View {
                 case .unknown: Image(systemName: "circle").foregroundStyle(.tertiary)
                 }
             }
-            .font(.system(size: 20))
+            // El círculo del símbolo queda de 22 pt, como el del número de los pasos.
+            .font(.system(size: 22.5))
             .frame(width: 22)
             Text(verbatim: label)
                 .foregroundStyle(step == .unknown ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
         }
+        .alignmentGuide(.listRowSeparatorLeading) { _ in Self.textInset }
         .accessibilityElement(children: .combine)
     }
 

@@ -14,8 +14,28 @@ struct MiniPlayer: View {
         let track = store.player?.track
         let playing = store.player?.isPlaying ?? false
         let enabled = track != nil && store.link == .online
+        // Sin enlace: mientras hay algo que esperar (conectando o buscando el PC) va la rueda en el cuadro
+        // de la carátula, también si quedaba una canción; cuando ya no, el wifi tachado (como Android).
+        let offline = store.link != .online
+        let waiting = offline && (!store.unreachable || store.searching)
         HStack(spacing: 10) {
             CoverImage(artwork: track?.artwork, pixels: 120, corner: Self.artCorner)
+                .opacity(offline ? 0 : 1)
+                .background {
+                    if offline {
+                        RoundedRectangle(cornerRadius: Self.artCorner, style: .continuous)
+                            .fill(Color(.tertiarySystemFill))
+                            .overlay {
+                                if waiting {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Image(systemName: "wifi.slash")
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                    }
+                }
                 .frame(width: 30, height: 30)
                 // De aquí sale volando la carátula de la hoja (y aquí vuelve): mientras está la hoja, no se ve.
                 .opacity(sheet.coversMini ? 0 : 1)

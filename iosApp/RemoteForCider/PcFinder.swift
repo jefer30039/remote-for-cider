@@ -48,11 +48,13 @@ enum PcFinder {
 
     /// Como `find` sin token (para emparejar), pero si no aparece Cider dice además qué se vio: el
     /// **puente** sin Cider detrás (el puerto acepta la conexión y la cierra: Cider está cerrado o con la
-    /// API apagada), si iOS **denegó** la red local, o si no había red donde buscar. Primero se prueba la
-    /// conexión TCP y solo a las que aceptan se les pide `/client/info`.
+    /// API apagada), si iOS **denegó** la red local, o si no había red donde buscar. Cada dirección se
+    /// prueba con `probe`, atada a su interfaz (ver `HostProbe`).
     static func scan(port: Int, budget: Double = 8) async -> ScanResult {
         let all = candidates(preferred: nil)
         guard hasLocalNetwork(), !all.isEmpty else { return ScanResult(cider: nil, bridgeOnly: nil, localNetwork: false, denied: false) }
+        let subnets = localSubnets()
+        let interfaces = await localInterfaces()
         return await withTaskGroup(of: Probe.self) { group in
             let deadline = Date().addingTimeInterval(budget)
             var next = 0
@@ -62,11 +64,13 @@ enum PcFinder {
                 guard next < all.count else { return }
                 let ip = all[next]
                 next += 1
+                let interface = owner(of: ip, in: subnets).flatMap { interfaces[$0] }
                 group.addTask {
-                    switch await tcp(ip, port: port) {
-                    case .open: return await answers(ip, port: port, token: nil) ? .cider(ip) : .bridge(ip)
+                    switch await probe(ip, port: port, interface: interface) {
+                    case .cider: return .cider(ip)
+                    case .bridge: return .bridge(ip)
                     case .denied: return .denied
-                    case .refused, .silent: return .nothing
+                    case .other, .refused, .silent: return .nothing
                     }
                 }
             }
@@ -91,11 +95,16 @@ enum PcFinder {
 
     /// Qué pasa en una dirección concreta (la que falla al emparejar).
     static func check(_ ip: String, port: Int) async -> HostCheck {
-        switch await tcp(ip, port: port, timeout: 2) {
+        // Atada a la Wi‑Fi solo si la dirección es de su subred: una IP de Tailscale (100.x) sigue por la
+        // VPN, para que conectar por ella funcione.
+        let interfaces = await localInterfaces()
+        let interface = owner(of: ip, in: localSubnets()).flatMap { interfaces[$0] }
+        switch await probe(ip, port: port, interface: interface, timeout: 2) {
+        case .cider: return .cider
+        case .bridge: return .ciderClosed
         case .refused: return .bridgeStopped
-        case .silent: return .silent
+        case .other, .silent: return .silent
         case .denied: return .denied
-        case .open: return await answers(ip, port: port, token: nil) ? .cider : .ciderClosed
         }
     }
 
@@ -159,23 +168,36 @@ enum PcFinder {
         case cider(String), bridge(String), denied, nothing
     }
 
-    fileprivate enum Tcp {
-        /// El puerto acepta la conexión.
-        case open
+    /// Lo que se vio en una dirección al probar el puerto del puente.
+    fileprivate enum Seen {
+        /// Contestó Cider (pide el token, o da sus datos si no lo exige).
+        case cider
+        /// Aceptó la conexión y la cerró sin mandar nada: el puente, sin Cider detrás.
+        case bridge
+        /// Contestó otra cosa o aceptó y se quedó callado: otro servicio en ese puerto.
+        case other
         /// "Connection refused": la máquina existe y nadie escucha en el puerto.
         case refused
-        /// Sin respuesta en el plazo (dirección sin nadie, otra red, firewall).
+        /// Sin conexión en el plazo (dirección sin nadie, otra red, firewall).
         case silent
         /// iOS no deja a la app usar la red local (permiso denegado en Ajustes).
         case denied
     }
 
-    private static let probeQueue = DispatchQueue(label: "pcfinder.tcp")
+    private static let probeQueue = DispatchQueue(label: "pcfinder.probe")
 
-    /// Prueba de conexión TCP con Network.framework (no bloquea hilos y dice si iOS denegó la red local).
-    private static func tcp(_ ip: String, port: Int, timeout: Double = 0.6) async -> Tcp {
+    /// Una conexión TCP y un `GET /api/v2/client/info` sin token (como Android desde la 1.6.6). Con
+    /// Network.framework: no bloquea hilos, dice si iOS denegó la red local y deja atar la conexión a una
+    /// interfaz.
+    private static func probe(_ ip: String, port: Int, interface: NWInterface?, timeout: Double = 0.6) async -> Seen {
         guard let p = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { return .silent }
-        let probe = TcpProbe(NWConnection(host: NWEndpoint.Host(ip), port: p, using: .tcp))
+        let parameters = NWParameters.tcp
+        // Atada a la interfaz de la red local: con una VPN activa las conexiones saldrían por ella, y
+        // Tailscale acepta y cierra las que van a direcciones que no existen, igual que el puente con
+        // Cider cerrado (en Android salían puentes falsos).
+        if let interface { parameters.requiredInterface = interface }
+        let request = Data("GET /api/v2/client/info HTTP/1.0\r\nHost: \(ip):\(port)\r\nConnection: close\r\n\r\n".utf8)
+        let probe = HostProbe(NWConnection(host: NWEndpoint.Host(ip), port: p, using: parameters), request: request)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 probe.start(timeout: timeout, queue: probeQueue, continuation)
@@ -185,16 +207,64 @@ enum PcFinder {
         }
     }
 
-    /// Una prueba TCP: acaba una sola vez, con el primer resultado (conectó, rechazada, denegada, plazo
-    /// agotado o tarea cancelada).
-    private final class TcpProbe: @unchecked Sendable {
-        private let connection: NWConnection
-        private let lock = NSLock()
-        private var continuation: CheckedContinuation<Tcp, Never>?
-        private var result: Tcp?
-        private var started = false
+    /// Las interfaces del sistema por nombre (`en0`…), para atar las sondas a la de la red local.
+    private static func localInterfaces() async -> [String: NWInterface] {
+        #if targetEnvironment(simulator)
+        return [:]
+        #else
+        return await withCheckedContinuation { continuation in
+            let monitor = NWPathMonitor()
+            let first = FirstCall()
+            monitor.pathUpdateHandler = { path in
+                guard first.take() else { return }
+                monitor.cancel()
+                continuation.resume(returning: Dictionary(path.availableInterfaces.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a }))
+            }
+            monitor.start(queue: probeQueue)
+        }
+        #endif
+    }
 
-        init(_ connection: NWConnection) { self.connection = connection }
+    private final class FirstCall: @unchecked Sendable {
+        private let lock = NSLock()
+        private var taken = false
+        func take() -> Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            if taken { return false }
+            taken = true
+            return true
+        }
+    }
+
+    /// La interfaz local en cuya subred cae `ip`, si la hay.
+    private static func owner(of ip: String, in subnets: [(UInt32, Int, String)]) -> String? {
+        let parts = ip.split(separator: ".").compactMap { UInt32($0) }
+        guard parts.count == 4, parts.allSatisfy({ $0 < 256 }) else { return nil }
+        let address = parts[0] << 24 | parts[1] << 16 | parts[2] << 8 | parts[3]
+        return subnets.first { own, prefix, _ in
+            let mask: UInt32 = prefix == 0 ? 0 : ~UInt32(0) << (32 - UInt32(prefix))
+            return address & mask == own & mask
+        }?.2
+    }
+
+    /// Una sonda: acaba una sola vez, con lo primero que se sepa. Hasta conectar vale el plazo de quien
+    /// llama; ya conectada, 1,5 s para leer la respuesta (hasta 8 KB o el cierre).
+    private final class HostProbe: @unchecked Sendable {
+        private let connection: NWConnection
+        private let request: Data
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Seen, Never>?
+        private var result: Seen?
+        private var started = false
+        // Solo se tocan en la cola de la conexión.
+        private var ready = false
+        private var received = Data()
+
+        init(_ connection: NWConnection, request: Data) {
+            self.connection = connection
+            self.request = request
+        }
 
         private var denied: Bool { connection.currentPath?.unsatisfiedReason == .localNetworkDenied }
 
@@ -203,7 +273,14 @@ enum PcFinder {
             return false
         }
 
-        func start(timeout: Double, queue: DispatchQueue, _ continuation: CheckedContinuation<Tcp, Never>) {
+        /// Con lo leído: Cider, otra cosa o, si no llegó ni un byte y cerró, el puente.
+        private func verdict(closed: Bool) -> Seen {
+            let text = String(decoding: received, as: UTF8.self)
+            if text.contains("UNAUTHORIZED_APP_TOKEN") || text.contains("\"framework\"") { return .cider }
+            return received.isEmpty && closed ? .bridge : .other
+        }
+
+        func start(timeout: Double, queue: DispatchQueue, _ continuation: CheckedContinuation<Seen, Never>) {
             lock.lock()
             if let result {
                 // Cancelada antes de empezar.
@@ -218,21 +295,46 @@ enum PcFinder {
                 guard let self else { return }
                 switch state {
                 case .ready:
-                    self.finish(.open)
+                    guard !self.ready else { return }
+                    self.ready = true
+                    self.connection.send(content: self.request, completion: .contentProcessed { _ in })
+                    self.receive()
+                    // Aceptó y se quedó callado (o contesta a medias): otro servicio.
+                    queue.asyncAfter(deadline: .now() + 1.5) { self.finish(self.verdict(closed: false)) }
                 case .waiting(let error):
                     // Rechazada o denegada se sabe ya; lo demás (sin ruta, sin respuesta) espera al plazo.
-                    if self.denied { self.finish(.denied) } else if TcpProbe.refused(error) { self.finish(.refused) }
+                    if self.denied { self.finish(.denied) } else if HostProbe.refused(error) { self.finish(.refused) }
                 case .failed(let error):
-                    self.finish(self.denied ? .denied : TcpProbe.refused(error) ? .refused : .silent)
+                    if self.ready {
+                        self.finish(self.verdict(closed: true))
+                    } else {
+                        self.finish(self.denied ? .denied : HostProbe.refused(error) ? .refused : .silent)
+                    }
                 default:
                     break
                 }
             }
             connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + timeout) { self.finish(self.denied ? .denied : .silent) }
+            queue.asyncAfter(deadline: .now() + timeout) {
+                if !self.ready { self.finish(self.denied ? .denied : .silent) }
+            }
         }
 
-        func finish(_ value: Tcp) {
+        private func receive() {
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, complete, error in
+                guard let self else { return }
+                if let data { self.received.append(data) }
+                let closed = complete || error != nil
+                let seen = self.verdict(closed: closed)
+                if seen == .cider || closed || self.received.count >= 8192 {
+                    self.finish(seen)
+                } else {
+                    self.receive()
+                }
+            }
+        }
+
+        func finish(_ value: Seen) {
             lock.lock()
             guard result == nil else { lock.unlock(); return }
             result = value
@@ -266,7 +368,7 @@ enum PcFinder {
         #endif
         var out: [String] = preferred.map { [$0] } ?? []
         var seen = Set(out)
-        for (own, prefix) in localSubnets() {
+        for (own, prefix, _) in localSubnets() {
             let p = min(max(prefix, 22), 30)
             let mask: UInt32 = p == 0 ? 0 : ~UInt32(0) << (32 - p)
             let net = own & mask
@@ -281,9 +383,9 @@ enum PcFinder {
         return out
     }
 
-    /// (dirección propia, prefijo) de las interfaces IPv4 privadas que valen.
-    private static func localSubnets() -> [(UInt32, Int)] {
-        var list: [(UInt32, Int)] = []
+    /// (dirección propia, prefijo, nombre) de las interfaces IPv4 privadas que valen.
+    private static func localSubnets() -> [(UInt32, Int, String)] {
+        var list: [(UInt32, Int, String)] = []
         var head: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&head) == 0, let first = head else { return [] }
         defer { freeifaddrs(head) }
@@ -299,7 +401,7 @@ enum PcFinder {
             let ip = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
             let mask = maskPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
             guard isPrivate(ip) else { continue }
-            list.append((ip, mask.nonzeroBitCount))
+            list.append((ip, mask.nonzeroBitCount, name))
         }
         return list
     }
