@@ -17,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -24,6 +25,7 @@ import cider.remote.app.app
 import cider.remote.app.playback.PlaybackService
 import cider.remote.app.session.SessionState
 import cider.remote.app.ui.pairing.PairingScreen
+import cider.remote.app.R
 
 class MainActivity : ComponentActivity() {
     private val notificationPermission =
@@ -75,6 +77,8 @@ class MainActivity : ComponentActivity() {
     private fun Root() {
         val session = app.session
         val state by session.state.collectAsStateWithLifecycle()
+        // Emparejado, el aviso de cierre lo enseña MainScreen (ahí tiene el fondo para el vidrio).
+        if (state == SessionState.NotPaired) cider.remote.app.ui.components.CrashPrompt()
         when (val s = state) {
             SessionState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()

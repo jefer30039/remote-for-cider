@@ -141,21 +141,21 @@ private fun AboutContent(updates: UpdateChecker, status: UpdateStatus, onDone: (
             Spacer(Modifier.height(36.dp))
 
             Column(Modifier.widthIn(max = 560.dp)) {
-                Group {
-                    LinkRow(Icons.Rounded.Code, stringResource(R.string.about_source_code)) { uriHandler.openUri(UpdateChecker.REPO_URL) }
-                    Separator()
-                    LinkRow(Icons.Outlined.Feedback, stringResource(R.string.about_report)) { uriHandler.openUri(UpdateChecker.REPO_URL + "/issues") }
+                SettingsGroup {
+                    SettingsLink(Icons.Rounded.Code, stringResource(R.string.about_source_code)) { uriHandler.openUri(UpdateChecker.REPO_URL) }
+                    SettingsSeparator()
+                    SettingsLink(Icons.Outlined.Feedback, stringResource(R.string.about_report)) { uriHandler.openUri(UpdateChecker.REPO_URL + "/issues") }
                 }
-                Footer(stringResource(R.string.about_legal))
+                SettingsFooter(stringResource(R.string.about_legal))
 
                 Spacer(Modifier.height(28.dp))
-                Group {
+                SettingsGroup {
                     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.update_toggle), style = Apple.type.body, color = Apple.colors.label, modifier = Modifier.weight(1f))
                         cider.remote.app.ui.liquid.LiquidToggle(checked = status.enabled, onCheckedChange = { scope.launch { updates.setEnabled(it) } })
                     }
                     if (status.enabled) {
-                        Separator(start = 16.dp)
+                        SettingsSeparator(start = 16.dp)
                         val update = status.update
                         val (text, action) = when {
                             update != null -> stringResource(R.string.update_download, update.version) to { onUpdate(update) }
@@ -177,7 +177,7 @@ private fun AboutContent(updates: UpdateChecker, status: UpdateStatus, onDone: (
                         )
                     }
                 }
-                Footer(stringResource(R.string.update_toggle_hint))
+                SettingsFooter(stringResource(R.string.update_toggle_hint))
             }
         }
     }
@@ -185,7 +185,7 @@ private fun AboutContent(updates: UpdateChecker, status: UpdateStatus, onDone: (
 
 /** Sección agrupada de iOS: tarjeta blanca (gris en oscuro) de esquinas grandes. */
 @Composable
-private fun Group(content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
             .background(if (Apple.colors.isDark) CardDark else Color.White),
@@ -194,7 +194,7 @@ private fun Group(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun LinkRow(icon: ImageVector, text: String, onClick: () -> Unit) {
+internal fun SettingsLink(icon: ImageVector, text: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 54.dp).combinedClickableCompat(onClick = onClick)
             .semantics { role = Role.Button }.padding(horizontal = 16.dp),
@@ -208,17 +208,17 @@ private fun LinkRow(icon: ImageVector, text: String, onClick: () -> Unit) {
 
 /** Separador con sangría hasta el texto (como en las listas de iOS). */
 @Composable
-private fun Separator(start: androidx.compose.ui.unit.Dp = 56.dp) {
+internal fun SettingsSeparator(start: androidx.compose.ui.unit.Dp = 56.dp) {
     Box(Modifier.padding(start = start, end = 16.dp).fillMaxWidth().height(0.5.dp).background(Apple.colors.separator))
 }
 
 @Composable
-private fun Footer(text: String) {
+internal fun SettingsFooter(text: String) {
     Text(
         text, style = Apple.type.footnote, color = Apple.colors.secondaryLabel, textAlign = TextAlign.Start,
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
     )
 }
 
-private val SheetDark = Color(0xFF1C1C1E)
-private val CardDark = Color(0xFF2C2C2E)
+internal val SheetDark = Color(0xFF1C1C1E)
+internal val CardDark = Color(0xFF2C2C2E)

@@ -90,7 +90,13 @@ fun ColumnScope.AccountRows(remote: CiderRemote, expanded: Boolean, type: String
  * lisa y opaca (pedido del usuario, 2026-11-30).
  */
 @Composable
-fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+fun ConfirmDialog(
+    title: String, text: String, confirm: String, onDismiss: () -> Unit,
+    confirmColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFFFF3B30),
+    cancel: String? = null,
+    extra: Pair<String, () -> Unit>? = null,
+    onConfirm: () -> Unit,
+) {
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -108,8 +114,9 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onDismiss: () ->
         GlassDialogCard(
             backdrop = backdrop, dark = dark, container = container, dim = dim, onDismiss = onDismiss,
             title = title, text = text, content = content,
-            secondary = stringResource(R.string.action_cancel) to onDismiss,
-            primary = Triple(confirm, androidx.compose.ui.graphics.Color(0xFFFF3B30), onConfirm),
+            secondary = (cancel ?: stringResource(R.string.action_cancel)) to onDismiss,
+            primary = Triple(confirm, confirmColor, onConfirm),
+            extra = extra,
         )
     }
 }

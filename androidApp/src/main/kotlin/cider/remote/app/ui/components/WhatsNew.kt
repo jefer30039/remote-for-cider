@@ -181,4 +181,3 @@ fun WhatsNewSheet(items: List<NewsItem>, version: String, onDismiss: () -> Unit)
     }
 }
 
-private val SheetDark = Color(0xFF1C1C1E)

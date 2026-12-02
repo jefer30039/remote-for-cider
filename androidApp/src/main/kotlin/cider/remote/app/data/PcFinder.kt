@@ -15,8 +15,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.ConnectException
 import java.net.Inet4Address
+import java.net.InetSocketAddress
 import java.net.NetworkInterface
+import java.net.Socket
+import java.net.SocketTimeoutException
 
 /**
  * Busca el PC con Cider en la red del dispositivo, probando el puerto del puente
@@ -53,6 +59,71 @@ class PcFinder(private val context: Context, private val http: HttpClient) {
             }
         }
         return found.takeIf { it.isCompleted }?.getCompleted()?.ifEmpty { null }
+    }
+
+    /**
+     * Como [find] sin token (para emparejar), pero si no aparece Cider dice además si en alguna dirección respondió
+     * el **puente** sin Cider detrás (el puerto acepta la conexión y la cierra: Cider está cerrado o con la API
+     * apagada). Primero se prueba la conexión TCP y solo a las que aceptan se les pide `/client/info`.
+     */
+    suspend fun scan(port: Int, budgetMs: Long = 8_000): ScanResult {
+        val candidates = candidates(null)
+        if (candidates.isEmpty()) return ScanResult(null, null, localNetwork = false)
+        val found = CompletableDeferred<String>()
+        var bridgeOnly: String? = null
+        withTimeoutOrNull(budgetMs) {
+            coroutineScope {
+                val gate = Semaphore(48)
+                val jobs = candidates.map { ip ->
+                    launch {
+                        gate.withPermit {
+                            if (found.isCompleted || tcp(ip, port) != Tcp.Open) return@withPermit
+                            if (isCider(ip, port, null)) found.complete(ip) else if (bridgeOnly == null) bridgeOnly = ip
+                        }
+                    }
+                }
+                launch {
+                    jobs.forEach { it.join() }
+                    found.complete("")
+                }
+                found.await()
+                coroutineContext.cancelChildren()
+            }
+        }
+        val cider = found.takeIf { it.isCompleted }?.getCompleted()?.ifEmpty { null }
+        return ScanResult(cider, bridgeOnly.takeIf { cider == null }, localNetwork = true)
+    }
+
+    /** Qué pasa en una dirección concreta (la escrita a mano cuando falla el emparejamiento). */
+    suspend fun check(ip: String, port: Int): HostCheck = when (tcp(ip, port, timeoutMs = 2_000)) {
+        Tcp.Refused -> HostCheck.BridgeStopped
+        Tcp.Silent -> HostCheck.Silent
+        Tcp.Open -> if (isCider(ip, port, null)) HostCheck.Cider else HostCheck.CiderClosed
+    }
+
+    /** Si el dispositivo tiene alguna red local (Wi-Fi, Ethernet, hotspot o anclaje) donde buscar. */
+    fun hasLocalNetwork(): Boolean = candidates(null).isNotEmpty()
+
+    /** Si hay una VPN activa: muchas no dejan ver la red de casa. */
+    fun vpnActive(): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        return cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }
+
+    private enum class Tcp { Open, Refused, Silent }
+
+    private suspend fun tcp(ip: String, port: Int, timeoutMs: Int = 600): Tcp = withContext(Dispatchers.IO) {
+        try {
+            Socket().use { it.connect(InetSocketAddress(ip, port), timeoutMs) }
+            Tcp.Open
+        } catch (e: ConnectException) {
+            // "ECONNREFUSED": la máquina existe y nadie escucha en el puerto. Sin ruta o inalcanzable: como el silencio.
+            if (e.message?.contains("refused", ignoreCase = true) == true) Tcp.Refused else Tcp.Silent
+        } catch (_: SocketTimeoutException) {
+            Tcp.Silent
+        } catch (_: java.io.IOException) {
+            Tcp.Silent
+        }
     }
 
     /** Si Cider responde en [ip] (con [token], o pidiéndolo si no hay). */
@@ -114,4 +185,19 @@ class PcFinder(private val context: Context, private val http: HttpClient) {
         /** Wi-Fi, hotspot, Ethernet y anclaje USB/Bluetooth; no datos móviles (rmnet, ccmni) ni VPN (tun). */
         val LOCAL_IFACE = Regex("""^(wlan|swlan|ap|softap|eth|rndis|usb|ncm|bt-pan|bnep).*""")
     }
+}
+
+/** Resultado de [PcFinder.scan]: Cider, o solo el puente (Cider cerrado), o nada; y si había red local donde buscar. */
+data class ScanResult(val cider: String?, val bridgeOnly: String?, val localNetwork: Boolean)
+
+/** Lo que responde una dirección en el puerto del puente. */
+enum class HostCheck {
+    /** Cider contesta: el problema es otro. */
+    Cider,
+    /** El puerto acepta y cierra: el puente funciona pero Cider no contesta. */
+    CiderClosed,
+    /** La máquina rechaza la conexión: está encendida pero el puente no corre. */
+    BridgeStopped,
+    /** Sin respuesta: dirección equivocada, PC apagado, otra red o un firewall. */
+    Silent,
 }

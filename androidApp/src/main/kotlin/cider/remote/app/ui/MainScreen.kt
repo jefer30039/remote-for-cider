@@ -1032,6 +1032,8 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         var firstLook by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { if (!Appearance.chosen) { delay(1200); firstLook = true } }
         if ((firstLook && !Appearance.chosen) || Appearance.chooserOpen) AppearanceDialog(pageBackdrop)
+        // Informe de cierre (la última vez se cerró): de vidrio, con la app detrás.
+        cider.remote.app.ui.components.CrashPrompt()
 
         // Permiso `account` (favoritos y biblioteca): se mira al conectar y con cada token nuevo.
         LaunchedEffect(remote) {

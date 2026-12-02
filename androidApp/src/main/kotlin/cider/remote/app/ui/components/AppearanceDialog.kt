@@ -156,6 +156,8 @@ internal fun GlassDialogCard(
     content: Color,
     secondary: Pair<String, () -> Unit>,
     primary: Triple<String, Color, () -> Unit>,
+    /** Tercera opción, discreta: texto en el acento debajo de los botones. */
+    extra: Pair<String, () -> Unit>? = null,
 ) {
     val shape = RoundedCornerShape(48.dp)
     Box(
@@ -193,13 +195,19 @@ internal fun GlassDialogCard(
                 style = Apple.type.body.copy(color = content.copy(alpha = 0.68f), fontSize = 15.sp, lineHeight = 20.sp),
             )
             Row(
-                Modifier.padding(24.dp, 12.dp, 24.dp, 24.dp).fillMaxWidth(),
+                Modifier.padding(24.dp, 12.dp, 24.dp, if (extra != null) 8.dp else 24.dp).fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DialogCapsule(secondary.first, content, if (backdrop == null) content.copy(alpha = 0.08f) else container.copy(alpha = 0.2f), secondary.second)
                 DialogCapsule(primary.first, Color.White, primary.second, primary.third)
             }
+            if (extra != null) BasicText(
+                extra.first,
+                Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp).clip(RoundedCornerShape(8.dp))
+                    .pointerInput(Unit) { detectTapGestures { extra.second() } }.padding(horizontal = 12.dp, vertical = 8.dp),
+                style = Apple.type.body.copy(color = Apple.colors.accentText, fontSize = 15.sp),
+            )
         }
     }
 }
