@@ -154,7 +154,13 @@ internal fun MorphMenu(
     if (!shown) return
 
     val glass = LocalGlassBackdrop.current
-    val backdrop = glass?.takeUnless { lite }?.let { rememberSharedBackdrop(it) }
+    // Mientras se ve, el vidrio del menú se rehace ~30 veces por segundo para seguir lo que se mueve detrás (vídeos a
+    // 24–30 fps, el fondo de la hoja); el menú vive en otra ventana y si no se quedaba congelado (lo vio el usuario).
+    val pulse = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) { withFrameNanos { }; kotlinx.coroutines.delay(33); pulse.longValue++ }
+    }
+    val backdrop = glass?.takeUnless { lite }?.let { rememberSharedBackdrop(it, pulse) }
     val darkVeil = Color(0xFF121212).copy(alpha = 0.4f)
     val lightVeil = Color(0xFFFAFAFA).copy(alpha = 0.4f)
     val surface = if (Apple.colors.isDark) darkVeil else lightVeil

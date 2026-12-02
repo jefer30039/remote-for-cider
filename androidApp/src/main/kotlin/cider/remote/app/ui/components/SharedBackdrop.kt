@@ -32,11 +32,20 @@ import com.kyant.backdrop.Backdrop
  * (la barra crece al tocarla) y desplaza la capa a la posición de la pieza.
  */
 @Stable
-class SharedBackdrop internal constructor(private val glass: GlassBackdrop) : Backdrop {
+class SharedBackdrop internal constructor(
+    private val glass: GlassBackdrop,
+    /**
+     * Para piezas en **otra ventana** (menús emergentes): leerlo al dibujar las vuelve a grabar cuando cambia. Esa
+     * ventana no se redibuja cuando cambia la página de la principal (un vídeo, el fondo de la hoja), y HWUI guarda el
+     * resultado del desenfoque: sin esto el vidrio del menú se quedaba con la imagen del momento en que se abrió.
+     */
+    private val pulse: androidx.compose.runtime.State<Long>? = null,
+) : Backdrop {
     override val isCoordinatesDependent: Boolean = true
     private val probe = ScaleProbe()
 
     override fun DrawScope.drawBackdrop(density: Density, coordinates: LayoutCoordinates?, layerBlock: (GraphicsLayerScope.() -> Unit)?) {
+        pulse?.value
         val c = coordinates ?: return
         if (!c.isAttached) return
         // En pantalla, como glass.origin: así también vale desde otra ventana (menús emergentes).
@@ -53,7 +62,8 @@ class SharedBackdrop internal constructor(private val glass: GlassBackdrop) : Ba
 }
 
 @Composable
-fun rememberSharedBackdrop(glass: GlassBackdrop): Backdrop = remember(glass) { SharedBackdrop(glass) }
+fun rememberSharedBackdrop(glass: GlassBackdrop, pulse: androidx.compose.runtime.State<Long>? = null): Backdrop =
+    remember(glass, pulse) { SharedBackdrop(glass, pulse) }
 
 /** Ejecuta un `layerBlock` solo para leer la escala que aplica. */
 private class ScaleProbe : GraphicsLayerScope {
