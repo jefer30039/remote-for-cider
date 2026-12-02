@@ -434,7 +434,7 @@ fun LibraryList(remote: CiderRemote, route: Route, contentPadding: PaddingValues
     val items = remember(route) { mutableStateListOf<Entry>() }
     var total by remember(route) { mutableStateOf<Int?>(null) }
     var loading by remember(route) { mutableStateOf(false) }
-    var error by remember(route) { mutableStateOf<String?>(null) }
+    var error by remember(route) { mutableStateOf<Throwable?>(null) }
     val gridState = rememberLazyGridState()
 
     suspend fun loadMore() {
@@ -445,7 +445,7 @@ fun LibraryList(remote: CiderRemote, route: Route, contentPadding: PaddingValues
                 items += page.items.filter { e -> items.none { it.key == e.key } }
                 total = page.total; error = null
             }
-            .onFailure { error = it.message }
+            .onFailure { error = it }
         loading = false
     }
     val nearEnd by remember(route) {
@@ -489,7 +489,7 @@ fun LibraryList(remote: CiderRemote, route: Route, contentPadding: PaddingValues
     ) {
         val full: (@Composable () -> Unit) -> Unit = { c -> if (grid) fullBleed(c) else fullWidth(c) }
         full { LargeTitle(route.label()) }
-        if (items.isEmpty() && error != null) full { EmptyState(stringResource(R.string.load_error), error) }
+        if (items.isEmpty() && error != null) full { cider.remote.app.ui.components.LoadError(error, stringResource(R.string.load_error)) }
         if (items.isEmpty() && total == 0) full {
             EmptyState(stringResource(when (route) {
                 Route.Playlists -> R.string.empty_playlists
@@ -1101,7 +1101,7 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
             val list = result?.getOrNull()
             when {
                 result == null -> fullWidth { Box(Modifier.offset(y = listOverlap)) { Loading() } }
-                list == null -> fullWidth { EmptyState(stringResource(R.string.songs_load_error), result.exceptionOrNull()?.message) }
+                list == null -> fullWidth { cider.remote.app.ui.components.LoadError(result.exceptionOrNull(), stringResource(R.string.songs_load_error)) }
                 list.isEmpty() -> fullWidth { EmptyState(stringResource(R.string.empty_songs)) }
                 else -> items(list.size) { i ->
                     val t = list[i]

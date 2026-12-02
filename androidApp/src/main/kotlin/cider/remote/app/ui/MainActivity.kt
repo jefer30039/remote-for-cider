@@ -28,9 +28,6 @@ import cider.remote.app.ui.pairing.PairingScreen
 import cider.remote.app.R
 
 class MainActivity : ComponentActivity() {
-    private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         // Antes de super.onCreate: la pantalla de arranque sigue mientras la sesión carga.
         SplashExit.install(this) { app.session.state.value == SessionState.Loading }
@@ -91,11 +88,9 @@ class MainActivity : ComponentActivity() {
             is SessionState.Paired -> {
                 LaunchedEffect(s.remote) {
                     PlaybackService.start(this@MainActivity)
-                    // El permiso de notificaciones (controles en la notificación y la pantalla de bloqueo) se pide
-                    // ya conectado a Cider, no al abrir la app por primera vez encima de la bienvenida.
-                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
+                    // No se pide el permiso de notificaciones: la única notificación es la de reproducción (sesión de
+                    // medios) y Android 13+ la enseña sin él. Comprobado en HyperOS el 2026-12-02 con el permiso
+                    // denegado: sigue en las notificaciones activas (categoría transport). Una interrupción menos al entrar.
                 }
                 MainScreen(remote = s.remote, connection = s.connection, onForget = session::forget)
             }

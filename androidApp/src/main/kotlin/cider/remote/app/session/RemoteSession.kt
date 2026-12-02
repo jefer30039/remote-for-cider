@@ -57,6 +57,14 @@ class RemoteSession(
     /** True mientras se busca el PC en la red (la IP pudo cambiar). */
     val searching: StateFlow<Boolean> = _searching.asStateFlow()
 
+    private val _searchingShown = MutableStateFlow(false)
+    /**
+     * Las búsquedas que se enseñan en el miniplayer: la que pide el usuario y la primera al perder la conexión. Los
+     * reintentos de cada 10 s van en silencio (con ellos el miniplayer alternaba "Buscando…" y "No se puede conectar"
+     * sin parar; lo vio el usuario el 2026-12-02).
+     */
+    val searchingShown: StateFlow<Boolean> = _searchingShown.asStateFlow()
+
     val state: StateFlow<SessionState> = store.connection
         .distinctUntilChanged()
         .flatMapLatest { connection ->
@@ -78,11 +86,16 @@ class RemoteSession(
                     // la red con el mismo token (1 s de margen para cortes momentáneos) y, si aparece
                     // en otra dirección, reconectar ahí; si no, reintentar cada 10 s con la app a la
                     // vista y cada minuto en segundo plano.
-                    remote.state.map { it.link is Link.Offline }.distinctUntilChanged().collectLatest { offline ->
+                    // "Sin conexión" es todo lo que no sea Online: al reintentar, el socket alterna Connecting y
+                    // Offline, y con solo Offline la búsqueda se reiniciaba en cada intento (y la primera, la que se
+                    // enseña en el miniplayer, volvía a empezar una y otra vez).
+                    remote.state.map { it.link !is Link.Online }.distinctUntilChanged().collectLatest { offline ->
                         if (!offline) return@collectLatest
                         delay(1_000)
+                        var first = true
                         while (true) {
-                            if (relocate(connection)) return@collectLatest
+                            if (relocate(connection, shown = first)) return@collectLatest
+                            first = false
                             delay(if (foreground) 10_000 else 60_000)
                         }
                     }
@@ -102,9 +115,10 @@ class RemoteSession(
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     /** Busca el PC y, si está en otra IP, la guarda. True si cambió de dirección. */
-    private suspend fun relocate(connection: SavedConnection): Boolean {
+    private suspend fun relocate(connection: SavedConnection, shown: Boolean = true): Boolean {
         if (_searching.value) return false
         _searching.value = true
+        if (shown) _searchingShown.value = true
         try {
             val host = finder.find(connection.endpoint.port, connection.token, preferred = connection.endpoint.host)
             if (host == null || host == connection.endpoint.host) return false
@@ -112,6 +126,7 @@ class RemoteSession(
             return true
         } finally {
             _searching.value = false
+            _searchingShown.value = false
         }
     }
 

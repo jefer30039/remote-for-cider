@@ -87,7 +87,8 @@ fun SearchScreen(remote: CiderRemote, contentPadding: PaddingValues, onOpen: (Ro
     // Al volver a Buscar (otra pestaña, atrás) el término se conserva; los resultados también, sin repetir la
     // consulta ni vaciar la lista un momento (lo vio la revisión de iOS).
     var results by remember { mutableStateOf(LastSearch.results.takeIf { LastSearch.term == term }) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Throwable?>(null) }
+    var retry by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val categories by produceState<List<SearchCategory>>(emptyList(), remote) {
         value = runCatching { remote.api.searchCategories() }.getOrDefault(emptyList())
     }
@@ -106,13 +107,13 @@ fun SearchScreen(remote: CiderRemote, contentPadding: PaddingValues, onOpen: (Ro
     val addRecent: (AmItem) -> Unit = { RecentSearches.add(context, it) }
 
     // Busca mientras se escribe, con una pausa para no saturar a Cider.
-    LaunchedEffect(term) {
+    LaunchedEffect(term, retry) {
         if (term.isBlank()) { results = null; return@LaunchedEffect }
         if (term == LastSearch.term && results != null) return@LaunchedEffect
         delay(350)
         runCatching { remote.api.search(term.trim(), 8) }
             .onSuccess { results = it; error = null; LastSearch.term = term; LastSearch.results = it }
-            .onFailure { error = it.message }
+            .onFailure { error = it }
     }
 
     val layout = LocalWindowLayout.current
@@ -183,7 +184,7 @@ fun SearchScreen(remote: CiderRemote, contentPadding: PaddingValues, onOpen: (Ro
                     modifier = Modifier.padding(bottom = TileGap),
                 )
             }
-            error != null && r == null -> full { EmptyState(stringResource(R.string.search_error), error) }
+            error != null && r == null -> full { cider.remote.app.ui.components.LoadError(error, stringResource(R.string.search_error)) { retry++ } }
             r == null -> full {
                 Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Apple.colors.secondaryLabel, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))

@@ -165,7 +165,7 @@ private fun ShelvesScreen(
                     CircularProgressIndicator(color = Apple.colors.secondaryLabel, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
                 }
             }
-            list == null -> item { EmptyState(stringResource(R.string.home_load_error), result.exceptionOrNull()?.message) }
+            list == null -> item { cider.remote.app.ui.components.LoadError(result.exceptionOrNull(), stringResource(R.string.home_load_error)) }
             else -> items(list, key = { (it.title ?: "") + it.kind + it.items.first().id }) { shelf ->
                 Shelf(remote, shelf, onOpen, players)
             }

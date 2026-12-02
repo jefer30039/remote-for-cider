@@ -284,7 +284,7 @@ private class MiniStatus(
 @Composable
 private fun rememberMiniStatus(state: PlayerState, onOpen: () -> Unit): MiniStatus {
     val session = LocalContext.current.app.session
-    val searching by session.searching.collectAsStateWithLifecycle()
+    val searching by session.searchingShown.collectAsStateWithLifecycle()
     val track = state.track
     // Al volver a la app el socket tarda un momento en reconectar y el enlace pasa por "sin conexión":
     // solo se enseña si dura más de 3 s (antes parpadeaba "No se puede conectar con Cider" cada vez).

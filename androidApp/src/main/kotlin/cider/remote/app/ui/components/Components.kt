@@ -1,5 +1,11 @@
 package cider.remote.app.ui.components
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.res.stringResource
+import cider.remote.app.R
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -280,6 +286,52 @@ fun PillButton(
     ) {
         Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(24.dp))
         Text(text, style = Apple.type.headline, color = content, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+/** Si el fallo es de conexión (red, tiempo agotado…) y no una respuesta de Cider con error. */
+fun Throwable?.isConnectionProblem(): Boolean =
+    this != null && generateSequence(this) { it.cause }.take(8).any {
+        it !is cider.remote.CiderException && (it is java.io.IOException || it is kotlinx.coroutines.TimeoutCancellationException)
+    }
+
+/**
+ * Error al cargar una pantalla (pedido del usuario el 2026-12-02: "un mensaje de error corto y un icono", nada de la
+ * excepción con la IP y la URL). Como `ContentUnavailableView` de iOS: icono gris, título, una frase y "Reintentar".
+ * Sin conexión con Cider: wifi tachado, "No se puede conectar con Cider" y además "Ver qué falla" (el diagnóstico).
+ * Si Cider respondió con error: triángulo, [title] de la pantalla ("No se pudo cargar Inicio"…) y una frase genérica.
+ */
+@Composable
+fun LoadError(error: Throwable?, title: String, modifier: Modifier = Modifier, onRetry: () -> Unit = { cider.remote.app.ui.LoadRetry.count++ }) {
+    val offline = error.isConnectionProblem()
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(if (offline) ConnectionIcons.LoadOffline else ConnectionIcons.LoadFailed, null, tint = Apple.colors.secondaryLabel, modifier = Modifier.size(44.dp))
+        Spacer(Modifier.height(14.dp))
+        Text(
+            if (offline) stringResource(R.string.status_offline) else title,
+            style = Apple.type.title3, color = Apple.colors.label, textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stringResource(if (offline) R.string.load_offline_body else R.string.load_failed_body),
+            style = Apple.type.subhead, color = Apple.colors.secondaryLabel, textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 320.dp),
+        )
+        Spacer(Modifier.height(18.dp))
+        Text(
+            stringResource(R.string.action_retry), style = Apple.type.subhead.copy(fontWeight = FontWeight.SemiBold), color = Apple.colors.accentText,
+            modifier = Modifier.clip(CircleShape).background(Apple.colors.fill).combinedClickableCompat(onClick = onRetry)
+                .semantics { role = Role.Button }.padding(horizontal = 18.dp, vertical = 9.dp),
+        )
+        if (offline) Text(
+            stringResource(R.string.trouble_see), style = Apple.type.subhead, color = Apple.colors.accentText,
+            modifier = Modifier.padding(top = 6.dp).clip(CircleShape)
+                .combinedClickableCompat(onClick = { ConnectionDoctor.open = true })
+                .semantics { role = Role.Button }.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
     }
 }
 

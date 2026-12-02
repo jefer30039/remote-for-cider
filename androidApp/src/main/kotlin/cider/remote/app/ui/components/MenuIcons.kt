@@ -156,6 +156,10 @@ object ConnectionIcons {
     val RowLookPerformance by lazy { icon("RowLookPerformance", 1.5f, listOf("m12 14 4-4", "M3.34 19a10 10 0 1 1 17.32 0")) }
     val Check by lazy { icon("Check", 2f, listOf("M20 6 9 17l-5-5")) }
 
+    /** Errores de carga (gris, a trazo 1,5 como los estados vacíos de Apple): wifi tachado y «triangle-alert». */
+    val LoadOffline by lazy { icon("LoadOffline", 1.5f, wifiOff) }
+    val LoadFailed by lazy { icon("LoadFailed", 1.5f, listOf("m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3", "M12 9v4", "M12 17h.01")) }
+
     /** Lucide «circle»: paso sin comprobar (antes el anillo grueso de Material). */
     val Unknown by lazy { icon("Unknown", 1.5f, listOf("M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0")) }
 }

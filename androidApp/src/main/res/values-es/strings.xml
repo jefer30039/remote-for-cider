@@ -358,4 +358,7 @@
     <string name="pairing_time_left">Quedan %1$s</string>
     <string name="trouble_send_link">Enviar el enlace a la computadora</string>
     <string name="trouble_send_link_text">Remote for Cider: instala el puente en tu computadora: %1$s</string>
+    <string name="load_offline_body">Comprueba que la computadora esté encendida y en la misma red.</string>
+    <string name="load_failed_body">Cider no pudo traer esto ahora. Vuelve a intentarlo en un momento.</string>
+    <string name="action_retry">Reintentar</string>
 </resources>

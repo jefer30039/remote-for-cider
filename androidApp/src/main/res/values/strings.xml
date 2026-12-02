@@ -356,4 +356,7 @@
     <string name="pairing_time_left">%1$s left</string>
     <string name="trouble_send_link">Send the Link to Your Computer</string>
     <string name="trouble_send_link_text">Remote for Cider — install the bridge on your computer: %1$s</string>
+    <string name="load_offline_body">Check that your computer is on and on the same network.</string>
+    <string name="load_failed_body">Cider couldn\'t get this right now. Try again in a moment.</string>
+    <string name="action_retry">Try Again</string>
 </resources>

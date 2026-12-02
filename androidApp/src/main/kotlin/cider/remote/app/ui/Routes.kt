@@ -87,3 +87,11 @@ fun ScrollToTopEffect(scrollToTop: suspend () -> Unit) {
  * vio la revisión de iOS). Lo ya cargado se sigue viendo mientras tanto.
  */
 val LocalOnlineEpoch = androidx.compose.runtime.compositionLocalOf { 0 }
+
+/** "Reintentar" de los errores de carga: sube y, sumado a [LocalOnlineEpoch], hace que las pantallas vuelvan a cargar. */
+object LoadRetry {
+    private val state = androidx.compose.runtime.mutableIntStateOf(0)
+    var count: Int
+        get() = state.intValue
+        set(value) { state.intValue = value }
+}

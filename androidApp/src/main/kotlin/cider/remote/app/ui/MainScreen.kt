@@ -535,7 +535,7 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                         while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.firstOrNull()?.let { finger.value = it.position }
                     }
                 },
-        ) { CompositionLocalProvider(LocalOpenRoute provides open, LocalGlassBackdrop provides haze, LocalScrollToTop provides scrollToTop, cider.remote.app.ui.components.LocalPageSettled provides pagesSettled, LocalOnlineEpoch provides onlineEpoch) {
+        ) { CompositionLocalProvider(LocalOpenRoute provides open, LocalGlassBackdrop provides haze, LocalScrollToTop provides scrollToTop, cider.remote.app.ui.components.LocalPageSettled provides pagesSettled, LocalOnlineEpoch provides onlineEpoch + LoadRetry.count) {
             // Durante una transición se componen las dos páginas (la de debajo primero). En reposo,
             // la de arriba y, oculta y sin colocar, la anterior: así no se desmonta al terminar de
             // abrir (soltar Inicio con sus vídeos costaba ~50 ms) y volver empieza sin componer nada.
