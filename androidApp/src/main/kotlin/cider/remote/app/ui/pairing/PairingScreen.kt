@@ -234,7 +234,7 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
                 message?.let {
                     Text(it, style = Apple.type.footnote, color = Apple.colors.secondaryLabel, textAlign = TextAlign.Center)
                 }
-                StatusLine(scanning = scanning, address = host.takeIf { it.isNotBlank() }?.let { "$it:$port" }) {
+                StatusLine(scanning = scanning, address = host.takeIf { it.isNotBlank() }?.let { "$it:$port" }, failed = trouble != null) {
                     if (!scanning && !waiting) { message = null; scan(force = true) }
                 }
                 PairButton(waiting = waiting, enabled = host.isNotBlank() && port.isNotBlank() && !waiting) { pair() }
@@ -290,7 +290,7 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
 
 /** Estado de la búsqueda en una línea centrada (buscando / Cider en su dirección / no encontrado) con "Buscar de nuevo". */
 @Composable
-private fun StatusLine(scanning: Boolean, address: String?, onSearch: () -> Unit) {
+private fun StatusLine(scanning: Boolean, address: String?, failed: Boolean, onSearch: () -> Unit) {
     Row(
         Modifier.heightIn(min = 36.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -300,6 +300,10 @@ private fun StatusLine(scanning: Boolean, address: String?, onSearch: () -> Unit
             scanning -> {
                 CircularProgressIndicator(Modifier.size(14.dp), color = Apple.colors.secondaryLabel, strokeWidth = 2.dp)
                 Text(stringResource(R.string.pairing_looking), style = Apple.type.subhead, color = Apple.colors.secondaryLabel)
+            }
+            address != null && failed -> {
+                Icon(Icons.Rounded.WifiOff, null, tint = Apple.colors.secondaryLabel, modifier = Modifier.size(18.dp))
+                Text(stringResource(R.string.pairing_unreachable_at, address), style = Apple.type.subhead, color = Apple.colors.secondaryLabel)
             }
             address != null -> {
                 Icon(Icons.Filled.DesktopMac, null, tint = Apple.colors.accent, modifier = Modifier.size(18.dp))
@@ -460,7 +464,7 @@ private fun TroubleCard(trouble: Trouble, port: Int, onSearch: () -> Unit) {
             Icon(look.icon, null, tint = look.tint, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(troubleTitle(trouble), style = Apple.type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = Apple.colors.label, maxLines = 1)
+            Text(troubleTitle(trouble), style = Apple.type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = Apple.colors.label, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(stringResource(R.string.trouble_see), style = Apple.type.subhead, color = Apple.colors.secondaryLabel)
         }
         Icon(Icons.Rounded.ChevronRight, null, tint = Apple.colors.tertiaryLabel, modifier = Modifier.size(22.dp))
@@ -483,7 +487,7 @@ private fun troubleTitle(trouble: Trouble): String = when (trouble) {
     is Trouble.NoNetwork -> stringResource(R.string.trouble_network_title)
     is Trouble.NoBridge -> stringResource(R.string.trouble_bridge_title)
     is Trouble.BridgeStopped -> stringResource(R.string.trouble_stopped_title)
-    is Trouble.Silent -> stringResource(R.string.trouble_silent_title, trouble.ip)
+    is Trouble.Silent -> stringResource(R.string.trouble_silent_title)
     is Trouble.CiderClosed -> stringResource(R.string.trouble_cider_title)
 }
 
@@ -505,7 +509,7 @@ private fun TroubleSheet(trouble: Trouble, port: Int, onDismiss: () -> Unit, onS
         is Trouble.NoNetwork -> stringResource(R.string.trouble_network_body)
         is Trouble.NoBridge -> stringResource(R.string.trouble_bridge_body, port)
         is Trouble.BridgeStopped -> stringResource(R.string.trouble_stopped_body, trouble.ip, port)
-        is Trouble.Silent -> stringResource(R.string.trouble_silent_body, port)
+        is Trouble.Silent -> stringResource(R.string.trouble_silent_body, trouble.ip, port)
         is Trouble.CiderClosed -> stringResource(R.string.trouble_cider_body, trouble.ip)
     }
     val todo = when (trouble) {

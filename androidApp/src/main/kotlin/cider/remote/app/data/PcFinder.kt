@@ -67,7 +67,7 @@ class PcFinder(private val context: Context, private val http: HttpClient) {
      * apagada). Primero se prueba la conexión TCP y solo a las que aceptan se les pide `/client/info`.
      */
     suspend fun scan(port: Int, budgetMs: Long = 8_000): ScanResult {
-        val candidates = candidates(null)
+        val candidates = if (simulatedNoNetwork()) emptyList() else candidates(null)
         if (candidates.isEmpty()) return ScanResult(null, null, localNetwork = false)
         val found = CompletableDeferred<String>()
         var bridgeOnly: String? = null
@@ -102,7 +102,18 @@ class PcFinder(private val context: Context, private val http: HttpClient) {
     }
 
     /** Si el dispositivo tiene alguna red local (Wi-Fi, Ethernet, hotspot o anclaje) donde buscar. */
-    fun hasLocalNetwork(): Boolean = candidates(null).isNotEmpty()
+    fun hasLocalNetwork(): Boolean = !simulatedNoNetwork() && candidates(null).isNotEmpty()
+
+    /**
+     * Solo en la copia de depuración: `adb shell setprop debug.cider.sinred 1` hace como si no hubiera red local
+     * (para ver ese caso de la bienvenida sin perder la conexión de adb). `setprop debug.cider.sinred 0` lo quita.
+     */
+    private fun simulatedNoNetwork(): Boolean {
+        if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return false
+        return runCatching {
+            Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.cider.sinred") == "1"
+        }.getOrDefault(false)
+    }
 
     /** Si hay una VPN activa: muchas no dejan ver la red de casa. */
     fun vpnActive(): Boolean {

@@ -298,8 +298,8 @@
     <string name="trouble_bridge_body">Nothing on this network answers on port %1$d.</string>
     <string name="trouble_stopped_title">The bridge isn\'t running</string>
     <string name="trouble_stopped_body">%1$s is reachable, but nothing is listening on port %2$d.</string>
-    <string name="trouble_silent_title">%1$s doesn\'t answer</string>
-    <string name="trouble_silent_body">There was no answer on port %1$d.</string>
+    <string name="trouble_silent_title">Computer not responding</string>
+    <string name="trouble_silent_body">No answer from %1$s on port %2$d.</string>
     <string name="trouble_cider_title">Open Cider</string>
     <string name="trouble_cider_body">The bridge is running on %1$s, but Cider isn\'t answering.</string>
     <string name="trouble_vpn">A VPN is on: it may hide your computer. Turn it off or allow local network access.</string>
@@ -323,4 +323,5 @@
     <string name="trouble_do_open_cider">Open Cider on the computer.</string>
     <string name="trouble_do_api">If it\'s open, turn on its API (WebSockets) in Cider\'s connectivity settings.</string>
     <string name="trouble_do_search">Search again.</string>
+    <string name="pairing_unreachable_at">Couldn\'t reach Cider at %1$s</string>
 </resources>
