@@ -346,4 +346,14 @@
     <string name="trouble_check_again">Check Again</string>
     <string name="connection_diagnose">Check Connection</string>
     <string name="status_tap_to_diagnose">Tap to see what\'s wrong</string>
+    <string name="look_full_short">Liquid glass and blur, as the app was designed.</string>
+    <string name="look_performance_short">No glass or blur, so everything runs smoothly.</string>
+    <string name="look_option_full">Full</string>
+    <string name="look_option_performance">Performance</string>
+    <string name="look_suggested_tag">Suggested</string>
+    <string name="look_suggested_by">Suggested based on your device: %1$s.</string>
+    <string name="look_spec_android">Android %1$s</string>
+    <string name="look_spec_ram">%1$d GB of RAM</string>
+    <string name="look_spec_cpu">a %1$s GHz processor</string>
+    <string name="look_spec_and">" and "</string>
 </resources>

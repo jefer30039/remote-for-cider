@@ -348,4 +348,14 @@
     <string name="trouble_check_again">Comprobar de nuevo</string>
     <string name="connection_diagnose">Comprobar la conexión</string>
     <string name="status_tap_to_diagnose">Toca para ver qué falla</string>
+    <string name="look_full_short">Vidrio líquido y desenfoques, como se diseñó la app.</string>
+    <string name="look_performance_short">Sin vidrio ni desenfoques, para que todo vaya fluido.</string>
+    <string name="look_option_full">Completo</string>
+    <string name="look_option_performance">Rendimiento</string>
+    <string name="look_suggested_tag">Sugerido</string>
+    <string name="look_suggested_by">Sugerido según tu dispositivo: %1$s.</string>
+    <string name="look_spec_android">Android %1$s</string>
+    <string name="look_spec_ram">%1$d GB de RAM</string>
+    <string name="look_spec_cpu">procesador de %1$s GHz</string>
+    <string name="look_spec_and">" y "</string>
 </resources>

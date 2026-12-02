@@ -14,6 +14,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -47,11 +54,13 @@ import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
 
 /**
- * Aviso del modo de la app ([Appearance]), con el diseño del diálogo de la demo de Kyant (AndroidLiquidGlass,
- * `DialogContent`, Apache 2.0): tarjeta de vidrio de esquinas de 48 dp sobre la página oscurecida, título, texto
- * y dos cápsulas. La primera vez (tras emparejar o al actualizar) dice qué modo se activó para el dispositivo;
- * "Cambiar" pasa al otro **en vivo** (la propia tarjeta deja de ser de vidrio en rendimiento) y "Aceptar" lo
- * guarda. Desde el menú ⋮ › Rendimiento es el mismo; salir sin aceptar deja el modo que había.
+ * Aviso del modo de la app ([Appearance]). Tarjeta de vidrio de esquinas de 48 dp sobre la página oscurecida (la del
+ * diálogo de la demo de Kyant, AndroidLiquidGlass, Apache 2.0). Rediseñada el 2026-12-02 (pedido del usuario: "que se
+ * vea limpio igual que la pantalla de conexión, pero manteniendo un diálogo"): icono en círculo, título y una frase;
+ * las dos opciones como filas de una lista agrupada (icono, nombre, "Sugerido" en la del dispositivo y ✓ en la
+ * elegida; tocar una la prueba **en vivo**, la propia tarjeta deja de ser de vidrio en rendimiento); debajo, dónde
+ * cambiarlo y un solo botón. La primera vez (tras emparejar o al actualizar) sale sola; desde ⋮ › Rendimiento es el
+ * mismo, y salir sin aceptar deja el modo que había.
  */
 @Composable
 fun AppearanceDialog(backdrop: Backdrop?) {
@@ -70,12 +79,14 @@ fun AppearanceDialog(backdrop: Backdrop?) {
     val dismiss = { if (firstRun) accept() else { Appearance.preview(before); Appearance.chooserOpen = false } }
     BackHandler { dismiss() }
     val shape = RoundedCornerShape(48.dp)
+    // El texto secundario se suma a lo de detrás en oscuro con vidrio, como en la demo ("plus lighter").
+    val plus = Modifier.then(if (dark && !lite && backdrop != null) Modifier.graphicsLayer(blendMode = BlendMode.Plus) else Modifier)
     Box(
         Modifier.fillMaxSize().background(dim).pointerInput(Unit) { detectTapGestures { dismiss() } },
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.widthIn(max = 480.dp).padding(40.dp)
+            Modifier.widthIn(max = 420.dp).padding(28.dp)
                 .then(
                     // Lisa y opaca: sin desenfoque, lo de detrás se leía a través de la tarjeta.
                     if (lite || backdrop == null) Modifier.shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.3f))
@@ -94,34 +105,87 @@ fun AppearanceDialog(backdrop: Backdrop?) {
                 )
                 .fillMaxWidth()
                 // Los toques dentro de la tarjeta no la cierran.
-                .pointerInput(Unit) { detectTapGestures { } },
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(horizontal = 22.dp, vertical = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            Box(Modifier.size(60.dp).clip(CircleShape).background(accent.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                Icon(if (lite) ConnectionIcons.LookPerformance else ConnectionIcons.LookFull, null, tint = accent, modifier = Modifier.size(30.dp))
+            }
+            Spacer(Modifier.height(14.dp))
             BasicText(
                 stringResource(if (lite) R.string.look_performance_on else R.string.look_full_on),
-                Modifier.padding(28.dp, 24.dp, 28.dp, 12.dp),
-                style = Apple.type.body.copy(color = content, fontSize = 24.sp, lineHeight = 29.sp, fontWeight = FontWeight.Medium),
+                style = Apple.type.body.copy(color = content, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
             )
-            val suggested = if (mode == Appearance.suggested) stringResource(R.string.look_suggested_this)
-            else stringResource(R.string.look_suggested_other, stringResource(if (Appearance.suggested == LookMode.Performance) R.string.look_performance else R.string.look_full))
+            Spacer(Modifier.height(6.dp))
             BasicText(
-                stringResource(if (lite) R.string.look_performance_body else R.string.look_full_body) + "\n\n" +
-                    suggested + " " + stringResource(R.string.look_change_later),
-                // Como la demo: en oscuro el texto se suma a lo de detrás ("plus lighter").
-                Modifier.then(if (dark && !lite) Modifier.graphicsLayer(blendMode = BlendMode.Plus) else Modifier)
-                    .padding(28.dp, 0.dp, 28.dp, 12.dp),
-                style = Apple.type.body.copy(color = content.copy(alpha = 0.68f), fontSize = 15.sp, lineHeight = 20.sp),
+                stringResource(if (lite) R.string.look_performance_short else R.string.look_full_short), plus,
+                style = Apple.type.body.copy(color = content.copy(alpha = 0.68f), fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center),
             )
-            Row(
-                Modifier.padding(24.dp, 12.dp, 24.dp, 24.dp).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DialogCapsule(stringResource(R.string.look_change), content, if (lite) content.copy(alpha = 0.08f) else container.copy(alpha = 0.2f)) {
-                    Appearance.preview(if (lite) LookMode.Full else LookMode.Performance)
-                }
+            Spacer(Modifier.height(20.dp))
+            // Lista agrupada con las dos opciones.
+            val group = if (lite || backdrop == null) (if (dark) Color(0xFF2C2C2E) else Color.White) else content.copy(alpha = 0.07f)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(group)) {
+                LookOption(ConnectionIcons.RowLookFull, stringResource(R.string.look_option_full), LookMode.Full, mode, content, accent)
+                Box(Modifier.padding(start = 54.dp).fillMaxWidth().height(0.5.dp).background(content.copy(alpha = 0.12f)))
+                LookOption(ConnectionIcons.RowLookPerformance, stringResource(R.string.look_option_performance), LookMode.Performance, mode, content, accent)
+            }
+            Spacer(Modifier.height(8.dp))
+            // Pie como el de las listas agrupadas de iOS: por qué se sugiere ese modo (los datos que mira Appearance.suggest)
+            // y dónde cambiarlo. Pedido por el usuario: "sugerido según las características de tu dispositivo".
+            BasicText(
+                lookFootnote(), plus.fillMaxWidth().padding(horizontal = 16.dp),
+                style = Apple.type.footnote.copy(color = content.copy(alpha = 0.55f)),
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth()) {
                 DialogCapsule(stringResource(R.string.look_accept), Color.White, accent) { accept() }
             }
         }
+    }
+}
+
+/** "Sugerido según tu dispositivo: Android 16, 12 GB de RAM y procesador de 3,2 GHz. Puedes cambiarlo…" (lo que se sepa). */
+@Composable
+private fun lookFootnote(): String {
+    val parts = buildList {
+        Appearance.androidVersion.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.look_spec_android, it)) }
+        Appearance.ramGb.takeIf { it > 0 }?.let { add(stringResource(R.string.look_spec_ram, it)) }
+        Appearance.cpuGhz.takeIf { it > 0 }?.let { add(stringResource(R.string.look_spec_cpu, String.format(java.util.Locale.getDefault(), "%.1f", it))) }
+    }
+    val and = stringResource(R.string.look_spec_and)
+    val list = when (parts.size) {
+        0 -> null
+        1 -> parts[0]
+        else -> parts.dropLast(1).joinToString(", ") + and + parts.last()
+    }
+    val why = list?.let { stringResource(R.string.look_suggested_by, it) } ?: stringResource(R.string.look_suggested_this)
+    return why + " " + stringResource(R.string.look_change_later)
+}
+
+/** Fila de una opción: icono, nombre, "Sugerido" si es la del dispositivo y ✓ si es la elegida. Tocarla la prueba en vivo. */
+@Composable
+private fun LookOption(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, option: LookMode, current: LookMode, content: Color, accent: Color) {
+    val selected = option == current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            .combinedClickableCompat(onClick = { Appearance.preview(option) })
+            .semantics { role = Role.RadioButton; this.selected = selected }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icon, null, tint = if (selected) accent else content.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
+        // Nombre y "Sugerido" juntos ocupan lo que queda (con un Spacer de peso aparte, el nombre se cortaba a la mitad).
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicText(label, style = Apple.type.body.copy(color = content, fontSize = 16.sp), maxLines = 1)
+            if (option == Appearance.suggested) BasicText(
+                stringResource(R.string.look_suggested_tag),
+                Modifier.clip(CircleShape).background(accent.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp),
+                style = Apple.type.caption.copy(color = accent, fontWeight = FontWeight.Medium), maxLines = 1,
+            )
+        }
+        if (selected) Icon(ConnectionIcons.Check, null, tint = accent, modifier = Modifier.size(20.dp))
     }
 }
 

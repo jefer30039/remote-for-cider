@@ -148,6 +148,14 @@ object ConnectionIcons {
     val RowPlug by lazy { icon("RowPlug", 1.5f, listOf("M12 22v-5", "M15 8V2", "M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z", "M9 8V2")) }
     val RowKey by lazy { icon("RowKey", 1.5f, keyRound) }
     val RowRefresh by lazy { icon("RowRefresh", 1.5f, listOf("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5", "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5")) }
+    /** Lucide «sparkles» y «gauge» a trazo 2: icono grande del diálogo de rendimiento (modo completo / rendimiento). */
+    val LookFull by lazy { icon("LookFull", 2f, listOf("M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z", "M20 2v4", "M22 4h-4", "M2 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0")) }
+    val LookPerformance by lazy { icon("LookPerformance", 2f, listOf("m12 14 4-4", "M3.34 19a10 10 0 1 1 17.32 0")) }
+    /** Lo mismo a trazo 1,5 para las filas, y «check» para la elegida. */
+    val RowLookFull by lazy { icon("RowLookFull", 1.5f, listOf("M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z", "M20 2v4", "M22 4h-4", "M2 20a2 2 0 1 0 4 0a2 2 0 1 0 -4 0")) }
+    val RowLookPerformance by lazy { icon("RowLookPerformance", 1.5f, listOf("m12 14 4-4", "M3.34 19a10 10 0 1 1 17.32 0")) }
+    val Check by lazy { icon("Check", 2f, listOf("M20 6 9 17l-5-5")) }
+
     /** Lucide «circle»: paso sin comprobar (antes el anillo grueso de Material). */
     val Unknown by lazy { icon("Unknown", 1.5f, listOf("M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0")) }
 }

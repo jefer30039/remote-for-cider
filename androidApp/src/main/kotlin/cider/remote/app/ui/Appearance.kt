@@ -35,7 +35,23 @@ object Appearance {
 
     val lite: Boolean get() = mode == LookMode.Performance
 
+    /** Lo que mira [suggest], para explicar la sugerencia en el diálogo: versión de Android, GB de RAM y GHz del núcleo más rápido (0 si no se sabe). */
+    var androidVersion = ""
+        private set
+    var ramGb = 0
+        private set
+    var cpuGhz = 0.0
+        private set
+
     fun init(context: Context) {
+        androidVersion = Build.VERSION.RELEASE.orEmpty()
+        runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val info = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+            // Lo declarado queda algo por debajo de lo anunciado (8 GB → ~7,3): se redondea hacia arriba.
+            ramGb = kotlin.math.ceil(info.totalMem / 1_000_000_000.0).toInt()
+        }
+        cpuGhz = maxCpuKhz() / 1_000_000.0
         suggested = suggest(context)
         val saved = context.getSharedPreferences(Prefs, Context.MODE_PRIVATE).getString(Key, null)
         val parsed = saved?.let { runCatching { LookMode.valueOf(it) }.getOrNull() }
