@@ -324,8 +324,8 @@
     <string name="trouble_do_api">If it\'s open, turn on its API (WebSockets) in Cider\'s connectivity settings.</string>
     <string name="trouble_do_search">Search again.</string>
     <string name="pairing_unreachable_at">Couldn\'t reach Cider at %1$s</string>
-    <string name="news_166_welcome_title">Easier First Setup</string>
-    <string name="news_166_welcome_body">If the app can\'t reach Cider, it now tells you what\'s wrong and how to fix it: Wi‑Fi, the bridge, a firewall or Cider being closed.</string>
+    <string name="news_166_welcome_title">Connection Help</string>
+    <string name="news_166_welcome_body">If the app can\'t reach Cider, it tells you what\'s wrong and how to fix it. Tap the mini player when it\'s offline, or ⋮ › Check Connection.</string>
     <string name="news_166_radio_title">Live Radio</string>
     <string name="news_166_radio_body">Live stations like Apple Music 1 show LIVE instead of the progress bar and a stop button, in the app, the notification and the lock screen.</string>
     <string name="news_166_crash_title">Crash Reports</string>

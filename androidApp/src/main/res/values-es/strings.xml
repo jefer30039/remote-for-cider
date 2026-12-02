@@ -326,8 +326,8 @@
     <string name="trouble_do_api">Si ya está abierto, activa su API (WebSockets) en los ajustes de conectividad de Cider.</string>
     <string name="trouble_do_search">Vuelve a buscar.</string>
     <string name="pairing_unreachable_at">Cider no respondió en %1$s</string>
-    <string name="news_166_welcome_title">Primer uso más fácil</string>
-    <string name="news_166_welcome_body">Si la app no llega a Cider, ahora te dice qué falla y cómo arreglarlo: la Wi‑Fi, el puente, un firewall o Cider cerrado.</string>
+    <string name="news_166_welcome_title">Ayuda con la conexión</string>
+    <string name="news_166_welcome_body">Si la app no llega a Cider, te dice qué falla y cómo arreglarlo. Toca el miniplayer cuando no hay conexión, o ⋮ › Comprobar la conexión.</string>
     <string name="news_166_radio_title">Radio en directo</string>
     <string name="news_166_radio_body">Las emisoras en directo como Apple Music 1 muestran EN VIVO en lugar de la barra de progreso y un botón de detener, en la app, la notificación y la pantalla de bloqueo.</string>
     <string name="news_166_crash_title">Informes de cierre</string>
