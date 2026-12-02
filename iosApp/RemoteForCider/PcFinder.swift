@@ -1,5 +1,7 @@
+import CFNetwork
 import Darwin
 import Foundation
+import Network
 
 /// Busca el PC con Cider en la red del iPhone probando el puerto del puente en cada dirección de la
 /// subred (como Android): así la app sigue funcionando si cambia la IP del PC. Wi-Fi (`en0`),
@@ -39,6 +41,168 @@ enum PcFinder {
                 launch()
             }
             return nil
+        }
+    }
+
+    // MARK: Diagnóstico (bienvenida)
+
+    /// Como `find` sin token (para emparejar), pero si no aparece Cider dice además qué se vio: el
+    /// **puente** sin Cider detrás (el puerto acepta la conexión y la cierra: Cider está cerrado o con la
+    /// API apagada), si iOS **denegó** la red local, o si no había red donde buscar. Primero se prueba la
+    /// conexión TCP y solo a las que aceptan se les pide `/client/info`.
+    static func scan(port: Int, budget: Double = 8) async -> ScanResult {
+        let all = candidates(preferred: nil)
+        guard hasLocalNetwork(), !all.isEmpty else { return ScanResult(cider: nil, bridgeOnly: nil, localNetwork: false, denied: false) }
+        return await withTaskGroup(of: Probe.self) { group in
+            let deadline = Date().addingTimeInterval(budget)
+            var next = 0
+            var bridge: String?
+            var denied = false
+            func launch() {
+                guard next < all.count else { return }
+                let ip = all[next]
+                next += 1
+                group.addTask {
+                    switch await tcp(ip, port: port) {
+                    case .open: return await answers(ip, port: port, token: nil) ? .cider(ip) : .bridge(ip)
+                    case .denied: return .denied
+                    case .refused, .silent: return .nothing
+                    }
+                }
+            }
+            for _ in 0..<min(48, all.count) { launch() }
+            while let result = await group.next() {
+                switch result {
+                case .cider(let ip):
+                    group.cancelAll()
+                    return ScanResult(cider: ip, bridgeOnly: nil, localNetwork: true, denied: false)
+                case .bridge(let ip): if bridge == nil { bridge = ip }
+                case .denied: denied = true
+                case .nothing: break
+                }
+                // Denegado para una dirección es denegado para todas: no hace falta seguir.
+                if denied || Date() > deadline { break }
+                launch()
+            }
+            group.cancelAll()
+            return ScanResult(cider: nil, bridgeOnly: bridge, localNetwork: true, denied: denied && bridge == nil)
+        }
+    }
+
+    /// Qué pasa en una dirección concreta (la que falla al emparejar).
+    static func check(_ ip: String, port: Int) async -> HostCheck {
+        switch await tcp(ip, port: port, timeout: 2) {
+        case .refused: return .bridgeStopped
+        case .silent: return .silent
+        case .denied: return .denied
+        case .open: return await answers(ip, port: port, token: nil) ? .cider : .ciderClosed
+        }
+    }
+
+    /// Si el iPhone tiene alguna red local (Wi-Fi, Ethernet o su propio hotspot) donde buscar.
+    static func hasLocalNetwork() -> Bool {
+        #if targetEnvironment(simulator)
+        return true
+        #else
+        return !localSubnets().isEmpty
+        #endif
+    }
+
+    /// Si hay una VPN activa (Tailscale cuenta): muchas no dejan ver la red de casa. iOS no lo dice
+    /// directamente; se mira si los ajustes de proxy del sistema nombran una interfaz de túnel.
+    static func vpnActive() -> Bool {
+        guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any],
+              let scoped = settings["__SCOPED__"] as? [String: Any] else { return false }
+        return scoped.keys.contains { name in ["tap", "tun", "ppp", "ipsec", "utun"].contains { name.hasPrefix($0) } }
+    }
+
+    private enum Probe {
+        case cider(String), bridge(String), denied, nothing
+    }
+
+    fileprivate enum Tcp {
+        /// El puerto acepta la conexión.
+        case open
+        /// "Connection refused": la máquina existe y nadie escucha en el puerto.
+        case refused
+        /// Sin respuesta en el plazo (dirección sin nadie, otra red, firewall).
+        case silent
+        /// iOS no deja a la app usar la red local (permiso denegado en Ajustes).
+        case denied
+    }
+
+    private static let probeQueue = DispatchQueue(label: "pcfinder.tcp")
+
+    /// Prueba de conexión TCP con Network.framework (no bloquea hilos y dice si iOS denegó la red local).
+    private static func tcp(_ ip: String, port: Int, timeout: Double = 0.6) async -> Tcp {
+        guard let p = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { return .silent }
+        let probe = TcpProbe(NWConnection(host: NWEndpoint.Host(ip), port: p, using: .tcp))
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                probe.start(timeout: timeout, queue: probeQueue, continuation)
+            }
+        } onCancel: {
+            probe.finish(.silent)
+        }
+    }
+
+    /// Una prueba TCP: acaba una sola vez, con el primer resultado (conectó, rechazada, denegada, plazo
+    /// agotado o tarea cancelada).
+    private final class TcpProbe: @unchecked Sendable {
+        private let connection: NWConnection
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Tcp, Never>?
+        private var result: Tcp?
+        private var started = false
+
+        init(_ connection: NWConnection) { self.connection = connection }
+
+        private var denied: Bool { connection.currentPath?.unsatisfiedReason == .localNetworkDenied }
+
+        private static func refused(_ error: NWError) -> Bool {
+            if case .posix(let code) = error { return code == .ECONNREFUSED }
+            return false
+        }
+
+        func start(timeout: Double, queue: DispatchQueue, _ continuation: CheckedContinuation<Tcp, Never>) {
+            lock.lock()
+            if let result {
+                // Cancelada antes de empezar.
+                lock.unlock()
+                continuation.resume(returning: result)
+                return
+            }
+            self.continuation = continuation
+            started = true
+            lock.unlock()
+            connection.stateUpdateHandler = { [weak self] state in
+                guard let self else { return }
+                switch state {
+                case .ready:
+                    self.finish(.open)
+                case .waiting(let error):
+                    // Rechazada o denegada se sabe ya; lo demás (sin ruta, sin respuesta) espera al plazo.
+                    if self.denied { self.finish(.denied) } else if TcpProbe.refused(error) { self.finish(.refused) }
+                case .failed(let error):
+                    self.finish(self.denied ? .denied : TcpProbe.refused(error) ? .refused : .silent)
+                default:
+                    break
+                }
+            }
+            connection.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + timeout) { self.finish(self.denied ? .denied : .silent) }
+        }
+
+        func finish(_ value: Tcp) {
+            lock.lock()
+            guard result == nil else { lock.unlock(); return }
+            result = value
+            let waiting = continuation
+            continuation = nil
+            let cancel = started
+            lock.unlock()
+            if cancel { connection.cancel() }
+            waiting?.resume(returning: value)
         }
     }
 
@@ -105,4 +269,27 @@ enum PcFinder {
         let a = ip >> 24, b = (ip >> 16) & 0xFF
         return a == 10 || (a == 172 && (16...31).contains(b)) || (a == 192 && b == 168)
     }
+}
+
+/// Resultado de `PcFinder.scan`: Cider, o solo el puente (Cider cerrado), o nada; si había red local donde
+/// buscar y si iOS denegó el permiso de red local.
+struct ScanResult {
+    var cider: String?
+    var bridgeOnly: String?
+    var localNetwork: Bool
+    var denied: Bool
+}
+
+/// Lo que responde una dirección en el puerto del puente.
+enum HostCheck {
+    /// Cider contesta: el problema es otro.
+    case cider
+    /// El puerto acepta y cierra: el puente funciona pero Cider no contesta.
+    case ciderClosed
+    /// La máquina rechaza la conexión: está encendida pero el puente no corre.
+    case bridgeStopped
+    /// Sin respuesta: dirección equivocada, PC apagado, otra red o un firewall.
+    case silent
+    /// iOS no deja a la app usar la red local.
+    case denied
 }

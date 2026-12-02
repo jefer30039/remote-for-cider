@@ -5,6 +5,8 @@ struct RemoteForCiderApp: App {
     @State private var store = RemoteStore()
 
     init() {
+        // Lo primero: lee el informe del último cierre y deja puestos los manejadores para el siguiente.
+        CrashReports.install()
         // Antes de que el emparejamiento guarde un PC: así se distingue a quien actualiza de quien es nuevo.
         WhatsNew.prepare()
         // Carátulas y fotogramas en disco entre arranques (la caché por defecto es pequeña).
@@ -51,6 +53,8 @@ struct RootView: View {
                 SplashOverlay(welcome: splashWelcome)
             }
         }
+        // Si la app se cerró la última vez: enviar el informe, copiarlo o nada.
+        .modifier(CrashPrompt())
         .onChange(of: phase) { old, new in
             if new == .active, old != .active {
                 store.onForeground()

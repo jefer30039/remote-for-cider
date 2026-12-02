@@ -5,8 +5,9 @@ import SwiftUI
 /// que se mueven arriba, icono y nombre en el centro y, abajo, el estado de la búsqueda, "Emparejar con
 /// Cider" y un enlace que abre una hoja para escribir la dirección a mano. Al abrir busca solo el Cider
 /// de la red (el puente responde que falta el token) y rellena la dirección; "Emparejar" pide permiso a
-/// Cider, que muestra un diálogo en el PC. Si no aparece, sugiere instalar el puente (tarjeta encima del
-/// estado, con enlace al README).
+/// Cider, que muestra un diálogo en el PC. Si no se llega a Cider, una fila encima del estado dice la causa
+/// (`Trouble`: sin red, permiso de red local, puente, dirección o Cider cerrado) y abre la hoja con las
+/// comprobaciones y qué hacer.
 struct ConnectView: View {
     @Environment(RemoteStore.self) private var store
     @Environment(\.scenePhase) private var phase
@@ -20,12 +21,14 @@ struct ConnectView: View {
     @State private var token = ""
     @State private var pairing = false
     @State private var searching = false
-    @State private var notFound = false
+    /// Sin PC a la vista (búsqueda sin resultado o conexión fallida): qué falla, comprobado paso a paso.
+    @State private var trouble: Trouble?
+    @State private var troubleOpen = false
+    @State private var vpn = false
+    /// La dirección se escribió a mano: la búsqueda automática no la pisa.
+    @State private var hostEdited = false
     @State private var message: String?
     @State private var manual = false
-
-    private static let bridgeHelp = URL(string: "https://github.com/jefer30039/remote-for-cider#1-install-the-bridge-on-the-computer")!
-    private static let bridgeHelpEs = URL(string: "https://github.com/jefer30039/remote-for-cider/blob/main/README.es.md#1-instalar-el-puente-en-la-computadora")!
 
     var body: some View {
         GeometryReader { geo in
@@ -47,19 +50,33 @@ struct ConnectView: View {
             .ignoresSafeArea()
         }
         .sheet(isPresented: $manual) { manualSheet }
+        .sheet(isPresented: $troubleOpen) {
+            if let trouble {
+                TroubleSheet(trouble: trouble, port: Int(port) ?? Connection.defaultPort, vpn: vpn) {
+                    message = nil
+                    // Cuando la hoja ya bajó: buscar borra la causa y la hoja se quedaría en blanco al cerrarse.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(350))
+                        await search()
+                    }
+                }
+            }
+        }
+        // "Informe copiado" del aviso de cierre (dentro de la app lo pinta MainTabs).
+        .overlay(alignment: .top) { AccountToast().padding(.top, 8).allowsHitTesting(false) }
         .task {
             if let state = UserDefaults.standard.string(forKey: "demoWelcome") { demo(state); return }
             // La búsqueda dispara el aviso de red local de iOS: que salga cuando la nota de arranque ya llegó
             // al icono, no encima de la animación.
             while Splash.shared.visible { try? await Task.sleep(for: .milliseconds(50)) }
             if store.revoked { message = String(localized: "Cider no longer accepts this pairing. Pair again.") }
-            await search()
+            await search(force: false)
         }
         // El aviso de red local de iOS sale con la primera búsqueda y, mientras está en pantalla, las
         // peticiones fallan: al cerrarlo (la escena vuelve a estar activa) se busca otra vez. También al
-        // volver de Ajustes o de instalar el puente.
+        // volver de Ajustes, de instalar el puente o de abrir Cider.
         .onChange(of: phase) { _, new in
-            if new == .active, host.isEmpty, !searching, !pairing, !Splash.shared.visible,
+            if new == .active, host.isEmpty || trouble != nil, !troubleOpen, !manual, !searching, !pairing, !Splash.shared.visible,
                UserDefaults.standard.string(forKey: "demoWelcome") == nil {
                 Task { await search() }
             }
@@ -89,7 +106,9 @@ struct ConnectView: View {
 
     private var bottom: some View {
         VStack(spacing: 16) {
-            if notFound { bridgeCard }
+            if let trouble, !searching, !pairing {
+                TroubleRow(trouble: trouble) { troubleOpen = true }
+            }
             statusLine
             if let message {
                 Text(message)
@@ -107,9 +126,13 @@ struct ConnectView: View {
     }
 
     /// `-demoWelcome searching|found|waiting|denied|notFound|manual` (CI): cada estado fijo, sin red,
-    /// para las capturas (la app de Android copia esta pantalla).
+    /// para las capturas (la app de Android copia esta pantalla). Las causas de `Trouble`: `noNetwork`,
+    /// `noPermission`, `notFound` (no aparece el puente), `stopped`, `silent` y `ciderClosed`; con
+    /// `-demoTrouble YES` se abre su hoja y con `-demoVpn YES` sale la nota de la VPN.
     private func demo(_ state: String) {
         port = "10768"
+        vpn = UserDefaults.standard.bool(forKey: "demoVpn")
+        troubleOpen = UserDefaults.standard.bool(forKey: "demoTrouble")
         switch state {
         case "searching":
             searching = true
@@ -121,9 +144,22 @@ struct ConnectView: View {
             host = "192.168.0.110"
             message = String(localized: "Cider denied the request.")
         case "notFound":
-            notFound = true
+            trouble = .noBridge
+        case "noNetwork":
+            trouble = .noNetwork
+        case "noPermission":
+            trouble = .noPermission
+        case "stopped":
+            host = "192.168.0.110"
+            trouble = .bridgeStopped(host)
+        case "silent":
+            host = "192.168.0.110"
+            trouble = .silent(host)
+        case "ciderClosed":
+            host = "192.168.0.110"
+            trouble = .ciderClosed(host)
         case "manual":
-            notFound = true
+            trouble = .noBridge
             manual = true
             host = "192.168.0.110"
         default:
@@ -131,22 +167,25 @@ struct ConnectView: View {
         }
     }
 
-    /// Estado de la búsqueda en una línea: indicador o icono, texto y recargar.
+    /// Estado de la búsqueda en una línea: indicador o icono, texto y recargar. El icono va centrado
+    /// bajo el de la fila de `Trouble` y el botón de recargar acaba donde su flecha (margen de 14 pt).
     private var statusLine: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Group {
                 if searching {
                     ProgressView()
-                } else if !host.isEmpty {
+                } else if !host.isEmpty, trouble == nil {
                     Image(systemName: "desktopcomputer").foregroundStyle(Color.appAccent)
                 } else {
                     Image(systemName: "wifi.slash").foregroundStyle(.secondary)
                 }
             }
-            .frame(width: 24)
+            .frame(width: 36)
             Group {
                 if searching {
                     Text("Looking for your computer…")
+                } else if !host.isEmpty, trouble != nil {
+                    Text("Couldn't reach Cider at \(host + ":" + port)")
                 } else if !host.isEmpty {
                     Text("Cider found") + Text(verbatim: " · \(host):\(port)").foregroundStyle(.secondary)
                 } else {
@@ -166,7 +205,7 @@ struct ConnectView: View {
                 .accessibilityLabel("Search Again")
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 14)
     }
 
     private var pairButton: some View {
@@ -187,34 +226,6 @@ struct ConnectView: View {
         .accessibilityIdentifier("pairButton")
     }
 
-    /// Tarjeta del puente: blanca en claro, gris elevado en oscuro, esquinas de 22 (como Android).
-    private var bridgeCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Did you install the bridge?").font(.headline)
-            Text("Cider only listens on the computer itself. The bridge lets your iPhone reach it on port 10768.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            SwiftUI.Link("How to install it", destination: Locale.current.language.languageCode?.identifier == "es" ? Self.bridgeHelpEs : Self.bridgeHelp)
-                .font(.subheadline.weight(.semibold))
-                .tint(.appAccent)
-                .padding(.top, 2)
-            // La otra causa habitual en el iPhone: haber denegado el permiso de red local.
-            Text("Also check that this app is allowed to use the local network.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(.top, 8)
-            Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-            }
-            .font(.subheadline.weight(.semibold))
-            .tint(.appAccent)
-            .padding(.top, 2)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
     /// Hoja "Escribir la dirección a mano": dirección, puerto y token; emparejar o conectar con token.
     private var manualSheet: some View {
         VStack(spacing: 14) {
@@ -222,7 +233,7 @@ struct ConnectView: View {
                 .font(.headline)
                 .padding(.top, 24)
                 .padding(.bottom, 6)
-            field("Computer Address", text: $host, keyboard: .numbersAndPunctuation)
+            field("Computer Address", text: Binding(get: { host }, set: { host = $0; hostEdited = true }), keyboard: .numbersAndPunctuation)
             field("Port", text: $port, keyboard: .numberPad)
             SecureField("Token (optional)", text: $token)
                 .padding(.horizontal, 16)
@@ -262,20 +273,46 @@ struct ConnectView: View {
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func search() async {
+    /// Busca Cider en la red y, si no aparece, decide la causa con lo que se vio. Con `force` la dirección
+    /// encontrada pisa la escrita a mano (botón de recargar); la búsqueda al abrir no.
+    private func search(force: Bool = true) async {
         searching = true
+        trouble = nil
         defer { searching = false }
-        let p = Int(port) ?? Connection.defaultPort
-        if let ip = await PcFinder.find(port: p, token: nil, preferred: host.isEmpty ? nil : host) {
-            host = ip
-            notFound = false
+        let result = await PcFinder.scan(port: Int(port) ?? Connection.defaultPort)
+        vpn = PcFinder.vpnActive()
+        // Con el puente a la vista pero Cider cerrado se rellena su dirección: al abrir Cider basta emparejar.
+        if let ip = result.cider ?? result.bridgeOnly, force || !hostEdited { host = ip }
+        if result.cider != nil {
+            trouble = nil
+        } else if !result.localNetwork {
+            trouble = .noNetwork
+        } else if result.denied {
+            trouble = .noPermission
+        } else if let ip = result.bridgeOnly {
+            trouble = .ciderClosed(ip)
+        } else if host.isEmpty || !hostEdited {
+            trouble = .noBridge
         } else {
-            notFound = host.isEmpty
+            // Una dirección escrita a mano que la búsqueda no encontró: se mira qué responde ella.
+            trouble = await hostTrouble()
+        }
+    }
+
+    /// Qué pasa en la dirección del campo; nil si Cider contesta ahí.
+    private func hostTrouble() async -> Trouble? {
+        switch await PcFinder.check(host, port: Int(port) ?? Connection.defaultPort) {
+        case .cider: nil
+        case .ciderClosed: .ciderClosed(host)
+        case .bridgeStopped: .bridgeStopped(host)
+        case .silent: .silent(host)
+        case .denied: .noPermission
         }
     }
 
     private func pair() async {
         pairing = true
+        trouble = nil
         message = String(localized: "Allow Remote for Cider in the dialog on your computer.")
         defer { pairing = false }
         // La petición queda abierta hasta 2 min mientras el usuario va al PC: que el iPhone no se
@@ -300,13 +337,20 @@ struct ConnectView: View {
             case .tryLater:
                 message = String(localized: "Cider is busy. Try again in a few seconds.")
             case .failed(let failed):
-                message = String(localized: "Couldn't reach Cider: \(failed.error.message ?? "")")
-                notFound = true
+                await diagnose(fallback: String(localized: "Couldn't reach Cider: \(failed.error.message ?? "")"))
             }
         } catch {
-            message = error.localizedDescription
-            notFound = true
+            await diagnose(fallback: error.localizedDescription)
         }
+    }
+
+    /// El emparejamiento no llegó a Cider: se mira qué responde en esa dirección para decir qué falla en
+    /// vez de un error genérico (que solo queda si Cider sí contesta y el problema es otro).
+    private func diagnose(fallback: String) async {
+        message = nil
+        vpn = PcFinder.vpnActive()
+        trouble = PcFinder.hasLocalNetwork() ? await hostTrouble() : .noNetwork
+        if trouble == nil { message = fallback }
     }
 
     private func finish(token: String) {

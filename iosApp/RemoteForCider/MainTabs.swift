@@ -77,6 +77,8 @@ struct MainTabs: View {
         .task {
             let items = WhatsNew.pending()
             guard !items.isEmpty else { return }
+            // Primero el aviso de cierre, si lo hay: una hoja y una alerta a la vez se estorban.
+            while CrashReports.shared.report != nil { try? await Task.sleep(for: .milliseconds(300)) }
             try? await Task.sleep(for: .milliseconds(600))
             whatsNew = WhatsNew.Batch(items: items)
         }

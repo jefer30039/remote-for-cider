@@ -120,11 +120,35 @@ for scheme in light dark; do
     for state in searching found waiting denied notFound manual; do
       shot "bienvenida/$state-$lang-$scheme" 4 "${L[@]}" -demoWelcome $state
     done
+    # Qué falla (diagnóstico de conexión): la fila de cada causa en la bienvenida y su hoja.
+    for state in noNetwork noPermission stopped silent ciderClosed; do
+      shot "bienvenida/$state-$lang-$scheme" 4 "${L[@]}" -demoWelcome $state
+    done
+    for state in noNetwork noPermission notFound stopped silent ciderClosed; do
+      shot "bienvenida/hoja-$state-$lang-$scheme" 5 "${L[@]}" -demoWelcome $state -demoTrouble YES -demoVpn YES
+    done
+    # Aviso de cierre (informe de ejemplo), dentro de la app y en la bienvenida.
+    shot "bienvenida/cierre-$lang-$scheme" 8 "${CONNECTED[@]}" "${L[@]}" -demoTab home -demoCrash YES
+    shot "bienvenida/cierre-bienvenida-$lang-$scheme" 6 "${L[@]}" -demoWelcome found -demoCrash YES
     shot "bienvenida/acerca-de-$lang-$scheme" 8 "${CONNECTED[@]}" "${L[@]}" -demoTab library -demoAbout YES
     # Novedades tras actualizar (como si viniera de la alfa 1).
     shot "bienvenida/novedades-$lang-$scheme" 6 "${CONNECTED[@]}" "${L[@]}" -demoTab home -demoWhatsNew YES
   done
 done
+# Informe de cierres de verdad: se provoca un cierre de cada tipo (Swift, Objective-C y Kotlin), se guarda
+# el informe que dejó la app y, al volver a abrirla, el aviso y el informe tal como se enviaría.
+mkdir -p "$OUT/cierre"
+SUPPORT="$(xcrun simctl get_app_container "$UDID" "$BID" data)/Library/Application Support"
+xcrun simctl ui "$UDID" appearance light
+for kind in swift objc kotlin; do
+  rm -f "$SUPPORT"/ultimo-cierre*.txt
+  launch "${CONNECTED[@]}" -demoTab home -demoCrashNow $kind
+  sleep 7
+  cp "$SUPPORT/ultimo-cierre.txt" "$OUT/cierre/informe-$kind-crudo.txt" 2>/dev/null || echo "SIN INFORME DE CIERRE ($kind)"
+  shot "cierre/aviso-$kind" 8 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab home
+  cp "$SUPPORT/ultimo-cierre-revisado.txt" "$OUT/cierre/informe-$kind.txt" 2>/dev/null || echo "sin informe revisado ($kind)"
+done
+rm -f "$SUPPORT"/ultimo-cierre*.txt
 # Icono en la pantalla de inicio (claro y oscuro): la app cerrada deja ver el escritorio.
 mkdir -p "$OUT/icono"
 for scheme in light dark; do
@@ -196,6 +220,6 @@ fi
 # Informes de cierre de la app (el simulador los deja en los del Mac).
 mkdir -p "$OUT/cierres"
 cp ~/Library/Logs/DiagnosticReports/RemoteForCider* "$OUT/cierres/" 2>/dev/null || true
-echo "Cierres de la app: $(ls "$OUT/cierres" | wc -l)"
+echo "Cierres de la app: $(ls "$OUT/cierres" | wc -l) (tres son los provocados para probar el informe de cierres)"
 grep FALTA "$OUT/fake-cider.log" | sort -u > "$OUT/rutas-sin-grabar.txt" || true
 echo "Rutas sin grabar: $(wc -l < "$OUT/rutas-sin-grabar.txt")"

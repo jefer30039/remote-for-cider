@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ is reachable, but nothing is listening on port %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ responde, pero nada escucha en el puerto %2$@."
+          }
+        }
+      }
+    },
     "%lld s": {
       "localizations": {
         "es": {
@@ -57,6 +67,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "45 minutos"
+          }
+        }
+      }
+    },
+    "A VPN is on: it may hide your computer. Turn it off or allow local network access.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay una VPN activa: puede ocultar la computadora. Desactívala o permite el acceso a la red local."
           }
         }
       }
@@ -207,6 +227,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Los álbumes de tu biblioteca aparecerán aquí."
+          }
+        }
+      }
+    },
+    "Allow Local Network Access": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite el acceso a la red local"
           }
         }
       }
@@ -431,6 +461,46 @@
         }
       }
     },
+    "Check that %@ is your computer's address.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba que %@ sea la dirección de tu computadora."
+          }
+        }
+      }
+    },
+    "Check that it's on and on this Wi‑Fi.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba que esté encendida y en esta Wi‑Fi."
+          }
+        }
+      }
+    },
+    "Checks": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobaciones"
+          }
+        }
+      }
+    },
+    "Cider answers": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cider responde"
+          }
+        }
+      }
+    },
     "Cider applies Dolby Atmos from the next song.": {
       "localizations": {
         "es": {
@@ -481,16 +551,6 @@
         }
       }
     },
-    "Cider only listens on the computer itself. The bridge lets your iPhone reach it on port 10768.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cider solo escucha en la propia computadora. El puente deja que el iPhone llegue a él por el puerto 10768."
-          }
-        }
-      }
-    },
     "Cider will ask you on the computer to allow Remote for Cider.": {
       "localizations": {
         "es": {
@@ -517,6 +577,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Más cerca de Apple Music"
+          }
+        }
+      }
+    },
+    "Come back and search again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve y busca de nuevo."
           }
         }
       }
@@ -551,12 +621,42 @@
         }
       }
     },
+    "Computer not responding": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La computadora no responde"
+          }
+        }
+      }
+    },
     "Connect": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Conectar"
+          }
+        }
+      }
+    },
+    "Connect this iPhone to your Wi‑Fi.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecta este iPhone a tu Wi‑Fi."
+          }
+        }
+      }
+    },
+    "Connect to Wi‑Fi": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conéctate a la Wi‑Fi"
           }
         }
       }
@@ -591,6 +691,16 @@
         }
       }
     },
+    "Connection": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conexión"
+          }
+        }
+      }
+    },
     "Continue": {
       "localizations": {
         "es": {
@@ -607,6 +717,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Controla Cider en tu computadora desde el iPhone."
+          }
+        }
+      }
+    },
+    "Copy the Report": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar el informe"
           }
         }
       }
@@ -671,6 +791,16 @@
         }
       }
     },
+    "Couldn't reach Cider at %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cider no respondió en %@"
+          }
+        }
+      }
+    },
     "Couldn't reach Cider: %@": {
       "localizations": {
         "es": {
@@ -711,22 +841,22 @@
         }
       }
     },
-    "Did you install the bridge?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Instalaste el puente?"
-          }
-        }
-      }
-    },
     "Disc %lld": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Disco %lld"
+          }
+        }
+      }
+    },
+    "Do you want to send a report? GitHub will open with the error already written, and you can review it before posting. It doesn't include addresses or account details.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Quieres enviar un informe? Se abrirá GitHub con el error ya escrito y podrás revisarlo antes de publicarlo. No incluye direcciones ni datos de tu cuenta."
           }
         }
       }
@@ -941,6 +1071,36 @@
         }
       }
     },
+    "If it's already installed, restart the computer.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si ya está instalado, reinicia la computadora."
+          }
+        }
+      }
+    },
+    "If it's open, turn on its API (WebSockets) in Cider's connectivity settings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si ya está abierto, activa su API (WebSockets) en los ajustes de conectividad de Cider."
+          }
+        }
+      }
+    },
+    "If you use a firewall, allow TCP on port %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si usas firewall, permite TCP en el puerto %@."
+          }
+        }
+      }
+    },
     "In Library": {
       "localizations": {
         "es": {
@@ -957,6 +1117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Información"
+          }
+        }
+      }
+    },
+    "Install the bridge on the computer running Cider.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instala el puente en la computadora con Cider."
           }
         }
       }
@@ -1131,6 +1301,16 @@
         }
       }
     },
+    "No answer from %@ on port %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hubo respuesta de %1$@ en el puerto %2$@."
+          }
+        }
+      }
+    },
     "No lyrics available": {
       "localizations": {
         "es": {
@@ -1151,12 +1331,32 @@
         }
       }
     },
+    "Not Now": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora no"
+          }
+        }
+      }
+    },
     "Not Playing": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Nada sonando"
+          }
+        }
+      }
+    },
+    "Nothing on this network answers on port %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada en esta red responde en el puerto %@."
           }
         }
       }
@@ -1181,12 +1381,52 @@
         }
       }
     },
+    "Open Cider": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Cider"
+          }
+        }
+      }
+    },
+    "Open Cider on the computer.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Cider en la computadora."
+          }
+        }
+      }
+    },
     "Open Settings": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Abrir Ajustes"
+          }
+        }
+      }
+    },
+    "Open Wi‑Fi Settings": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir ajustes de Wi‑Fi"
+          }
+        }
+      }
+    },
+    "Open this app's settings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre los ajustes de esta app."
           }
         }
       }
@@ -1381,6 +1621,16 @@
         }
       }
     },
+    "Remote for Cider Closed Unexpectedly": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote for Cider se cerró inesperadamente"
+          }
+        }
+      }
+    },
     "Remove": {
       "localizations": {
         "es": {
@@ -1481,6 +1731,16 @@
         }
       }
     },
+    "Report Copied": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informe copiado"
+          }
+        }
+      }
+    },
     "Report a Problem": {
       "localizations": {
         "es": {
@@ -1521,6 +1781,16 @@
         }
       }
     },
+    "Search again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a buscar."
+          }
+        }
+      }
+    },
     "See All": {
       "localizations": {
         "es": {
@@ -1537,6 +1807,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ver las notas completas en GitHub"
+          }
+        }
+      }
+    },
+    "See what's wrong": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver qué falla"
+          }
+        }
+      }
+    },
+    "Send": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar"
           }
         }
       }
@@ -1741,6 +2031,46 @@
         }
       }
     },
+    "The bridge answers on port %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El puente responde en el puerto %@"
+          }
+        }
+      }
+    },
+    "The bridge didn't show up": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No aparece el puente"
+          }
+        }
+      }
+    },
+    "The bridge is running on %@, but Cider isn't answering.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El puente funciona en %@, pero Cider no contesta."
+          }
+        }
+      }
+    },
+    "The bridge isn't running": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El puente no está funcionando"
+          }
+        }
+      }
+    },
     "The player, albums, artists, Library and Search follow Apple Music on iOS 27: titles next to the buttons, search always in view and a player laid out for tall screens.": {
       "localizations": {
         "es": {
@@ -1767,6 +2097,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "La ★ de la página de un artista lo añade a tus favoritos. Compartir y más opciones están en la barra de arriba."
+          }
+        }
+      }
+    },
+    "This app can use the local network": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta app puede usar la red local"
+          }
+        }
+      }
+    },
+    "This iPhone is on a local network": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este iPhone está en una red local"
+          }
+        }
+      }
+    },
+    "This iPhone isn't on a local network.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este iPhone no está en ninguna red local."
           }
         }
       }
@@ -1827,6 +2187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Activar aleatorio"
+          }
+        }
+      }
+    },
+    "Turn on Local Network.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activa «Red local»."
           }
         }
       }
@@ -1951,6 +2321,16 @@
         }
       }
     },
+    "Use the same network as the computer running Cider.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa la misma red que la computadora con Cider."
+          }
+        }
+      }
+    },
     "Version %@": {
       "localizations": {
         "es": {
@@ -1997,6 +2377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esperando a que lo permitas en Cider…"
+          }
+        }
+      }
+    },
+    "What to Do": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué hacer"
           }
         }
       }
@@ -2067,6 +2457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "^[%lld canción](inflect: true), ^[%lld minuto](inflect: true)"
+          }
+        }
+      }
+    },
+    "iOS isn't letting this app look for devices on your network.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS no deja que esta app busque dispositivos en tu red."
           }
         }
       }
