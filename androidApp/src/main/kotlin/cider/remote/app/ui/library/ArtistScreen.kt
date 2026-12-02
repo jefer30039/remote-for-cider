@@ -24,6 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import cider.remote.app.ui.rememberZoomSource
 import androidx.compose.material3.ModalBottomSheet
@@ -107,13 +110,13 @@ fun ArtistScreen(remote: CiderRemote, host: String, route: Route.Artist, content
     when (val id = catalogId) {
         null -> ForceDark { Box(Modifier.fillMaxSize().background(Apple.colors.background)) { Loading() } }
         "" -> ArtistAlbumsScreen(remote, route, contentPadding, onOpen)
-        else -> CatalogArtist(remote, host, id, route.title, contentPadding, onOpen)
+        else -> CatalogArtist(remote, host, id, route.id, route.title, contentPadding, onOpen)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CatalogArtist(remote: CiderRemote, host: String, catalogId: String, fallbackName: String, contentPadding: PaddingValues, onOpen: (Route) -> Unit) {
+private fun CatalogArtist(remote: CiderRemote, host: String, catalogId: String, routeId: String, fallbackName: String, contentPadding: PaddingValues, onOpen: (Route) -> Unit) {
     val cache = LocalContext.current.app.contentCache
     var failure by remember { mutableStateOf<Throwable?>(null) }
     val page by cache.rememberCached(host, "artist-$catalogId", ArtistPage.serializer()) {
@@ -153,6 +156,20 @@ private fun CatalogArtist(remote: CiderRemote, host: String, catalogId: String, 
         }
     }
 
+    // Favorito (con permiso de cuenta): se lee al abrir y otra vez si el permiso llega después.
+    val granted = cider.remote.app.ui.components.AccountGate.access == cider.remote.AccountAccess.Granted
+    LaunchedEffect(catalogId, granted) {
+        if (granted && catalogId !in ArtistFavorites.state) ArtistFavorites.load(remote, catalogId)
+    }
+    // Compartir y "…" de la barra de arriba (en MainScreen) necesitan el id de catálogo y el aleatorio de esta página.
+    val shuffleNow by androidx.compose.runtime.rememberUpdatedState({ play(true); Unit })
+    androidx.compose.runtime.DisposableEffect(routeId, catalogId) {
+        ArtistPages.byRoute[routeId] = ArtistPageActions(catalogId) { shuffleNow() }
+        onDispose { ArtistPages.byRoute.remove(routeId) }
+    }
+    val context = LocalContext.current
+    val favorite = if (granted) Favorite(ArtistFavorites.state[catalogId]) { ArtistFavorites.toggle(context, remote, catalogId) } else null
+
     LightStatusBarIcons()
     ForceDark(bg) {
         Box(Modifier.fillMaxSize()) {
@@ -160,7 +177,7 @@ private fun CatalogArtist(remote: CiderRemote, host: String, catalogId: String, 
             Box(Modifier.matchParentSize().graphicsLayer().drawBehind { drawRect(bgShown.value) })
             LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
                 item {
-                    Hero(page, fallbackName, bgShown, wide, heroPlayer, onPlay = { play(false) }, onShuffle = { play(true) }, onInfo = { showInfo = true })
+                    Hero(page, fallbackName, bgShown, wide, heroPlayer, onPlay = { play(false) }, onShuffle = { play(true) }, onInfo = { showInfo = true }, favorite = favorite)
                 }
                 val p = page
                 when {
@@ -192,7 +209,12 @@ private fun CatalogArtist(remote: CiderRemote, host: String, catalogId: String, 
  * sobre el borde inferior, con info y aleatorio a 76 dp de su centro (Apple Music).
  */
 @Composable
-private fun Hero(page: ArtistPage?, fallbackName: String, bg: androidx.compose.runtime.State<Color>, wide: Boolean, player: cider.remote.app.ui.components.CoverPlayerPool, onPlay: () -> Unit, onShuffle: () -> Unit, onInfo: () -> Unit) {
+private fun Hero(
+    page: ArtistPage?, fallbackName: String, bg: androidx.compose.runtime.State<Color>, wide: Boolean,
+    player: cider.remote.app.ui.components.CoverPlayerPool, onPlay: () -> Unit, onShuffle: () -> Unit, onInfo: () -> Unit,
+    /** Con permiso de cuenta, la estrella ocupa el sitio de aleatorio (que pasa al "…" de la barra), como en iOS. */
+    favorite: Favorite? = null,
+) {
     val hero = page?.let { if (wide) it.heroWide ?: it.heroTall else it.heroTall ?: it.heroWide }
     val ratio = if (wide) 2.2f else 1f / 1.08f
     Box(Modifier.fillMaxWidth().padding(bottom = 32.dp)) {
@@ -236,8 +258,19 @@ private fun Hero(page: ArtistPage?, fallbackName: String, bg: androidx.compose.r
                 background = Color.White.copy(alpha = 0.18f), tint = Color.White, border = null, iconSize = 22.dp)
             CircleButton(AppleIcons.Play, stringResource(R.string.action_play), onPlay, size = 64.dp,
                 background = Color.White, tint = Color.Black, border = null, iconSize = 28.dp)
-            CircleButton(Icons.Rounded.Shuffle, stringResource(R.string.action_shuffle), onShuffle, size = 44.dp,
+            if (favorite == null) CircleButton(Icons.Rounded.Shuffle, stringResource(R.string.action_shuffle), onShuffle, size = 44.dp,
                 background = Color.White.copy(alpha = 0.18f), tint = Color.White, border = null, iconSize = 22.dp)
+            else {
+                // Contorno sin marcar, rellena marcada; el fondo no cambia. Sin estado conocido, contorno y desactivada.
+                val on = favorite.on == true
+                CircleButton(
+                    if (on) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    stringResource(if (on) R.string.account_unfavorite else R.string.account_favorite),
+                    { if (favorite.on != null) favorite.toggle() }, size = 44.dp,
+                    background = Color.White.copy(alpha = 0.18f), tint = Color.White.copy(alpha = if (favorite.on == null) 0.45f else 1f),
+                    border = null, iconSize = 22.dp,
+                )
+            }
         }
     }
 }
@@ -364,3 +397,30 @@ private fun Fact(label: String, value: String) {
 }
 
 private fun Color.darker(f: Float) = Color(red * f, green * f, blue * f, alpha)
+
+/** Estado de la estrella del artista: [on] null mientras no se sabe. */
+class Favorite(val on: Boolean?, val toggle: () -> Unit)
+
+/**
+ * "…" de la barra en la página de artista, como iOS: Favorito / Quitar de favoritos (con permiso de cuenta; desactivado
+ * mientras no se conoce el estado), Aleatorio y Compartir (si ya llegó el enlace).
+ */
+@Composable
+fun ArtistHeaderMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, actions: ArtistPageActions, canShare: Boolean, onShare: () -> Unit) {
+    val context = LocalContext.current
+    cider.remote.app.ui.components.GlassMenu(expanded, onDismiss, width = 260.dp) {
+        if (cider.remote.app.ui.components.AccountGate.access == cider.remote.AccountAccess.Granted) {
+            val on = ArtistFavorites.state[actions.catalogId]
+            cider.remote.app.ui.components.MenuRow(
+                if (on == true) cider.remote.app.ui.components.MenuIcons.StarOff else cider.remote.app.ui.components.MenuIcons.Star,
+                stringResource(if (on == true) R.string.account_unfavorite else R.string.account_favorite), enabled = on != null,
+            ) { onDismiss(); ArtistFavorites.toggle(context, remote, actions.catalogId) }
+        }
+        cider.remote.app.ui.components.MenuRow(cider.remote.app.ui.components.MenuIcons.Shuffle, stringResource(R.string.action_shuffle)) {
+            onDismiss(); actions.shuffle()
+        }
+        if (canShare) cider.remote.app.ui.components.MenuRow(cider.remote.app.ui.components.MenuIcons.Share, stringResource(R.string.action_share)) {
+            onDismiss(); onShare()
+        }
+    }
+}

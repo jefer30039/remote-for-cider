@@ -120,6 +120,31 @@ class AppleMusicAccount internal constructor(
         call(HttpMethod.Delete, "/v1/me/library/$kind/$libraryId", host = WebApi, okMissing = true)
     }
 
+    /**
+     * ¿Está el artista (id de catálogo) en Favoritos? Los artistas no tienen valoración (`/v1/me/ratings/artists/…`
+     * da 404): van por Favoritos, y el estado llega con `extend=inFavorites` (probado el 2026-12-01 con la cuenta real).
+     */
+    @Throws(Throwable::class)
+    suspend fun artistFavorite(id: String): Boolean {
+        val storefront = tokens(refresh = false).storefront.ifEmpty { "us" }
+        val response = call(HttpMethod.Get, "/v1/catalog/$storefront/artists/$id?extend=inFavorites", okMissing = true) ?: return false
+        return runCatching {
+            CiderJson.parseToJsonElement(response.bodyAsText()).jsonObject["data"]!!.jsonArray[0]
+                .jsonObject["attributes"]!!.jsonObject["inFavorites"]!!.jsonPrimitive.content == "true"
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Marca o desmarca al artista como favorito. Añadir va por la API pública (`POST /v1/me/favorites`, 202); quitar
+     * solo lo admite amp-api.music.apple.com (204; en api.music.apple.com, 400 "Insufficient Permissions").
+     * Probado el 2026-12-01 marcando y desmarcando un artista.
+     */
+    @Throws(Throwable::class)
+    suspend fun setArtistFavorite(id: String, favorite: Boolean) {
+        if (favorite) call(HttpMethod.Post, "/v1/me/favorites?ids[artists]=$id")
+        else call(HttpMethod.Delete, "/v1/me/favorites?ids[artists]=$id", host = WebApi, okMissing = true)
+    }
+
     private suspend fun tokens(refresh: Boolean): MusicKitTokens = mutex.withLock {
         val current = tokens
         if (current != null && !refresh && fetchedAt.elapsedNow() < 6.hours) return current

@@ -791,13 +791,16 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         bannerUpdate?.let { cider.remote.app.ui.components.UpdateDialog(it) { bannerUpdate = null } }
         val rootMenu: (PageEntry) -> Boolean = { !it.nested && it.route != Route.Search }
         val isCollection: (PageEntry) -> Boolean = { it.route is Route.Collection }
-        val hasMore: (PageEntry) -> Boolean = { isCollection(it) || rootMenu(it) }
+        // Artista con ficha de catálogo: Compartir y "…" como álbumes y playlists (copiado de iOS, 2026-12-02).
+        val isArtist: (PageEntry) -> Boolean = { e -> (e.route as? Route.Artist)?.let { it.id in cider.remote.app.ui.library.ArtistPages.byRoute } == true }
+        val isShareable: (PageEntry) -> Boolean = { isCollection(it) || isArtist(it) }
+        val hasMore: (PageEntry) -> Boolean = { isShareable(it) || rootMenu(it) }
         if (anyShows(hasMore)) {
             val menuRoute = listOfNotNull(topEntry, transition?.over, transition?.under).firstNotNullOfOrNull { it.route as? Route.Collection }
             val moreShown = remember(transition, topEntry) { shownFor(hasMore) }
-            val shareShown = remember(transition, topEntry) { shownFor(isCollection) }
+            val shareShown = remember(transition, topEntry) { shownFor(isShareable) }
             val rootTop = if (wide) 13.dp else 16.dp
-            fun topOf(e: PageEntry) = if (e.route is Route.Collection) 13.dp else rootTop
+            fun topOf(e: PageEntry) = if (e.route is Route.Collection || e.route is Route.Artist) 13.dp else rootTop
             // La página cuyo menú abre: la de arriba desde la mitad de la transición (si lo tiene).
             val current by remember(transition, topEntry) {
                 derivedStateOf {
@@ -816,23 +819,33 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             // Enlace de Apple Music para Compartir: se pide al abrir la página para que el toque abra la
             // hoja enseguida.
             val context = androidx.compose.ui.platform.LocalContext.current
-            val shareKey = menuRoute?.let { "${it.kind}/${it.id}" }
+            // Lo que se comparte es la página que más se ve: álbum/playlist o artista (con su id de catálogo).
+            val currentRoute = current.route
+            val artistActions = (currentRoute as? Route.Artist)?.let { cider.remote.app.ui.library.ArtistPages.byRoute[it.id] }
+            val shareTarget = when (currentRoute) {
+                is Route.Collection -> currentRoute.kind to currentRoute.id
+                is Route.Artist -> artistActions?.let { "artists" to it.catalogId }
+                else -> null
+            }
+            val shareKey = shareTarget?.let { "${it.first}/${it.second}" }
             LaunchedEffect(shareKey) {
-                if (menuRoute != null && shareKey !in shareUrls)
-                    runCatching { remote.api.collectionUrl(menuRoute.kind, menuRoute.id) }.onSuccess { shareUrls[shareKey!!] = it }
+                val target = shareTarget ?: return@LaunchedEffect
+                if (shareKey !in shareUrls)
+                    runCatching { remote.api.collectionUrl(target.first, target.second) }.onSuccess { shareUrls[shareKey!!] = it }
             }
             val share: () -> Unit = share@{
-                val route = menuRoute ?: return@share
+                val target = shareTarget ?: return@share
                 val key = shareKey!!
                 navScope.launch {
                     val url = if (key in shareUrls) shareUrls[key]
-                    else runCatching { remote.api.collectionUrl(route.kind, route.id) }.getOrNull()?.also { shareUrls[key] = it }
+                    else runCatching { remote.api.collectionUrl(target.first, target.second) }.getOrNull()?.also { shareUrls[key] = it }
                     if (url != null) shareLink(context, url)
                     else android.widget.Toast.makeText(context, context.getString(R.string.share_no_link), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
             var opened by remember { mutableStateOf<Boolean?>(null) } // true: álbum/playlist; false: conexión
-            val onCollection = current.route is Route.Collection
+            var artistOpened by remember { mutableStateOf(false) }
+            val onCollection = current.route is Route.Collection || artistActions != null
             // Los menús del ⋮ salen de él (MorphMenu): el botón (o la cápsula con Compartir) cambia de forma hasta
             // ser el menú y vuelve a ser el botón al cerrarlo.
             val headerMenu = remember { cider.remote.app.ui.components.MenuMorphAnchor() }
@@ -854,7 +867,13 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                 val moreLabel = stringResource(R.string.action_more)
                 val shareLabel = stringResource(R.string.action_share)
                 GlassMoreGroup(
-                    Icons.Outlined.MoreVert, moreLabel, { opened = current.route is Route.Collection },
+                    Icons.Outlined.MoreVert, moreLabel, {
+                        when {
+                            current.route is Route.Collection -> opened = true
+                            current.route is Route.Artist && artistActions != null -> artistOpened = true
+                            else -> opened = false
+                        }
+                    },
                     AppleIcons.Share, shareLabel, share,
                     // En tablet el de las raíces iba con el color del tema (allí no se muestrea esa zona).
                     // Leído al dibujar (ver el botón de volver).
@@ -877,6 +896,12 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                 androidx.compose.runtime.CompositionLocalProvider(cider.remote.app.ui.components.LocalMenuMorph provides headerMenu) {
                     if (menuRoute != null) PlayMenu(remote, opened == true, { opened = null }, menuRoute.kind, menuRoute.id, menuRoute.title)
                     ConnectionMenu(connection.endpoint.host, onForget, opened == false) { opened = null }
+                    artistActions?.let { actions ->
+                        cider.remote.app.ui.library.ArtistHeaderMenu(
+                            remote, artistOpened, { artistOpened = false }, actions,
+                            canShare = shareKey?.let { shareUrls[it] } != null, onShare = share,
+                        )
+                    }
                 }
             }
         }
@@ -981,7 +1006,10 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         if ((firstLook && !Appearance.chosen) || Appearance.chooserOpen) AppearanceDialog(pageBackdrop)
 
         // Permiso `account` (favoritos y biblioteca): se mira al conectar y con cada token nuevo.
-        LaunchedEffect(remote) { cider.remote.app.ui.components.AccountGate.refresh(remote) }
+        LaunchedEffect(remote) {
+            cider.remote.app.ui.library.ArtistFavorites.clear()
+            cider.remote.app.ui.components.AccountGate.refresh(remote)
+        }
 
         // Novedades de la versión tras actualizar (como "What's New" de iOS), una vez por versión. Si es la
         // primera vez y aún hay que elegir el modo, espera a que se elija.
