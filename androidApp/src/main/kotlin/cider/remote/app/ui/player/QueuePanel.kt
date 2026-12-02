@@ -70,6 +70,9 @@ private const val WINDOW = 100
 
 private data class Row(val key: String, val index: Int, val item: QueueItem)
 
+/** Las filas con posiciones consecutivas desde [start] (la clave no cambia: la lista no se rehace). */
+private fun renumbered(rows: List<Row>, start: Int): List<Row> = rows.mapIndexed { i, r -> if (r.index == start + i) r else r.copy(index = start + i) }
+
 /** "A continuación": lo que sigue tras la canción actual. */
 @Composable
 fun QueuePanel(remote: CiderRemote, state: PlayerState, modifier: Modifier = Modifier) {
@@ -84,9 +87,23 @@ fun QueuePanel(remote: CiderRemote, state: PlayerState, modifier: Modifier = Mod
             rows = page.items.mapIndexed { i, it -> Row("${start + i}:${it.track.id}", start + i, it) }
         }
     }
+    // Quitar y mover van en serie: cada orden se calcula con la lista local ya renumerada (así su posición es la
+    // de Cider cuando le llega, tras las anteriores) y solo se relee la cola cuando no queda ninguna pendiente.
+    // Antes cada fila guardaba su posición de la última lectura: al quitar dos seguidas, la segunda orden usaba la
+    // posición vieja y quitaba la canción de debajo (lo vio la revisión de iOS).
+    val queueOps = remember { kotlinx.coroutines.channels.Channel<suspend () -> Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED) }
+    var pending by remember { mutableIntStateOf(0) }
+    LaunchedEffect(remote) {
+        for (op in queueOps) {
+            runCatching { op() }
+            pending--
+            if (pending == 0) reload()
+        }
+    }
+    fun enqueue(op: suspend () -> Unit) { pending++; queueOps.trySend(op) }
     LaunchedEffect(remote) {
         reload()
-        remote.signals.filter { it is RemoteSignal.QueueChanged }.collect { if (dragFrom < 0) reload() }
+        remote.signals.filter { it is RemoteSignal.QueueChanged }.collect { if (dragFrom < 0 && pending == 0) reload() }
     }
     // Reproducción automática (∞) y AutoMix, como la cabecera de la cola de iOS 26. Se leen al abrir la
     // cola y se cambian al momento (si Cider falla, se vuelven a leer).
@@ -99,8 +116,12 @@ fun QueuePanel(remote: CiderRemote, state: PlayerState, modifier: Modifier = Mod
     LaunchedEffect(remote) { loadModes() }
 
     val listState = rememberLazyListState()
+    // Por clave y no por posición en la lista: entre las filas puede ir el rótulo de la reproducción automática.
     val reorder = rememberReorderableLazyListState(listState) { from, to ->
-        rows = rows?.toMutableList()?.apply { add(to.index - 1, removeAt(from.index - 1)) }
+        val current = rows ?: return@rememberReorderableLazyListState
+        val a = current.indexOfFirst { it.key == from.key }
+        val b = current.indexOfFirst { it.key == to.key }
+        if (a >= 0 && b >= 0) rows = current.toMutableList().apply { add(b, removeAt(a)) }
     }
 
     LazyColumn(state = listState, modifier = modifier) {
@@ -168,14 +189,24 @@ fun QueuePanel(remote: CiderRemote, state: PlayerState, modifier: Modifier = Mod
                 modifier = Modifier.padding(8.dp),
             )
         }
-        items(list.orEmpty(), key = { it.key }) { row ->
+        // Las sugerencias de ∞ (`source == "radio"`, siempre detrás de lo encolado) van bajo su propio rótulo, como la
+        // cola de iOS 26/27 ("Reproducción automática · Se seguirá reproduciendo música similar"). Decisión del usuario
+        // para iOS el 2026-12-01, copiada el 2026-12-02.
+        val firstSuggestion = list.orEmpty().firstOrNull { it.item.source == "radio" }?.key
+        list.orEmpty().forEach { row ->
+            if (row.key == firstSuggestion) item(key = "automatica") { AutoplayHeader() }
+            item(key = row.key) {
             ReorderableItem(reorder, key = row.key) { dragging ->
                 val dismiss = rememberSwipeToDismissBoxState()
                 LaunchedEffect(dismiss.currentValue) {
                     if (dismiss.currentValue == SwipeToDismissBoxValue.EndToStart) {
-                        rows = rows?.filterNot { it.key == row.key }
-                        runCatching { remote.api.queueRemove(row.index) }
-                        reload()
+                        val current = rows.orEmpty()
+                        val at = current.indexOfFirst { it.key == row.key }
+                        if (at >= 0) {
+                            val position = current[at].index
+                            rows = renumbered(current.filterNot { it.key == row.key }, current.first().index)
+                            enqueue { remote.api.queueRemove(position) }
+                        }
                     }
                 }
                 SwipeToDismissBox(
@@ -214,10 +245,8 @@ fun QueuePanel(remote: CiderRemote, state: PlayerState, modifier: Modifier = Mod
                                     val to = current.indexOfFirst { it.key == row.key }.takeIf { it >= 0 }?.let { start + it }
                                     val from = dragFrom
                                     dragFrom = -1
-                                    if (to != null && to != from) scope.launch {
-                                        runCatching { remote.api.queueMove(from, to) }
-                                        reload()
-                                    }
+                                    rows = renumbered(current, start)
+                                    if (to != null && to != from) enqueue { remote.api.queueMove(from, to) }
                                 },
                             ).semantics { contentDescription = reorderDescription; role = Role.Button },
                             contentAlignment = Alignment.Center,
@@ -228,7 +257,20 @@ fun QueuePanel(remote: CiderRemote, state: PlayerState, modifier: Modifier = Mod
                 }
             }
         }
+        }
         item(key = "fin") { Box(Modifier.height(16.dp)) }
+    }
+}
+
+/** Rótulo sobre las sugerencias de la reproducción automática (∞), con el texto de Apple Music. */
+@Composable
+private fun AutoplayHeader() {
+    Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 18.dp, bottom = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.AllInclusive, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Text(stringResource(R.string.queue_autoplay_title), style = Apple.type.title3, color = Color.White, modifier = Modifier.padding(start = 8.dp))
+        }
+        Text(stringResource(R.string.queue_autoplay_subtitle), style = Apple.type.subhead, color = Color.White.copy(alpha = 0.62f), modifier = Modifier.padding(top = 2.dp))
     }
 }
 

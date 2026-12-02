@@ -454,6 +454,10 @@ fun LibraryList(remote: CiderRemote, route: Route, contentPadding: PaddingValues
     val grid = route == Route.Albums
     val layout = LocalWindowLayout.current
     var creatingPlaylist by remember { mutableStateOf(false) }
+    // El "+" de la barra (MainScreen) pide una playlist nueva; solo cuenta lo pedido con esta página abierta.
+    val newRequests = NewPlaylistButton.requests
+    val requestsAtOpen = remember { newRequests }
+    LaunchedEffect(newRequests) { if (route == Route.Playlists && newRequests != requestsAtOpen) creatingPlaylist = true }
     val listScope = rememberCoroutineScope()
     val listContext = androidx.compose.ui.platform.LocalContext.current
     if (creatingPlaylist) cider.remote.app.ui.components.PlaylistNameDialog(
@@ -480,22 +484,6 @@ fun LibraryList(remote: CiderRemote, route: Route, contentPadding: PaddingValues
     ) {
         val full: (@Composable () -> Unit) -> Unit = { c -> if (grid) fullBleed(c) else fullWidth(c) }
         full { LargeTitle(route.label()) }
-        // "Nueva playlist…" (Apple Music): la crea vacía y la abre.
-        // Mismas medidas que las filas de playlists (EntryRow): carátula de 56 dp y texto a 70 dp.
-        if (route == Route.Playlists) full {
-            ListRow(
-                title = stringResource(R.string.playlist_new),
-                titleColor = Apple.colors.accent,
-                leading = {
-                    Box(Modifier.size(56.dp).clip(RoundedCornerShape(5.dp)).background(Apple.colors.fill), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Add, null, tint = Apple.colors.accent, modifier = Modifier.size(28.dp))
-                    }
-                },
-                leadingWidth = 70.dp,
-                minHeight = 68.dp,
-                onClick = { creatingPlaylist = true },
-            )
-        }
         if (items.isEmpty() && error != null) full { EmptyState(stringResource(R.string.load_error), error) }
         if (items.isEmpty() && total == 0) full {
             EmptyState(stringResource(when (route) {
@@ -1262,4 +1250,13 @@ private fun Modifier.dissolveOnScroll(scroll: () -> Float, threshold: androidx.c
             layer.record(full) { translate(padPx, padPx) { this@drawWithContent.drawContent() } }
             translate(-padPx, -padPx) { drawLayer(layer) }
         }
+}
+
+/**
+ * "+" de la barra en la lista de Playlists, como iOS 27 (`apple-guia-ios27-playlists.png`; decisión del usuario para
+ * iOS el 2026-12-01, copiada el 2026-12-02): sustituye a la fila "Nueva playlist…". El botón vive en MainScreen (fuera
+ * de la página: el vidrio no puede ir dentro de lo que lee) y la lista abre el diálogo.
+ */
+object NewPlaylistButton {
+    var requests by mutableIntStateOf(0)
 }

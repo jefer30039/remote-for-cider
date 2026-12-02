@@ -284,4 +284,6 @@
     <string name="news_165_glass_body">The glass of menus now follows what moves behind it, like animated covers and artist videos.</string>
     <string name="news_165_crash_title">More Stable</string>
     <string name="news_165_crash_body">Fixed a crash that could happen with several animated covers playing at once.</string>
+    <string name="queue_autoplay_title">Autoplay</string>
+    <string name="queue_autoplay_subtitle">Similar music will continue to play.</string>
 </resources>

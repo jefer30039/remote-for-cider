@@ -1026,7 +1026,11 @@ private fun SleepTimerDialog(onDismiss: () -> Unit, onPick: (Int?) -> Unit) {
     )
 }
 
-/** Círculo translúcido de 31 dp con glifo de 23 dp (iOS 26: estrella de 18 dp, "…" de 16) y área táctil de 44 dp. */
+/**
+ * Estrella y "…" junto al título: glifo de 23 dp **sin círculo**, como en iOS 27 (`guia-ios27-reproduccion.png`; en iOS 26
+ * llevaban un círculo translúcido de 31 dp). Decisión del usuario para iOS el 2026-12-01, copiada a Android el
+ * 2026-12-02. Área táctil de 44 dp.
+ */
 @Composable
 private fun GlassCircle(icon: ImageVector, description: String, tint: Color = Primary, onClick: () -> Unit) {
     Box(
@@ -1034,9 +1038,7 @@ private fun GlassCircle(icon: ImageVector, description: String, tint: Color = Pr
             .semantics { contentDescription = description; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(31.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(23.dp))
-        }
+        Icon(icon, null, tint = tint, modifier = Modifier.size(23.dp))
     }
 }
 

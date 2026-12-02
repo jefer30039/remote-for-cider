@@ -286,4 +286,6 @@
     <string name="news_165_glass_body">El vidrio de los menús sigue ahora lo que se mueve detrás, como las portadas animadas y los vídeos de los artistas.</string>
     <string name="news_165_crash_title">Más estable</string>
     <string name="news_165_crash_body">Arreglado un cierre que podía pasar con varias portadas animadas a la vez.</string>
+    <string name="queue_autoplay_title">Reproducción automática</string>
+    <string name="queue_autoplay_subtitle">Se seguirá reproduciendo música similar.</string>
 </resources>

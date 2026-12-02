@@ -1,5 +1,6 @@
 package cider.remote.app.ui
 
+import androidx.compose.material.icons.filled.Add
 import cider.remote.app.ui.liquid.LiquidBottomTab
 import cider.remote.app.ui.liquid.LiquidBottomTabs
 import cider.remote.app.ui.liquid.CompactBarHeight
@@ -904,6 +905,21 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                     }
                 }
             }
+        }
+
+        // "+" de la barra en Playlists (iOS 27): crea una playlist nueva. Si en esa página también hubiera ⋮ (raíz),
+        // va a su izquierda.
+        val isPlaylists: (PageEntry) -> Boolean = { it.route == Route.Playlists }
+        if (anyShows(isPlaylists)) {
+            val plusShown = remember(transition, topEntry) { shownFor(isPlaylists) }
+            val plusTint = remember { { topLabel.value } }
+            val besideMore = !topEntry.nested && topEntry.route != Route.Search
+            GlassCircleButton(
+                Icons.Filled.Add, stringResource(R.string.playlist_new),
+                onClick = { cider.remote.app.ui.library.NewPlaylistButton.requests++ },
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = SideMargin + (if (besideMore) 50.dp else 0.dp), top = top + 13.dp),
+                tintAt = plusTint, backdrop = haze, phase = plusShown, anchor = TransformOrigin(1f, 0.5f),
+            )
         }
 
         // Desvanecido del contenido bajo las barras flotantes, en vez de un fondo sólido (suave: hasta el 50 % del color de fondo, 40 % negro en álbum y artista).

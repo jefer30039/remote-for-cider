@@ -48,7 +48,7 @@ class RemoteSession(
     private val cache: cider.remote.app.data.ContentCache,
     private val finder: PcFinder,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + LogUncaught)
 
     /** La app está a la vista (MainActivity entre onStart y onStop): con ella, se busca más a menudo. */
     @Volatile private var foreground = false
@@ -62,7 +62,7 @@ class RemoteSession(
         .flatMapLatest { connection ->
             if (connection == null) flowOf<SessionState>(SessionState.NotPaired)
             else kotlinx.coroutines.flow.flow<SessionState> {
-                val remoteScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val remoteScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + LogUncaught)
                 val remote = CiderRemote(
                     CiderApi(http, connection.endpoint, connection.token),
                     CiderEvents(http, connection.endpoint),
@@ -207,4 +207,12 @@ class RemoteSession(
             store.clear()
         }
     }
+}
+
+/**
+ * Un error sin capturar en una corrutina de la sesión o del remoto se anota en el registro en vez de cerrar la app
+ * (lo vio la revisión de iOS: con `SupervisorJob` sin manejador, la excepción va al manejador del proceso y lo mata).
+ */
+internal val LogUncaught = kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+    android.util.Log.e("RemoteSession", "Error sin capturar en una tarea de la sesión", e)
 }

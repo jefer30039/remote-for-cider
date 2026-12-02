@@ -4,7 +4,9 @@ import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.serialization.json.Json
@@ -44,12 +46,26 @@ class CiderEvents(
             send(Item.State(SocketState.Connecting))
             val cause = runCatching {
                 client.webSocket("${endpoint.wsBase}/socket.io/?EIO=4&transport=websocket") {
-                    for (frame in incoming) {
+                    // Vigilancia de silencio: el servidor manda un ping cada `pingInterval` y espera la respuesta
+                    // `pingTimeout`; si en ese tiempo no llega nada, la conexión está muerta aunque el socket siga
+                    // "abierto" (Wi-Fi cambiada, PC suspendido) y se reconecta. Antes se quedaba esperando hasta que
+                    // el sistema cortara (lo vio la revisión de iOS).
+                    var silenceLimitMs = DefaultSilenceLimitMs
+                    while (true) {
+                        val frame = try {
+                            withTimeoutOrNull(silenceLimitMs) { incoming.receive() }
+                                ?: throw SilenceTimeout(silenceLimitMs)
+                        } catch (_: ClosedReceiveChannelException) {
+                            break
+                        }
                         if (frame !is Frame.Text) continue
                         val text = frame.readText()
                         when {
-                            // Engine.IO OPEN: abrir el namespace por defecto.
-                            text.startsWith("0") -> send(Frame.Text("40"))
+                            // Engine.IO OPEN: abrir el namespace por defecto y leer el ritmo de pings.
+                            text.startsWith("0") -> {
+                                silenceLimitMs = openSilenceLimit(text.substring(1)) ?: DefaultSilenceLimitMs
+                                send(Frame.Text("40"))
+                            }
                             // Engine.IO PING → PONG.
                             text == "2" -> send(Frame.Text("3"))
                             // Socket.IO CONNECT confirmado.
@@ -67,6 +83,17 @@ class CiderEvents(
         }
     }
 
+    /** `pingInterval + pingTimeout` del OPEN de Engine.IO (`{"sid":…,"pingInterval":25000,"pingTimeout":20000}`). */
+    private fun openSilenceLimit(payload: String): Long? = runCatching {
+        val open = json.parseToJsonElement(payload) as JsonObject
+        val interval = open["pingInterval"]?.jsonPrimitive?.content?.toLong() ?: return null
+        val timeout = open["pingTimeout"]?.jsonPrimitive?.content?.toLong() ?: return null
+        interval + timeout + SilenceSlackMs
+    }.getOrNull()
+
+    /** El servidor dejó de mandar nada (ni pings) más tiempo del que permite Engine.IO. */
+    class SilenceTimeout(limitMs: Long) : Exception("Sin noticias del servidor en $limitMs ms")
+
     private fun parseEvent(payload: String): RawEvent? = runCatching {
         val array = json.parseToJsonElement(payload) as JsonArray
         if (array.getOrNull(0)?.jsonPrimitive?.content != CHANNEL) return null
@@ -77,5 +104,8 @@ class CiderEvents(
 
     companion object {
         const val CHANNEL = "API:Playback"
+        /** Valores por defecto de Engine.IO (25 s + 20 s) más margen, por si el OPEN no los trae. */
+        private const val SilenceSlackMs = 5_000L
+        private const val DefaultSilenceLimitMs = 25_000L + 20_000L + SilenceSlackMs
     }
 }

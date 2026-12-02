@@ -341,12 +341,24 @@ class CiderApi(
     suspend fun catalogArtistAlbums(artistId: String): List<AmItem> =
         amapiRaw("v1/catalog/\$STOREFRONT/artists/$artistId/albums?limit=50")
 
-    /** Canciones de un álbum o playlist del catálogo (`albums` / `playlists`). */
     /** Un elemento del catálogo (`albums`, `playlists`, `artists`, `songs`…) con sus atributos. */
     suspend fun catalogItem(type: String, id: String): AmItem? = amapiRaw("v1/catalog/\$STOREFRONT/$type/$id").firstOrNull()
 
-    suspend fun catalogTracks(type: String, id: String): List<AmItem> =
-        amapiRaw("v1/catalog/\$STOREFRONT/$type/$id/tracks?limit=100")
+    /**
+     * Canciones de un álbum o playlist del catálogo (`albums` / `playlists`), de 100 en 100 hasta [max]. Antes se
+     * pedía una sola página y las playlists de más de 100 canciones se quedaban en 100 (lo vio la revisión de iOS).
+     */
+    suspend fun catalogTracks(type: String, id: String, max: Int = 1000): List<AmItem> {
+        val out = mutableListOf<AmItem>()
+        while (out.size < max) {
+            val path = "v1/catalog/\$STOREFRONT/$type/$id/tracks?limit=100&offset=${out.size}"
+            // La primera página falla como antes; si falla una posterior (p. ej. 404 justo al acabar), se acaba ahí.
+            val page = if (out.isEmpty()) amapiRaw(path) else runCatching { amapiRaw(path) }.getOrNull() ?: break
+            out += page
+            if (page.size < 100) break
+        }
+        return out.take(max)
+    }
 
     /**
      * Rasgos de audio de una playlist del catálogo: Apple no los da para la playlist, así que se juntan
@@ -354,7 +366,7 @@ class CiderApi(
      * alguna los tenga: en Replay 2026, 73 de 100 en Atmos y 11 en Hi-Res, y enseña los dos).
      */
     suspend fun playlistAudioTraits(catalogId: String): List<String> =
-        catalogTracks("playlists", catalogId).flatMap { it.attributes?.audioTraits.orEmpty() }.distinct()
+        catalogTracks("playlists", catalogId, max = 100).flatMap { it.attributes?.audioTraits.orEmpty() }.distinct()
 
     /**
      * Ids de las canciones de un álbum o playlist de la biblioteca (`albums` / `playlists`) que

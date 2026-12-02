@@ -109,8 +109,12 @@ data class QueueTrack(
     val attributes: Track? = null,
 )
 
+/**
+ * [source]: de dónde salió el elemento según Cider: `user` (encolado o reproducido por el usuario) o
+ * `radio` (sugerencia de la reproducción automática ∞). Mismo cambio que la rama `ios` (0595f16).
+ */
 @Serializable
-data class QueueItem(val track: QueueTrack)
+data class QueueItem(val track: QueueTrack, val source: String? = null)
 
 @Serializable
 data class QueuePage(val items: List<QueueItem>, val position: Int)

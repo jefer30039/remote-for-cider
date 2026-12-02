@@ -42,7 +42,7 @@ class RemotePlayer(
     remoteFlow: StateFlow<CiderRemote?>,
 ) : SimpleBasePlayer(looper) {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + cider.remote.app.session.LogUncaught)
     private var remote: CiderRemote? = null
     private var current: PlayerState? = null
     private var startedPlayingAt: TimeSource.Monotonic.ValueTimeMark? = null
