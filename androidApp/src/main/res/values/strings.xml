@@ -278,4 +278,10 @@
     <string name="news_164_library_body">Albums and playlists now have + next to Play to add them to your library, and ✓ to remove them.</string>
     <string name="news_164_refresh_title">Pull to Refresh</string>
     <string name="news_164_refresh_body">Pull down in Library to reload your pinned items and recently added music.</string>
+    <string name="news_165_artist_title">Favorite Artists</string>
+    <string name="news_165_artist_body">Tap the star on an artist\'s page to add them to your Apple Music favorites. Share and Shuffle are now in the menu at the top.</string>
+    <string name="news_165_glass_title">Live Glass Menus</string>
+    <string name="news_165_glass_body">The glass of menus now follows what moves behind it, like animated covers and artist videos.</string>
+    <string name="news_165_crash_title">More Stable</string>
+    <string name="news_165_crash_body">Fixed a crash that could happen with several animated covers playing at once.</string>
 </resources>

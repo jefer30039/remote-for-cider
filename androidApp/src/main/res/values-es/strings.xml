@@ -280,4 +280,10 @@
     <string name="news_164_library_body">Los álbumes y las playlists tienen ahora + junto a Reproducir para añadirlos a tu biblioteca, y ✓ para quitarlos.</string>
     <string name="news_164_refresh_title">Desliza para actualizar</string>
     <string name="news_164_refresh_body">Desliza hacia abajo en Biblioteca para recargar los fijados y lo agregado recientemente.</string>
+    <string name="news_165_artist_title">Artistas favoritos</string>
+    <string name="news_165_artist_body">Toca la estrella en la página de un artista para añadirlo a tus favoritos de Apple Music. Compartir y Aleatorio están ahora en el menú de arriba.</string>
+    <string name="news_165_glass_title">Menús de vidrio en vivo</string>
+    <string name="news_165_glass_body">El vidrio de los menús sigue ahora lo que se mueve detrás, como las portadas animadas y los vídeos de los artistas.</string>
+    <string name="news_165_crash_title">Más estable</string>
+    <string name="news_165_crash_body">Arreglado un cierre que podía pasar con varias portadas animadas a la vez.</string>
 </resources>
