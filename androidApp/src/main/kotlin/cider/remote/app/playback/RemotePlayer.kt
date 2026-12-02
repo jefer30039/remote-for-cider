@@ -63,10 +63,12 @@ class RemotePlayer(
 
     override fun getState(): State {
         val s = current
-        val builder = State.Builder()
-            .setAvailableCommands(COMMANDS)
-            .setDeviceInfo(DEVICE_INFO)
         val track = s?.track
+        // Radio en directo: sin anterior/siguiente ni barra de tiempo (como la hoja; iOS la marca como emisión en vivo).
+        val live = track?.isLive == true
+        val builder = State.Builder()
+            .setAvailableCommands(if (live) LIVE_COMMANDS else COMMANDS)
+            .setDeviceInfo(DEVICE_INFO)
         if (s == null || track == null) {
             return builder.setPlaybackState(Player.STATE_IDLE).build()
         }
@@ -81,17 +83,18 @@ class RemotePlayer(
             .build()
         val currentItem = MediaItemData.Builder("actual:${track.playParams?.id ?: track.name}")
             .setMediaItem(MediaItem.Builder().setMediaId(track.playParams?.id ?: track.name).setMediaMetadata(metadata).build())
-            .setDurationUs(durationUs)
-            .setIsSeekable(true)
+            .setDurationUs(if (live) androidx.media3.common.C.TIME_UNSET else durationUs)
+            .setIsSeekable(!live)
+            .apply { if (live) setIsDynamic(true).setLiveConfiguration(MediaItem.LiveConfiguration.UNSET) }
             .build()
         val progress = s.progress
         val playing = progress.playing && s.link is Link.Online
         return builder
-            .setPlaylist(listOf(placeholder("anterior"), currentItem, placeholder("siguiente")))
-            .setCurrentMediaItemIndex(1)
+            .setPlaylist(if (live) listOf(currentItem) else listOf(placeholder("anterior"), currentItem, placeholder("siguiente")))
+            .setCurrentMediaItemIndex(if (live) 0 else 1)
             .setPlaybackState(Player.STATE_READY)
             .setPlayWhenReady(playing, Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
-            .setContentPositionMs { (progress.positionNow() * 1000).toLong() }
+            .setContentPositionMs { if (live) 0L else (progress.positionNow() * 1000).toLong() }
             .setRepeatMode(
                 when (s.repeat) {
                     RepeatMode.None -> Player.REPEAT_MODE_OFF
@@ -214,6 +217,17 @@ class RemotePlayer(
             Player.COMMAND_GET_DEVICE_VOLUME,
             Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS,
             Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
+        ).build()
+
+        /** Radio en directo: solo reproducir/detener y volumen. */
+        val LIVE_COMMANDS: Player.Commands = COMMANDS.buildUpon().removeAll(
+            Player.COMMAND_SEEK_TO_NEXT,
+            Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+            Player.COMMAND_SEEK_TO_PREVIOUS,
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+            Player.COMMAND_SET_REPEAT_MODE,
+            Player.COMMAND_SET_SHUFFLE_MODE,
         ).build()
     }
 }
