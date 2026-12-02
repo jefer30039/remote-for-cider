@@ -106,6 +106,12 @@ final class LockScreenPlayer {
             MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
+        // Radio en directo: iOS enseña "EN VIVO" en vez de la barra de progreso.
+        if track.isLive {
+            info[MPNowPlayingInfoPropertyIsLiveStream] = true
+            info[MPMediaItemPropertyPlaybackDuration] = nil
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = nil
+        }
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         info.merge(animated) { _, new in new }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info

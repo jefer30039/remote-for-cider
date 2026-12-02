@@ -971,6 +971,16 @@
         }
       }
     },
+    "LIVE": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EN VIVO"
+          }
+        }
+      }
+    },
     "Library": {
       "localizations": {
         "es": {
@@ -1677,6 +1687,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Más estable"
+          }
+        }
+      }
+    },
+    "Stop": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detener"
           }
         }
       }

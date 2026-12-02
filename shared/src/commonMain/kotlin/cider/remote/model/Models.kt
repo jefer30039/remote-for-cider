@@ -65,8 +65,16 @@ data class Track(
     val audioTraits: List<String> = emptyList(),
     /** "explicit" o "clean"; Apple no lo envía en las canciones sin clasificar. */
     val contentRating: String? = null,
+    val genreNames: List<String> = emptyList(),
 ) {
     val isExplicit: Boolean get() = contentRating == "explicit"
+
+    /**
+     * Radio en directo (Apple Music 1, "Charli xcx: Apple Music Live"…): Cider la da con id `live:ra.…`, duración 0
+     * y género "Live Radio" (visto el 2026-12-02). Sin progreso ni anterior/siguiente: solo detener.
+     */
+    val isLive: Boolean
+        get() = playParams?.id?.startsWith("live:") == true || (durationInMillis == 0L && "Live Radio" in genreNames)
 
     /** Id del catálogo; las canciones de la biblioteca traen uno `i.…` en `id` y el bueno en `catalogId`. */
     val catalogId: String?

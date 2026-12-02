@@ -37,8 +37,9 @@ struct MiniPlayer: View {
                 }
             }
             Spacer(minLength: 0)
+            // Radio en directo: detener en vez de pausa y "siguiente" atenuado (no hay a dónde saltar).
             Button { store.togglePlay() } label: {
-                Image(systemName: playing ? "pause.fill" : "play.fill")
+                Image(systemName: playing ? (store.isLive ? "stop.fill" : "pause.fill") : "play.fill")
                     .font(.system(size: 18))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 34, height: 34)
@@ -49,6 +50,8 @@ struct MiniPlayer: View {
                         .font(.system(size: 18))
                         .frame(width: 34, height: 34)
                 }
+                .opacity(store.isLive ? 0.3 : 1)
+                .disabled(store.isLive)
             }
         }
         .buttonStyle(.plain)

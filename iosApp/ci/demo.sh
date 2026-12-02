@@ -97,6 +97,9 @@ shot 01-conectar-es 5 "${SPANISH[@]}"
 shot 02-inicio-miniplayer-es 8 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab home
 shot 03-biblioteca-albumes-es 10 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab library
 shot 04-reproduccion-es 14 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES
+# Radio en directo (forzada con la canción de demostración): "EN VIVO" y solo detener.
+shot 04b-reproduccion-en-vivo-es 14 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES -demoLive YES
+shot 02b-miniplayer-en-vivo-es 10 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab home -demoLive YES
 shot 07-letra-es 16 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES -demoLyrics YES
 shot 08-cola-es 12 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES -demoQueue YES
 shot 09-buscar-es 8 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab search

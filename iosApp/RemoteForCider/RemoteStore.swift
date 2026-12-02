@@ -133,6 +133,11 @@ final class RemoteStore {
     ))
 
     /// Id para el `.task` de las páginas: cambia con el PC y cada vez que se recupera la conexión.
+    /// Suena una radio en directo: sin progreso ni anterior/siguiente, solo detener (como Apple Music).
+    /// `-demoLive YES` (CI) lo fuerza con la canción de demostración.
+    var isLive: Bool { player?.track?.isLive == true || Self.demoLive }
+    private static let demoLive = UserDefaults.standard.bool(forKey: "demoLive")
+
     var loadKey: String { "\(connection?.host ?? "")|\(connection?.port ?? 0)|\(connection?.token.hashValue ?? 0)|\(onlineEpoch)" }
 
     var api: CiderApi? { session?.api }

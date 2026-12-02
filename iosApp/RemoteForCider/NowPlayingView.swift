@@ -291,28 +291,35 @@ struct NowPlayingView: View {
 
     /// Anterior · reproducir/pausa · siguiente, centros separados 104 pt.
     private func transport(playing: Bool, width: CGFloat, skip: CGFloat) -> some View {
-        ZStack {
-            Button { store.previous() } label: {
-                Image(systemName: "backward.fill").font(.system(size: 30))
-                    .frame(width: 80, height: 80).contentShape(Circle())
+        // Radio en directo: solo detener (un cuadrado de la altura de la pausa) o reproducir, sin
+        // anterior ni siguiente. Detener manda la misma orden que la pausa.
+        let live = store.isLive
+        return ZStack {
+            if !live {
+                Button { store.previous() } label: {
+                    Image(systemName: "backward.fill").font(.system(size: 30))
+                        .frame(width: 80, height: 80).contentShape(Circle())
+                }
+                .offset(x: -skip)
+                .accessibilityLabel("Previous")
             }
-            .offset(x: -skip)
-            .accessibilityLabel("Previous")
             Button { store.togglePlay() } label: {
-                Image(systemName: playing ? "pause.fill" : "play.fill")
+                Image(systemName: playing ? (live ? "stop.fill" : "pause.fill") : "play.fill")
                     // 39 pt de alto, como el ancho de anterior/siguiente (medido en Apple Music).
                     .font(.system(size: 49))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 80, height: 80).contentShape(Circle())
             }
-            .accessibilityLabel(playing ? Text("Pause") : Text("Play"))
+            .accessibilityLabel(playing ? (live ? Text("Stop") : Text("Pause")) : Text("Play"))
             .accessibilityIdentifier("playPause")
-            Button { store.next() } label: {
-                Image(systemName: "forward.fill").font(.system(size: 30))
-                    .frame(width: 80, height: 80).contentShape(Circle())
+            if !live {
+                Button { store.next() } label: {
+                    Image(systemName: "forward.fill").font(.system(size: 30))
+                        .frame(width: 80, height: 80).contentShape(Circle())
+                }
+                .offset(x: skip)
+                .accessibilityLabel("Next")
             }
-            .offset(x: skip)
-            .accessibilityLabel("Next")
         }
         .buttonStyle(.plain)
         .frame(width: width, height: 80)
@@ -565,12 +572,53 @@ private struct LiveScrubBar: View {
     let badge: String?
 
     var body: some View {
-        let progress = store.progress
-        TimelineView(.animation(minimumInterval: 0.25, paused: progress?.playing != true)) { _ in
-            ScrubBar(position: progress?.positionNow() ?? 0, duration: progress?.durationSec ?? 0, badge: badge) {
-                store.seek(to: $0)
+        if store.isLive {
+            LiveBar()
+        } else {
+            let progress = store.progress
+            TimelineView(.animation(minimumInterval: 0.25, paused: progress?.playing != true)) { _ in
+                ScrubBar(position: progress?.positionNow() ?? 0, duration: progress?.durationSec ?? 0, badge: badge) {
+                    store.seek(to: $0)
+                }
             }
         }
+    }
+}
+
+/// Radio en directo, como Apple Music: en vez de la barra y los tiempos, "EN VIVO" en el centro y a
+/// cada lado la pista (mismo grosor y color), sólida hasta el 45 % de su tramo y desvanecida hacia el
+/// texto. Ocupa el mismo alto que `ScrubBar` para que los controles no se muevan.
+private struct LiveBar: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 15) {
+                side(leading: true)
+                Text("LIVE")
+                    .font(.system(size: 14, weight: .semibold))
+                    .vibrant(Vibrancy.icon)
+                    .fixedSize()
+                side(leading: false)
+            }
+            .frame(height: 44)
+            // Lo que ocupan los tiempos bajo la barra en `ScrubBar` (14 − 8).
+            Color.clear.frame(height: 6)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("LIVE")
+        .accessibilityIdentifier("liveBar")
+    }
+
+    private func side(leading: Bool) -> some View {
+        Capsule().fill(.white.opacity(Vibrancy.track))
+            .frame(height: 7)
+            .mask(
+                LinearGradient(
+                    stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.45), .init(color: .clear, location: 1)],
+                    startPoint: leading ? .leading : .trailing, endPoint: leading ? .trailing : .leading
+                )
+            )
+            .compositingGroup()
+            .blendMode(.plusLighter)
     }
 }
 
