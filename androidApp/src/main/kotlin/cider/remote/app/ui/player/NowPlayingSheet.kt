@@ -1,5 +1,6 @@
 package cider.remote.app.ui.player
 
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
@@ -209,12 +210,13 @@ fun NowPlayingSheet(remote: CiderRemote, state: PlayerState, sheet: SheetState, 
     // la hoja y la letra sigue ahí al volver a abrirla.
     BackHandler(enabled = open) { if (!wide && mode != SheetMode.Artwork) onMode(SheetMode.Artwork) else sheet.close() }
     LightStatusBarIcons()
-    // Con la letra a la vista la pantalla no se apaga (como Apple Music).
+    // Con la letra a la vista y sonando, la pantalla no se apaga (como Apple Music). En pausa sí: antes se quedaba
+    // encendida aunque Cider estuviera parado (lo vio la revisión de iOS).
     val view = LocalView.current
-    DisposableEffect(view, mode) {
-        val lyrics = mode == SheetMode.Lyrics
-        if (lyrics) view.keepScreenOn = true
-        onDispose { if (lyrics) view.keepScreenOn = false }
+    val keepOn = mode == SheetMode.Lyrics && state.isPlaying
+    DisposableEffect(view, keepOn) {
+        if (keepOn) view.keepScreenOn = true
+        onDispose { if (keepOn) view.keepScreenOn = false }
     }
 
     val dismissDrag = Modifier.sheetDrag(sheet)
@@ -1056,10 +1058,14 @@ private fun Progress(remote: CiderRemote, state: PlayerState) {
         }
     }
     // Se vuelve a leer cada 5 s: cambia también al activar o desactivar Atmos, no solo con la canción.
+    // Solo con la app a la vista: en segundo plano la hoja sigue compuesta y seguía preguntando cada 5 s.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val quality by produceState<AudioQuality?>(null, state.track?.playParams?.id) {
-        while (true) {
-            runCatching { remote.api.audioQuality() }.getOrNull()?.let { value = it }
-            delay(5_000)
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                runCatching { remote.api.audioQuality() }.getOrNull()?.let { value = it }
+                delay(5_000)
+            }
         }
     }
     val duration = progress.durationSec.coerceAtLeast(0.001)

@@ -84,7 +84,9 @@ private val TileGap: Dp @Composable get() = if (wide) 20.dp else 12.dp
 @Composable
 fun SearchScreen(remote: CiderRemote, contentPadding: PaddingValues, onOpen: (Route) -> Unit) {
     var term by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<SearchResults?>(null) }
+    // Al volver a Buscar (otra pestaña, atrás) el término se conserva; los resultados también, sin repetir la
+    // consulta ni vaciar la lista un momento (lo vio la revisión de iOS).
+    var results by remember { mutableStateOf(LastSearch.results.takeIf { LastSearch.term == term }) }
     var error by remember { mutableStateOf<String?>(null) }
     val categories by produceState<List<SearchCategory>>(emptyList(), remote) {
         value = runCatching { remote.api.searchCategories() }.getOrDefault(emptyList())
@@ -106,9 +108,10 @@ fun SearchScreen(remote: CiderRemote, contentPadding: PaddingValues, onOpen: (Ro
     // Busca mientras se escribe, con una pausa para no saturar a Cider.
     LaunchedEffect(term) {
         if (term.isBlank()) { results = null; return@LaunchedEffect }
+        if (term == LastSearch.term && results != null) return@LaunchedEffect
         delay(350)
         runCatching { remote.api.search(term.trim(), 8) }
-            .onSuccess { results = it; error = null }
+            .onSuccess { results = it; error = null; LastSearch.term = term; LastSearch.results = it }
             .onFailure { error = it.message }
     }
 
@@ -289,4 +292,10 @@ fun CategoryScreen(remote: CiderRemote, route: Route.Category, contentPadding: P
             }
         }
     }
+}
+
+/** Última búsqueda con sus resultados, en memoria (ver `SearchScreen`). */
+private object LastSearch {
+    var term: String = ""
+    var results: SearchResults? = null
 }

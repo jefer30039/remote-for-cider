@@ -172,8 +172,10 @@ fun LibraryHome(
     var pending by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
     val loaded: () -> Unit = { if (pending > 0) pending-- }
-    val recent by cache.rememberCached(host, "recientes", amItems, version, loaded) { remote.api.recentlyAdded(10) }
-    val pinsOrNull by cache.rememberCached(host, "pins", amItems, version, loaded) { remote.api.libraryPins() }
+    // Con cada reconexión se vuelven a pedir (ver LocalOnlineEpoch); lo guardado se sigue viendo mientras.
+    val onlineEpoch = cider.remote.app.ui.LocalOnlineEpoch.current
+    val recent by cache.rememberCached(host, "recientes", amItems, version * 1000 + onlineEpoch, loaded) { remote.api.recentlyAdded(10) }
+    val pinsOrNull by cache.rememberCached(host, "pins", amItems, version * 1000 + onlineEpoch, loaded) { remote.api.libraryPins() }
     val pins = pinsOrNull.orEmpty()
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
@@ -450,6 +452,9 @@ fun LibraryList(remote: CiderRemote, route: Route, contentPadding: PaddingValues
         derivedStateOf { (gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= items.size - 12 }
     }
     LaunchedEffect(route, nearEnd) { if (nearEnd) loadMore() }
+    // Si la primera página falló sin conexión, se reintenta al volver (ver LocalOnlineEpoch).
+    val onlineEpoch = cider.remote.app.ui.LocalOnlineEpoch.current
+    LaunchedEffect(onlineEpoch) { if (onlineEpoch > 0 && error != null && items.isEmpty()) loadMore() }
 
     val grid = route == Route.Albums
     val layout = LocalWindowLayout.current
@@ -935,7 +940,8 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
         scope.launch { runCatching { remote.api.albumArtist(route.kind, route.id) }.getOrNull()?.toRoute()?.let(openRoute) }
     })
     val tracksKey = "${route.kind}/${route.id}"
-    val tracks by produceState<Result<List<TrackRow>>?>(recentTracks.get(tracksKey)?.let { Result.success(it) }, route) {
+    val onlineEpoch = cider.remote.app.ui.LocalOnlineEpoch.current
+    val tracks by produceState<Result<List<TrackRow>>?>(recentTracks.get(tracksKey)?.let { Result.success(it) }, route, onlineEpoch) {
         val fresh = runCatching { remote.api.tracks(route) }
         fresh.getOrNull()?.let { recentTracks.put(tracksKey, it) }
         // Si ya había lista y la consulta falla, se queda la que había.

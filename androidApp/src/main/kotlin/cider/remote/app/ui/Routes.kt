@@ -80,3 +80,10 @@ fun ScrollToTopEffect(scrollToTop: suspend () -> Unit) {
     val initial = androidx.compose.runtime.remember { signal.value }
     androidx.compose.runtime.LaunchedEffect(signal.value) { if (signal.value != initial) scrollToTop() }
 }
+
+/**
+ * Sube cada vez que la conexión con Cider vuelve tras perderse. Las páginas lo usan como clave de carga: una que
+ * falló sin conexión se reintenta sola al volver (antes se quedaba en "No se pudo cargar" hasta salir y entrar; lo
+ * vio la revisión de iOS). Lo ya cargado se sigue viendo mientras tanto.
+ */
+val LocalOnlineEpoch = androidx.compose.runtime.compositionLocalOf { 0 }

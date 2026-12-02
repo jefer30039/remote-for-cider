@@ -119,7 +119,8 @@ fun ArtistScreen(remote: CiderRemote, host: String, route: Route.Artist, content
 private fun CatalogArtist(remote: CiderRemote, host: String, catalogId: String, routeId: String, fallbackName: String, contentPadding: PaddingValues, onOpen: (Route) -> Unit) {
     val cache = LocalContext.current.app.contentCache
     var failure by remember { mutableStateOf<Throwable?>(null) }
-    val page by cache.rememberCached(host, "artist-$catalogId", ArtistPage.serializer()) {
+    val onlineEpoch = cider.remote.app.ui.LocalOnlineEpoch.current
+    val page by cache.rememberCached(host, "artist-$catalogId", ArtistPage.serializer(), version = onlineEpoch) {
         runCatching { remote.api.artistPage(catalogId) }.onFailure { failure = it }.getOrThrow()
     }
     val scope = rememberCoroutineScope()

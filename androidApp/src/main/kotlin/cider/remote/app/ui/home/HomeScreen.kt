@@ -127,7 +127,8 @@ private fun ShelvesScreen(
 ) {
     val cache = LocalContext.current.app.contentCache
     var failure by remember { mutableStateOf<Throwable?>(null) }
-    val cached by cache.rememberCached(host, cacheKey, ListSerializer(HomeShelf.serializer())) {
+    val onlineEpoch = cider.remote.app.ui.LocalOnlineEpoch.current
+    val cached by cache.rememberCached(host, cacheKey, ListSerializer(HomeShelf.serializer()), version = onlineEpoch) {
         runCatching { load() }.onFailure { failure = it }.getOrThrow()
     }
     // Sin caché y con fallo: mostrar el error; sin caché y sin fallo: cargando.

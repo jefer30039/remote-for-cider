@@ -105,6 +105,9 @@ class SheetState(initiallyOpen: Boolean, private val scope: CoroutineScope, priv
      * misma curva rápida que al abrir con un toque. La de Apple Music (580 ms casi lineal) se veía lenta.
      */
     fun close(released: Boolean = false) {
+        // Ya cerrándose: un segundo "cerrar" (atrás dos veces) reiniciaba la curva desde donde iba y el vuelo de la
+        // carátula daba un tirón (lo vio la revisión de iOS). Se deja terminar el que va.
+        if (!released && position.isRunning && position.targetValue == 1f) return
         target = 1f
         scope.launch { position.animateTo(1f, if (!released) Tap else Settle) }
     }
