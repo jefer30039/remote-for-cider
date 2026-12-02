@@ -158,7 +158,8 @@ final class CrashReports {
             var components = URLComponents(url: Updates.repoUrl.appending(path: "issues/new"), resolvingAgainstBaseURL: false)
             components?.queryItems = [URLQueryItem(name: "title", value: title), URLQueryItem(name: "body", value: body)]
             // `URLComponents` deja el "+" tal cual y GitHub lo leería como un espacio.
-            components?.percentEncodedQuery = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+            let query = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+            components?.percentEncodedQuery = query
             guard let url = components?.url else { return nil }
             if url.absoluteString.utf8.count <= maxUrlBytes || lines.count <= 8 { return url }
             lines.removeLast(max(1, lines.count / 10))
