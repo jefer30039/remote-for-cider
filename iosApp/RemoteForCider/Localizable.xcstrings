@@ -331,6 +331,16 @@
         }
       }
     },
+    "Autoplay in the Queue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproducción automática en la cola"
+          }
+        }
+      }
+    },
     "Bass for the Speaker": {
       "localizations": {
         "es": {
@@ -497,6 +507,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Borrar"
+          }
+        }
+      }
+    },
+    "Closer to Apple Music": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más cerca de Apple Music"
           }
         }
       }
@@ -771,6 +791,16 @@
         }
       }
     },
+    "Favorite Artists": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artistas favoritos"
+          }
+        }
+      }
+    },
     "Favorite songs, albums and playlists, suggest less, and add or remove them from your library. Older pairings turn it on from the ⋯ menu.": {
       "localizations": {
         "es": {
@@ -987,6 +1017,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letra"
+          }
+        }
+      }
+    },
+    "Lyrics follow pauses and seeks, the queue keeps up with quick changes, and reconnecting no longer resets the player.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La letra sigue las pausas y los saltos, la cola aguanta cambios rápidos y reconectar ya no reinicia el reproductor."
           }
         }
       }
@@ -1631,6 +1671,16 @@
         }
       }
     },
+    "Steadier": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más estable"
+          }
+        }
+      }
+    },
     "Suggest Less": {
       "localizations": {
         "es": {
@@ -1667,6 +1717,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "La app te avisa cuando sale una versión nueva, y Actualizar abre SideStore para instalarla."
+          }
+        }
+      }
+    },
+    "The player, albums, artists, Library and Search follow Apple Music on iOS 27: titles next to the buttons, search always in view and a player laid out for tall screens.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El reproductor, los álbumes, los artistas, la Biblioteca y Buscar siguen a Apple Music en iOS 27: títulos junto a los botones, búsqueda siempre a la vista y un reproductor pensado para pantallas altas."
+          }
+        }
+      }
+    },
+    "The songs Autoplay adds are listed apart from the ones you queued.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las canciones que añade la reproducción automática salen aparte de las que encolaste tú."
+          }
+        }
+      }
+    },
+    "The ★ on an artist page adds them to your favorites. Share and more are in the top bar.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La ★ de la página de un artista lo añade a tus favoritos. Compartir y más opciones están en la barra de arriba."
           }
         }
       }

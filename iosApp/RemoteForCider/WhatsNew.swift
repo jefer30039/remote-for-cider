@@ -13,6 +13,20 @@ enum WhatsNew {
 
     /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
     static let entries: [(version: String, items: [Item])] = [
+        ("0.3.0-alpha.1", [
+            Item(symbol: "rectangle.stack",
+                 title: "Closer to Apple Music",
+                 text: "The player, albums, artists, Library and Search follow Apple Music on iOS 27: titles next to the buttons, search always in view and a player laid out for tall screens."),
+            Item(symbol: "star",
+                 title: "Favorite Artists",
+                 text: "The ★ on an artist page adds them to your favorites. Share and more are in the top bar."),
+            Item(symbol: "infinity",
+                 title: "Autoplay in the Queue",
+                 text: "The songs Autoplay adds are listed apart from the ones you queued."),
+            Item(symbol: "checkmark.seal",
+                 title: "Steadier",
+                 text: "Lyrics follow pauses and seeks, the queue keeps up with quick changes, and reconnecting no longer resets the player."),
+        ]),
         ("0.2.0-alpha.1", [
             Item(symbol: "star",
                  title: "Favorites and Library",
