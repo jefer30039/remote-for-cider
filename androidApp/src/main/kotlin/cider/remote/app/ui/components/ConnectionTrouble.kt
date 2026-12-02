@@ -360,6 +360,16 @@ private fun androidx.compose.foundation.layout.ColumnScope.TroubleContent(troubl
                     is Trouble.NoBridge, is Trouble.BridgeStopped, is Trouble.Silent -> {
                         SettingsLink(ConnectionIcons.RowPlug, stringResource(R.string.pairing_bridge_action)) { uriHandler.openUri(bridgeUrl) }
                         SettingsSeparator()
+                        // El puente se instala en el PC y quien lo lee está en el teléfono: mandarse el enlace (correo,
+                        // mensajería…) en vez de teclear la dirección del README.
+                        val shareText = stringResource(R.string.trouble_send_link_text, bridgeUrl)
+                        val chooserTitle = stringResource(R.string.trouble_send_link)
+                        SettingsLink(MenuIcons.Share, chooserTitle) {
+                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                                .putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+                            runCatching { context.startActivity(android.content.Intent.createChooser(send, chooserTitle)) }
+                        }
+                        SettingsSeparator()
                     }
                     is Trouble.Rejected -> if (onRepair != null) {
                         SettingsLink(ConnectionIcons.RowKey, stringResource(R.string.trouble_repair_action), onRepair)

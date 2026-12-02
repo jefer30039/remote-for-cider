@@ -352,4 +352,8 @@
     <string name="look_option_performance">Performance</string>
     <string name="look_suggested_tag">Suggested</string>
     <string name="look_suggested_by">Suggested based on your device\'s features.</string>
+    <string name="pairing_before_hint">When you pair, Cider will ask for permission on your computer.</string>
+    <string name="pairing_time_left">%1$s left</string>
+    <string name="trouble_send_link">Send the Link to Your Computer</string>
+    <string name="trouble_send_link_text">Remote for Cider — install the bridge on your computer: %1$s</string>
 </resources>

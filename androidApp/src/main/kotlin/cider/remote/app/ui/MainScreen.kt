@@ -1030,7 +1030,15 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         // Modo de la app (Appearance): la primera vez, un momento después de entrar (que se vea la app
         // detrás); después, desde ⋮ › Rendimiento. Encima de todo, también de la hoja.
         var firstLook by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { if (!Appearance.chosen) { delay(1200); firstLook = true } }
+        // Con el modo completo sugerido no se pregunta: se aplica sin más (menos interrupciones al entrar la primera vez,
+        // pedido del usuario pensando en quien llega nuevo; sigue en ⋮ › Rendimiento). Solo se enseña si el sugerido
+        // es rendimiento, para explicar por qué la app se ve sin vidrio.
+        val lookContext = androidx.compose.ui.platform.LocalContext.current
+        LaunchedEffect(Unit) {
+            if (Appearance.chosen) return@LaunchedEffect
+            if (Appearance.suggested == cider.remote.app.ui.LookMode.Full) Appearance.choose(lookContext, cider.remote.app.ui.LookMode.Full)
+            else { delay(1200); firstLook = true }
+        }
         if ((firstLook && !Appearance.chosen) || Appearance.chooserOpen) AppearanceDialog(pageBackdrop)
         // Informe de cierre (la última vez se cerró): de vidrio, con la app detrás.
         cider.remote.app.ui.components.CrashPrompt()

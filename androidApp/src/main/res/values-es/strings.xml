@@ -354,4 +354,8 @@
     <string name="look_option_performance">Rendimiento</string>
     <string name="look_suggested_tag">Sugerido</string>
     <string name="look_suggested_by">Sugerido según las características de tu dispositivo.</string>
+    <string name="pairing_before_hint">Al emparejar, Cider te pedirá permiso en tu computadora.</string>
+    <string name="pairing_time_left">Quedan %1$s</string>
+    <string name="trouble_send_link">Enviar el enlace a la computadora</string>
+    <string name="trouble_send_link_text">Remote for Cider: instala el puente en tu computadora: %1$s</string>
 </resources>

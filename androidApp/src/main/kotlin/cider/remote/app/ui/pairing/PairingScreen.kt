@@ -107,6 +107,9 @@ import cider.remote.app.ui.components.SettingsSeparator
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+/** Lo que Cider espera a que se apruebe el emparejamiento antes de responder 408 (`AUTH_REQUEST_TIMEOUT`). */
+private const val PairingTimeoutSec = 120
+
 /** Puerto del puente en el PC (puente/cider-puente@.service), no el de Cider. */
 private const val BRIDGE_PORT = 10768
 
@@ -229,6 +232,24 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
                 message?.let {
                     Text(it, style = Apple.type.footnote, color = Apple.colors.secondaryLabel, textAlign = TextAlign.Center)
                 }
+                // Esperando la respuesta en Cider: cuánto queda de los 2 minutos que da Cider (AUTH_REQUEST_TIMEOUT).
+                if (waiting) {
+                    var left by remember { androidx.compose.runtime.mutableIntStateOf(PairingTimeoutSec) }
+                    LaunchedEffect(Unit) {
+                        val end = System.currentTimeMillis() + PairingTimeoutSec * 1000L
+                        while (true) {
+                            left = ((end - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0)
+                            kotlinx.coroutines.delay(500)
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.pairing_time_left, "%d:%02d".format(left / 60, left % 60)),
+                        style = Apple.type.footnote.copy(fontFeatureSettings = "tnum"), color = Apple.colors.tertiaryLabel,
+                    )
+                } else if (message == null && trouble == null && host.isNotBlank() && !scanning) {
+                    // Antes de emparejar: que no pille por sorpresa el diálogo de permisos que sale en el PC.
+                    Text(stringResource(R.string.pairing_before_hint), style = Apple.type.footnote, color = Apple.colors.secondaryLabel, textAlign = TextAlign.Center)
+                }
                 StatusLine(scanning = scanning, address = host.takeIf { it.isNotBlank() }?.let { "$it:$port" }, failed = trouble != null) {
                     if (!scanning && !waiting) { message = null; scan(force = true) }
                 }
@@ -263,7 +284,7 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
                     stringResource(R.string.pairing_manual), style = Apple.type.headline, color = Apple.colors.label,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 )
-                Field(stringResource(R.string.pairing_field_address), host, { host = it.trim(); hostEdited = true }, KeyboardType.Uri, enabled = !waiting)
+                Field(stringResource(R.string.pairing_field_address), host, { host = it.trim(); hostEdited = true; trouble = null; message = null }, KeyboardType.Uri, enabled = !waiting)
                 Field(stringResource(R.string.pairing_field_port), port, { port = it.filter(Char::isDigit) }, KeyboardType.Number, enabled = !waiting)
                 Field(stringResource(R.string.pairing_field_token), token, { token = it.trim() }, KeyboardType.Password, enabled = !waiting, secret = true)
                 Spacer(Modifier.height(4.dp))
@@ -293,7 +314,7 @@ private fun StatusLine(scanning: Boolean, address: String?, failed: Boolean, onS
     ) {
         when {
             scanning -> {
-                CircularProgressIndicator(Modifier.size(14.dp), color = Apple.colors.secondaryLabel, strokeWidth = 2.dp)
+                cider.remote.app.ui.components.ActivitySpinner(spinning = true, progress = { 1f }, modifier = Modifier.size(16.dp))
                 Text(stringResource(R.string.pairing_looking), style = Apple.type.subhead, color = Apple.colors.secondaryLabel)
             }
             address != null && failed -> {
@@ -380,7 +401,7 @@ private fun PairButton(waiting: Boolean, enabled: Boolean, onClick: () -> Unit) 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (waiting) {
-            CircularProgressIndicator(Modifier.size(16.dp), color = Apple.colors.secondaryLabel, strokeWidth = 2.dp)
+            cider.remote.app.ui.components.ActivitySpinner(spinning = true, progress = { 1f }, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
         }
         Text(
