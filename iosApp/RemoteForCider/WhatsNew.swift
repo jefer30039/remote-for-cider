@@ -13,6 +13,14 @@ enum WhatsNew {
 
     /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
     static let entries: [(version: String, items: [Item])] = [
+        ("0.4.1-alpha.1", [
+            Item(symbol: "timer", title: "Easier Pairing",
+                 text: "Before you pair, the app tells you Cider will ask for permission on your computer, and while it waits it shows how much time is left."),
+            Item(symbol: "square.and.arrow.up", title: "Send the Bridge Link",
+                 text: "If the bridge isn't installed yet, send its install link to your computer from the connection help."),
+            Item(symbol: "pin", title: "Steadier Welcome Screen",
+                 text: "The icon and title stay in place while the app searches, pairs or shows a problem."),
+        ]),
         ("0.4.0-alpha.1", [
             Item(symbol: "stethoscope",
                  title: "Connection Help",

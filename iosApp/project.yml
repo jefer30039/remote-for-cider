@@ -12,11 +12,11 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.4.0"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "0.4.1"
+    CURRENT_PROJECT_VERSION: "6"
     # Versión completa con la etiqueta de alfa, la misma que la etiqueta de la release sin "ios-v":
     # la usa el comprobador de actualizaciones (CFBundleShortVersionString solo admite números).
-    APP_VERSION_TAG: "0.4.0-alpha.1"
+    APP_VERSION_TAG: "0.4.1-alpha.1"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     # shared solo se compila para arm64 (iosArm64 + iosSimulatorArm64): sin x86_64 en el simulador.

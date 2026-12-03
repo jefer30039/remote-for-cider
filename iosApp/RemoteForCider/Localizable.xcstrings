@@ -391,6 +391,16 @@
         }
       }
     },
+    "Before you pair, the app tells you Cider will ask for permission on your computer, and while it waits it shows how much time is left.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antes de emparejar, la app te avisa de que Cider pedirá permiso en tu computadora y, mientras espera, muestra cuánto tiempo queda."
+          }
+        }
+      }
+    },
     "Born or Formed": {
       "localizations": {
         "es": {
@@ -1031,6 +1041,16 @@
         }
       }
     },
+    "Easier Pairing": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Emparejar es más fácil"
+          }
+        }
+      }
+    },
     "Enable Favorites and Library": {
       "localizations": {
         "es": {
@@ -1277,6 +1297,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Si la app se cierra de forma inesperada, puedes enviar un informe con un toque. No se envía nada si tú no quieres."
+          }
+        }
+      }
+    },
+    "If the bridge isn't installed yet, send its install link to your computer from the connection help.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si el puente aún no está instalado, envía a tu computadora el enlace para instalarlo desde la ayuda de conexión."
           }
         }
       }
@@ -2081,6 +2111,16 @@
         }
       }
     },
+    "Send the Bridge Link": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar el enlace del puente"
+          }
+        }
+      }
+    },
     "Send the Link to Your Computer": {
       "localizations": {
         "es": {
@@ -2241,6 +2281,16 @@
         }
       }
     },
+    "Steadier Welcome Screen": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bienvenida más estable"
+          }
+        }
+      }
+    },
     "Stop": {
       "localizations": {
         "es": {
@@ -2327,6 +2377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "El puente no está funcionando"
+          }
+        }
+      }
+    },
+    "The icon and title stay in place while the app searches, pairs or shows a problem.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El icono y el título no se mueven mientras la app busca, empareja o muestra un problema."
           }
         }
       }

@@ -52,7 +52,9 @@ jobs:
     # Imagen de Xcode 27 (macOS 27, SDK de iOS 27). Es el runner estándar, gratis en repositorios
     # públicos; NO usar xcode-27-xlarge (runner grande, se cobra aunque el repositorio sea público).
     runs-on: xcode-27
-    timeout-minutes: 90
+    # 120 min: con `ipa=true` (shared en release, ~30 min de enlazado) los 90 de antes se acababan en el
+    # paso de los vídeos y la ejecución quedaba cancelada (2026-12-02, alfa 0.4.0).
+    timeout-minutes: 120
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
       SIM_DEVICE: ${{ inputs.sim_device || 'iPhone 18 Pro Max' }}   # el iPhone del usuario
