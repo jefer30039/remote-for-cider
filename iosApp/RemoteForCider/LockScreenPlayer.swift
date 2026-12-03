@@ -48,6 +48,15 @@ final class LockScreenPlayer {
     private var localPauseAt = Date.distantPast
     /// El silencio debe sonar: conectado y con Cider sonando (o sin saber aún qué hace).
     private var wantsSound: Bool { active && shownPlaying != false }
+    /// Último encargo al silencio: sonar (true) o callar. `startSilence` tarda (activa la sesión de audio
+    /// en otro hilo) y, si entretanto llegó una pausa, no debe ponerlo a sonar al terminar: pasó en el
+    /// iPhone 11 del usuario, que tras un rato en pausa volvía a ver el botón de pausa en el bloqueo.
+    private var soundWanted = false
+    /// Hay una pausa del silencio programada y aún no ejecutada.
+    private var pausePending = false
+    /// Cuándo se pidió reproducir desde el bloqueo: unos segundos sin corregir el silencio, mientras
+    /// Cider confirma que suena.
+    private var localPlayAt = Date.distantPast
 
     init(commands: Commands) {
         self.commands = commands
@@ -78,6 +87,8 @@ final class LockScreenPlayer {
         } else {
             pauseWork?.cancel()
             pauseWork = nil
+            pausePending = false
+            soundWanted = false
             showFavorite(nil)
             silence?.stop()
             Self.audioQueue.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
@@ -95,10 +106,17 @@ final class LockScreenPlayer {
         startSilence()
     }
 
+    /// Calla el silencio y anula cualquier arranque que siga en camino.
+    private func quiet() {
+        soundWanted = false
+        silence?.pause()
+    }
+
     /// El silencio sigue a Cider: suena con la música y se pausa con ella.
     private func followPlayback(_ playing: Bool) {
         pauseWork?.cancel()
         pauseWork = nil
+        pausePending = false
         if playing {
             if silence?.isPlaying != true { startSilence() }
             return
@@ -108,9 +126,13 @@ final class LockScreenPlayer {
         let delay = Date().timeIntervalSince(localPauseAt) < 3 ? 0.3 : 1.5
         // Sin sonido iOS suspende la app en segundo plano: unos segundos para que la orden llegue a Cider.
         let background = UIApplication.shared.beginBackgroundTask(withName: "pausa")
+        pausePending = true
         pauseWork = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
-            if !Task.isCancelled, let self, self.shownPlaying == false { self.silence?.pause() }
+            if !Task.isCancelled, let self {
+                self.pausePending = false
+                if self.shownPlaying == false { self.quiet() }
+            }
             try? await Task.sleep(for: .seconds(3))
             UIApplication.shared.endBackgroundTask(background)
         }
@@ -130,6 +152,10 @@ final class LockScreenPlayer {
         let playing = state.isPlaying
         let position = state.progress.positionNow()
         let expected = shownPosition + (shownPlaying == true ? Date().timeIntervalSince(shownAt) : 0)
+        // Por si el silencio quedó sonando con Cider en pausa (un arranque que llegó tarde): se corrige con
+        // el siguiente estado, y en pausa `CiderRemote` relee el resumen cada 15 s.
+        if !playing, shownPlaying == false, !pausePending, Date().timeIntervalSince(localPlayAt) > 3,
+           silence?.isPlaying == true || soundWanted { quiet() }
         guard key != shownKey || playing != shownPlaying || abs(position - expected) > 2 else { return }
 
         if key != shownKey { loadArtwork(track.artwork?.sized(px: 1000)) }
@@ -171,6 +197,7 @@ final class LockScreenPlayer {
     private static let audioQueue = DispatchQueue(label: "silencio", qos: .userInitiated)
 
     private func startSilence() {
+        soundWanted = true
         Self.audioQueue.async { [weak self] in
             do {
                 let session = AVAudioSession.sharedInstance()
@@ -182,7 +209,8 @@ final class LockScreenPlayer {
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    guard let self, self.active else { return }
+                    // Si mientras se activaba la sesión llegó una pausa, ya no debe sonar.
+                    guard let self, self.active, self.soundWanted else { return }
                     do {
                         if self.silence == nil {
                             self.silence = try AVAudioPlayer(data: Self.silentWav(seconds: 2))
@@ -292,14 +320,22 @@ final class LockScreenPlayer {
         // app para esta orden y sin sonido la volvería a suspender antes de que llegue a Cider.
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
             MainActor.assumeIsolated {
-                if self?.shownPlaying == true { self?.localPauseAt = Date() } else if self?.active == true { self?.startSilence() }
+                if self?.shownPlaying == true {
+                    self?.localPauseAt = Date()
+                } else if self?.active == true {
+                    self?.localPlayAt = Date()
+                    self?.startSilence()
+                }
                 self?.commands.togglePlay()
             }
             return .success
         }
         center.playCommand.addTarget { [weak self] _ in
             MainActor.assumeIsolated {
-                if self?.active == true { self?.startSilence() }
+                if self?.active == true {
+                    self?.localPlayAt = Date()
+                    self?.startSilence()
+                }
                 self?.commands.play()
             }
             return .success
