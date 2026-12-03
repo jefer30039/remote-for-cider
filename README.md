@@ -4,9 +4,9 @@
 
 <p align="center">
   <a href="https://github.com/jefer30039/remote-for-cider/releases/latest"><img src="https://img.shields.io/badge/Android-Download-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android"></a>
-  <a href="https://github.com/jefer30039/remote-for-cider/releases?q=prerelease%3Atrue&expanded=true"><img src="https://img.shields.io/badge/iPhone-Alpha-000000?style=for-the-badge&logo=apple&logoColor=white" alt="iPhone"></a>
+  <a href="https://github.com/jefer30039/remote-for-cider/releases?q=prerelease%3Atrue&expanded=true"><img src="https://img.shields.io/badge/iPhone-Beta-000000?style=for-the-badge&logo=apple&logoColor=white" alt="iPhone"></a>
 </p>
-<p align="center"><sub>The iPhone version is an early alpha: unsigned, installed with <a href="https://sidestore.io">SideStore</a>, not yet tested on a real iPhone.</sub></p>
+<p align="center"><sub>The iPhone version is in beta: unsigned, installed with <a href="https://sidestore.io">SideStore</a>.</sub></p>
 
 [Español](README.es.md)
 
