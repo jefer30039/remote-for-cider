@@ -90,7 +90,12 @@ final class Updates {
             let newest = releases
                 .filter { !$0.draft }
                 .compactMap { r -> AppUpdate? in
-                    guard let ipa = r.assets.first(where: { $0.name.hasSuffix(".ipa") }),
+                    // SideStore instala desde un enlace solo si el archivo se llama como el identificador de la
+                    // app (`io.github.jefer30039.remoteforcider.ipa`): con otro nombre falla con "The bundle ID …
+                    // does not match the one specified by the source" (visto en un iPhone 11, 2026-12-03). Cada
+                    // release lleva ese archivo; si faltara, cualquier `.ipa`.
+                    let bundleIpa = (Bundle.main.bundleIdentifier ?? "io.github.jefer30039.remoteforcider") + ".ipa"
+                    guard let ipa = r.assets.first(where: { $0.name == bundleIpa }) ?? r.assets.first(where: { $0.name.hasSuffix(".ipa") }),
                           let ipaUrl = URL(string: ipa.browser_download_url),
                           let page = URL(string: r.html_url) else { return nil }
                     return AppUpdate(version: Self.version(fromTag: r.tag_name), pageUrl: page, ipaUrl: ipaUrl)
