@@ -52,6 +52,8 @@ final class LockScreenPlayer {
     /// en otro hilo) y, si entretanto llegó una pausa, no debe ponerlo a sonar al terminar: pasó en el
     /// iPhone 11 del usuario, que tras un rato en pausa volvía a ver el botón de pausa en el bloqueo.
     private var soundWanted = false
+    /// Borrado pendiente del "Now Playing" al quedarse sin canción.
+    private var clearWork: Task<Void, Never>?
     /// Hay una pausa del silencio programada y aún no ejecutada.
     private var pausePending = false
     /// Cuándo se pidió reproducir desde el bloqueo: unos segundos sin corregir el silencio, mientras
@@ -87,6 +89,8 @@ final class LockScreenPlayer {
         } else {
             pauseWork?.cancel()
             pauseWork = nil
+            clearWork?.cancel()
+            clearWork = nil
             pausePending = false
             soundWanted = false
             showFavorite(nil)
@@ -142,11 +146,23 @@ final class LockScreenPlayer {
     /// (canción, pausa o un salto de posición), no con cada tic de un segundo.
     func update(_ state: PlayerState) {
         guard active, let track = state.track else {
-            if active { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
-            shownKey = nil
-            showFavorite(nil)
+            // Sin canción: se espera unos segundos antes de vaciar el reproductor del sistema. Al reconectar
+            // (por ejemplo cuando iOS despierta la app al tocar reproducir en el bloqueo) el primer estado
+            // llega vacío y el título y la carátula desaparecían un momento (visto en el iPhone 11).
+            if active, clearWork == nil, shownKey != nil {
+                clearWork = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(5))
+                    guard !Task.isCancelled, let self else { return }
+                    self.clearWork = nil
+                    MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+                    self.shownKey = nil
+                    self.showFavorite(nil)
+                }
+            }
             return
         }
+        clearWork?.cancel()
+        clearWork = nil
         showFavorite(state.inFavorites?.boolValue)
         let key = track.playParams?.id ?? "\(track.name)|\(track.artistName)"
         let playing = state.isPlaying
