@@ -342,11 +342,17 @@ struct TroubleSheet: View {
         }
     }
 
-    private var bridgeLink: some View {
+    @ViewBuilder private var bridgeLink: some View {
+        let url = Locale.current.language.languageCode?.identifier == "es" ? Self.bridgeHelpEs : Self.bridgeHelp
         Button {
-            openURL(Locale.current.language.languageCode?.identifier == "es" ? Self.bridgeHelpEs : Self.bridgeHelp)
+            openURL(url)
         } label: {
             Label("How to install it", systemImage: Trouble.noBridge.symbol)
+        }
+        // El puente se instala en la computadora y quien lo lee está en el iPhone: mandarse el enlace
+        // (AirDrop, correo, mensajes…) en vez de teclear la dirección del README.
+        ShareLink(item: url, subject: Text(verbatim: "Remote for Cider"), message: Text("Install the bridge on your computer")) {
+            Label("Send the Link to Your Computer", systemImage: "square.and.arrow.up")
         }
     }
 

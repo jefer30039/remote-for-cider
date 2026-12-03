@@ -29,6 +29,11 @@ struct ConnectView: View {
     @State private var hostEdited = false
     @State private var message: String?
     @State private var manual = false
+    /// Cuándo deja Cider de esperar la respuesta del emparejamiento (responde 408 a los 2 min).
+    @State private var pairingEnds = Date.distantPast
+    /// En las capturas, la cuenta atrás fija.
+    @State private var demoLeft: Int?
+    private static let pairingTimeout: TimeInterval = 120
 
     var body: some View {
         GeometryReader { geo in
@@ -38,10 +43,18 @@ struct ConnectView: View {
                 WelcomeGlow()
                     .frame(height: full * 0.62)
                 VStack(spacing: 0) {
-                    Spacer(minLength: 0)
+                    // La cabecera va siempre a la misma altura (centro del icono al 40 % de la pantalla, donde
+                    // caía con el bloque de abajo más corto). Antes iba centrada en lo que dejaba ese bloque y
+                    // saltaba al aparecer la fila de `Trouble` o un mensaje. Solo sube si no cabe.
+                    Color.clear
+                        .frame(minHeight: 0, maxHeight: max(0, full * 0.4 - 40 - geo.safeAreaInsets.top))
+                        .layoutPriority(1)
+                    // Con su alto entero como mínimo: si no cabe todo, cede el hueco de arriba y no los textos.
                     header
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 24)
                     bottom
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, geo.safeAreaInsets.top)
@@ -111,7 +124,17 @@ struct ConnectView: View {
             }
             statusLine
             if let message {
-                Text(message)
+                VStack(spacing: 4) {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    // Esperando la respuesta en Cider: cuánto queda de los 2 minutos que da (AUTH_REQUEST_TIMEOUT).
+                    if pairing { timeLeft }
+                }
+            } else if trouble == nil, !host.isEmpty, !searching, !pairing {
+                // Antes de emparejar: que no pille por sorpresa el diálogo de permisos que sale en la computadora.
+                Text("When you pair, Cider will ask for permission on your computer.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -122,6 +145,17 @@ struct ConnectView: View {
                 .tint(.appAccent)
                 .padding(.vertical, 6)
                 .accessibilityIdentifier("manualButton")
+        }
+    }
+
+    /// "Quedan m:ss" mientras Cider espera la respuesta en la computadora.
+    private var timeLeft: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            let left = demoLeft ?? max(0, Int(pairingEnds.timeIntervalSince(context.date).rounded(.up)))
+            Text("\(String(format: "%d:%02d", left / 60, left % 60)) left")
+                .font(.footnote)
+                .monospacedDigit()
+                .foregroundStyle(.tertiary)
         }
     }
 
@@ -139,6 +173,7 @@ struct ConnectView: View {
         case "waiting":
             host = "192.168.0.110"
             pairing = true
+            demoLeft = 107
             message = String(localized: "Allow Remote for Cider in the dialog on your computer.")
         case "denied":
             host = "192.168.0.110"
@@ -233,7 +268,7 @@ struct ConnectView: View {
                 .font(.headline)
                 .padding(.top, 24)
                 .padding(.bottom, 6)
-            field("Computer Address", text: Binding(get: { host }, set: { host = $0; hostEdited = true }), keyboard: .numbersAndPunctuation)
+            field("Computer Address", text: Binding(get: { host }, set: { host = $0; hostEdited = true; trouble = nil }), keyboard: .numbersAndPunctuation)
             field("Port", text: $port, keyboard: .numberPad)
             SecureField("Token (optional)", text: $token)
                 .padding(.horizontal, 16)
@@ -313,6 +348,7 @@ struct ConnectView: View {
     private func pair() async {
         pairing = true
         trouble = nil
+        pairingEnds = Date.now.addingTimeInterval(Self.pairingTimeout)
         message = String(localized: "Allow Remote for Cider in the dialog on your computer.")
         defer { pairing = false }
         // La petición queda abierta hasta 2 min mientras el usuario va al PC: que el iPhone no se

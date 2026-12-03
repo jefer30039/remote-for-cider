@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ left": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quedan %@"
+          }
+        }
+      }
+    },
     "%lld s": {
       "localizations": {
         "es": {
@@ -1311,6 +1321,16 @@
         }
       }
     },
+    "Install the bridge on your computer": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instala el puente en tu computadora"
+          }
+        }
+      }
+    },
     "Install the bridge on your computer first: Cider only listens on the computer itself. The bridge uses port 10768.": {
       "localizations": {
         "es": {
@@ -2061,6 +2081,16 @@
         }
       }
     },
+    "Send the Link to Your Computer": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar el enlace a la computadora"
+          }
+        }
+      }
+    },
     "Share": {
       "localizations": {
         "es": {
@@ -2667,6 +2697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cuando una página no carga, sale un mensaje corto y Reintentar, en lugar de un error técnico."
+          }
+        }
+      }
+    },
+    "When you pair, Cider will ask for permission on your computer.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al emparejar, Cider te pedirá permiso en tu computadora."
           }
         }
       }
