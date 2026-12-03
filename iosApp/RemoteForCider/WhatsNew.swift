@@ -13,6 +13,20 @@ enum WhatsNew {
 
     /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
     static let entries: [(version: String, items: [Item])] = [
+        ("0.4.0-alpha.1", [
+            Item(symbol: "stethoscope",
+                 title: "Connection Help",
+                 text: "If the app can't reach Cider, it tells you what's wrong and how to fix it. Tap the mini player when it's offline, or ⋯ › Check Connection."),
+            Item(symbol: "dot.radiowaves.left.and.right",
+                 title: "Live Radio",
+                 text: "Live stations like Apple Music 1 show LIVE instead of the progress bar, and a stop button."),
+            Item(symbol: "exclamationmark.bubble",
+                 title: "Crash Reports",
+                 text: "If the app ever closes unexpectedly, you can send a report with one tap. Nothing is sent unless you choose to."),
+            Item(symbol: "arrow.clockwise",
+                 title: "Clearer Errors",
+                 text: "When a page can't load you get a short message and Try Again, instead of a technical error."),
+        ]),
         ("0.3.0-alpha.1", [
             Item(symbol: "rectangle.stack",
                  title: "Closer to Apple Music",

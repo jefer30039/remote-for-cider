@@ -681,6 +681,16 @@
         }
       }
     },
+    "Clearer Errors": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Errores más claros"
+          }
+        }
+      }
+    },
     "Closer to Apple Music": {
       "localizations": {
         "es": {
@@ -811,6 +821,16 @@
         }
       }
     },
+    "Connection Help": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayuda con la conexión"
+          }
+        }
+      }
+    },
     "Continue": {
       "localizations": {
         "es": {
@@ -927,6 +947,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo buscar"
+          }
+        }
+      }
+    },
+    "Crash Reports": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Informes de cierre"
           }
         }
       }
@@ -1221,6 +1251,26 @@
         }
       }
     },
+    "If the app can't reach Cider, it tells you what's wrong and how to fix it. Tap the mini player when it's offline, or ⋯ › Check Connection.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si la app no llega a Cider, te dice qué falla y cómo arreglarlo. Toca el miniplayer cuando no hay conexión, o ⋯ › Comprobar la conexión."
+          }
+        }
+      }
+    },
+    "If the app ever closes unexpectedly, you can send a report with one tap. Nothing is sent unless you choose to.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si la app se cierra de forma inesperada, puedes enviar un informe con un toque. No se envía nada si tú no quieres."
+          }
+        }
+      }
+    },
     "If you use a firewall, allow TCP on port %@.": {
       "localizations": {
         "es": {
@@ -1307,6 +1357,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modo de escucha"
+          }
+        }
+      }
+    },
+    "Live Radio": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio en directo"
+          }
+        }
+      }
+    },
+    "Live stations like Apple Music 1 show LIVE instead of the progress bar, and a stop button.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las emisoras en directo como Apple Music 1 muestran EN VIVO en lugar de la barra de progreso, y un botón de detener."
           }
         }
       }
@@ -2587,6 +2657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Al acabar la canción"
+          }
+        }
+      }
+    },
+    "When a page can't load you get a short message and Try Again, instead of a technical error.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando una página no carga, sale un mensaje corto y Reintentar, en lugar de un error técnico."
           }
         }
       }
