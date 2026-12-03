@@ -109,6 +109,30 @@ shot 06-biblioteca-albumes-oscuro-es 10 "${CONNECTED[@]}" "${SPANISH[@]}" -demoT
 xcrun simctl ui "$UDID" appearance light
 # Página de artista con vídeo y logo (Zara Larsson), abierta desde Buscar como en la captura de Android.
 shot 12-artista-zara-larsson 14 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab search -demoArtist 570372593
+
+# iPad: las mismas pantallas en horizontal. `simctl` no gira el simulador: lo hace una prueba de
+# interfaz (UITests/DeviceRotation.swift) y la orientación se queda puesta hasta la siguiente.
+rotate() {
+  xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$UDID" \
+    -only-testing:"RemoteForCiderUITests/DeviceRotation/$1" >> "$OUT/giro.xcodebuild.log" 2>&1 \
+    || echo "No se pudo girar el simulador ($1; ver giro.xcodebuild.log)"
+}
+if [[ "$SIM_DEVICE" == iPad* ]] && [ -n "$XCTESTRUN" ]; then
+  mkdir -p "$OUT/horizontal"
+  rotate testLandscape
+  shot horizontal/01-conectar-es 5 "${SPANISH[@]}"
+  shot horizontal/02-inicio-miniplayer-es 8 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab home
+  shot horizontal/03-biblioteca-albumes-es 10 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab library
+  shot horizontal/04-reproduccion-es 14 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES
+  shot horizontal/07-letra-es 16 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES -demoLyrics YES
+  shot horizontal/08-cola-es 12 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES -demoQueue YES
+  shot horizontal/09-buscar-es 8 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab search
+  shot horizontal/12-artista-zara-larsson 14 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab search -demoArtist 570372593
+  shot horizontal/bienvenida-found-es 4 "${SPANISH[@]}" -demoWelcome found
+  shot horizontal/hoja-notFound-es 5 "${SPANISH[@]}" -demoWelcome notFound -demoTrouble YES
+  shot horizontal/acerca-de-es 8 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab library -demoAbout YES
+  rotate testPortrait
+fi
 # Y en vídeo, sin tocar nada: el vídeo del artista animándose detrás del logo (20 s).
 video 12-artista-zara-larsson-cabecera 20 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab search -demoArtist 570372593
 # Bienvenida y "Acerca de" en cada estado, claro y oscuro, español e inglés (la app de Android las copia).

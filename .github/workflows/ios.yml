@@ -229,7 +229,9 @@ jobs:
             echo "No DEMO_FIXTURES_KEY secret: skipping the demo screenshots."
             exit 0
           fi
-          iosApp/ci/demo.sh build/dd-sim/Build/Products/Debug-iphonesimulator/RemoteForCider.app build/capturas
+          # El .xctestrun solo se usa para girar el simulador (capturas en horizontal de un iPad).
+          iosApp/ci/demo.sh build/dd-sim/Build/Products/Debug-iphonesimulator/RemoteForCider.app build/capturas \
+            "$(ls build/dd-sim/Build/Products/*.xctestrun | head -1)"
 
       # Muestran la biblioteca del usuario y letras: 7 días y se borran solos.
       - name: Upload screenshots

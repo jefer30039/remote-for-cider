@@ -27,6 +27,16 @@ import json, os, sys
 ids = [r["identifier"] for r in json.load(sys.stdin)["runtimes"] if os.environ["SIM_RUNTIME"] in r["identifier"]
        and any(d["name"] == os.environ["SIM_DEVICE"] for d in r.get("supportedDeviceTypes", []))]
 print(sorted(ids)[-1] if ids else "")')
+  if [ -z "$RUNTIME_ID" ]; then
+    # Nombre desconocido: se listan los modelos que admite la imagen para elegir uno que exista.
+    echo "No hay ningún runtime $SIM_RUNTIME que admita «$SIM_DEVICE». Modelos disponibles:" >&2
+    xcrun simctl list runtimes available -j | SIM_RUNTIME="$SIM_RUNTIME" python3 -c '
+import json, os, sys
+names = sorted({d["name"] for r in json.load(sys.stdin)["runtimes"] if os.environ["SIM_RUNTIME"] in r["identifier"]
+                for d in r.get("supportedDeviceTypes", [])})
+print("\n".join(names))' >&2
+    exit 1
+  fi
   echo "Creando $SIM_DEVICE con $RUNTIME_ID" >&2
   UDID=$(xcrun simctl create "$SIM_DEVICE" "$SIM_DEVICE" "$RUNTIME_ID")
 fi
