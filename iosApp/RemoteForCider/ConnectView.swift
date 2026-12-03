@@ -220,7 +220,8 @@ struct ConnectView: View {
                 if searching {
                     Text("Looking for your computer…")
                 } else if !host.isEmpty, trouble != nil {
-                    Text("Couldn't reach Cider at \(host + ":" + port)")
+                    // Corto: con "Cider no respondió en …" la dirección se cortaba en un iPhone SE.
+                    Text("No answer at \(host + ":" + port)")
                 } else if !host.isEmpty {
                     Text("Cider found") + Text(verbatim: " · \(host):\(port)").foregroundStyle(.secondary)
                 } else {

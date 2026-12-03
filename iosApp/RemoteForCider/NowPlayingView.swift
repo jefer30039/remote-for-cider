@@ -384,9 +384,13 @@ struct NowPlayingView: View {
         /// 0 en un iPhone de 852 pt de alto (o menos), 1 en uno de 956 pt (o más).
         let t: CGFloat
         /// Pantallas más cortas que la de 852 pt: 0 ahí, 1 en un iPhone SE (667 pt, sin barra de inicio).
-        /// Las piezas se juntan y bajan (no hay área segura abajo) para dejar sitio a la carátula y a la
-        /// cola: en el SE, con las medidas de 852 pt, la carátula quedaba en 202 pt y la cola enseñaba una
-        /// fila. Sin referencia de Apple Music en esa pantalla: valores propios (2026-12-02).
+        /// En el SE las piezas van donde las pone Apple Music, medido en capturas reales de 750 × 1334
+        /// (`~/cider-remote-encargos/referencias-apple-music-ios26/reproduccion-iphone-se/`: iOS 17
+        /// `reddit-17w1ut3…` y la cola de iOS 26 `reddit-1o8g4ii…`, que coinciden en progreso, controles,
+        /// volumen y fila de abajo): centros a 260 / 227,5 / 157 / 91,5 / 45 pt del borde inferior,
+        /// anterior y siguiente a 99 pt del centro, fila de abajo a 114 pt y la carátula hasta 36 pt
+        /// sobre la fila del título. Entre 667 y 852 pt se interpola (sin referencia de los mini).
+        /// El margen lateral sigue en 33 pt (Apple usa 45 en el SE): cambiarlo toca también letra y cola.
         let u: CGFloat
 
         init(height: CGFloat) {
@@ -394,15 +398,15 @@ struct NowPlayingView: View {
             u = min(max((852 - height) / 185, 0), 1)
         }
 
-        var artSide: CGFloat { 24 - t }
-        var artGap: CGFloat { 44 + 8 * t - 14 * u }
-        var title: CGFloat { 355 + 35 * t - 59 * u }
-        var progress: CGFloat { 289 + 35 * t - 53 * u }
-        var controls: CGFloat { 199 + 15 * t - 41 * u }
-        var skipOffset: CGFloat { 104 + 3 * t }
-        var volume: CGFloat { 112 - 28 * u }
-        var bottom: CGFloat { 64 + 2 * t - 22 * u }
-        var bottomSpacing: CGFloat { 111 + 3 * t }
+        var artSide: CGFloat { 24 - t + 9 * u }
+        var artGap: CGFloat { 44 + 8 * t - 8 * u }
+        var title: CGFloat { 355 + 35 * t - 95 * u }
+        var progress: CGFloat { 289 + 35 * t - 61.5 * u }
+        var controls: CGFloat { 199 + 15 * t - 42 * u }
+        var skipOffset: CGFloat { 104 + 3 * t - 5 * u }
+        var volume: CGFloat { 112 - 20.5 * u }
+        var bottom: CGFloat { 64 + 2 * t - 19 * u }
+        var bottomSpacing: CGFloat { 111 + 3 * t + 3 * u }
     }
 }
 

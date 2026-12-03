@@ -941,16 +941,6 @@
         }
       }
     },
-    "Couldn't reach Cider at %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cider no respondió en %@"
-          }
-        }
-      }
-    },
     "Couldn't reach Cider: %@": {
       "localizations": {
         "es": {
@@ -1557,6 +1547,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sin resultados"
+          }
+        }
+      }
+    },
+    "No answer at %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin respuesta en %@"
           }
         }
       }
