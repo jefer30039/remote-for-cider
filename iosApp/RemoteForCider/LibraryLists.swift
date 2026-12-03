@@ -183,7 +183,7 @@ struct AlbumsGrid: View {
                 }
             }
             .padding(.horizontal, 20)
-            if pager.loading { LoadingView() }
+            if pager.loading { LoadingView(page: pager.items.isEmpty) }
             if pager.items.isEmpty, !pager.loading, let failure = pager.failure {
                 LoadErrorView(title: "Couldn't load", failure: failure)
             } else if pager.items.isEmpty, pager.total == 0 {
@@ -320,7 +320,7 @@ private struct CapsuleFill: ButtonStyle {
 @MainActor @ViewBuilder
 private func footer<T>(_ pager: Pager<T>, empty: LocalizedStringKey) -> some View {
     if pager.loading {
-        LoadingView().listRowSeparator(.hidden)
+        LoadingView(page: pager.items.isEmpty).listRowSeparator(.hidden)
     } else if pager.items.isEmpty, let failure = pager.failure {
         LoadErrorView(title: "Couldn't load", failure: failure).listRowSeparator(.hidden)
     } else if pager.items.isEmpty, pager.total == 0 {

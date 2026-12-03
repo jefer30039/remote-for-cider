@@ -30,7 +30,7 @@ struct ShelvesPage: View {
                 } else if let failure {
                     LoadErrorView(title: "Couldn't load", failure: failure)
                 } else {
-                    LoadingView()
+                    LoadingView(page: true)
                 }
             }
             .padding(.bottom, 24)

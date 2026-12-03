@@ -146,19 +146,33 @@ struct TabStack<Root: View>: View {
     }
 }
 
-/// Indicador de carga que solo aparece si tarda (en cargas rápidas solo parpadearía).
+/// Indicador de carga que solo aparece si tarda 0,6 s (en cargas rápidas solo parpadearía), como en Android.
+/// Con `page` es la página entera la que carga y la rueda va a media pantalla: en un hueco del 60 % del alto
+/// de la lista (pedido del usuario en Android, da2cee5 de `dev`). Sin `page` carga solo una parte (más
+/// elementos al final de una lista, las canciones bajo una cabecera ya pintada) y va en línea.
 struct LoadingView: View {
+    var page = false
     @State private var show = false
 
     var body: some View {
+        Group {
+            if page {
+                wheel.containerRelativeFrame(.vertical) { height, _ in height * 0.6 }
+            } else {
+                wheel.frame(minHeight: 80)
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(600))
+            show = true
+        }
+    }
+
+    private var wheel: some View {
         ZStack {
             if show { ProgressView() }
         }
-        .frame(maxWidth: .infinity, minHeight: 80)
-        .task {
-            try? await Task.sleep(for: .milliseconds(500))
-            show = true
-        }
+        .frame(maxWidth: .infinity)
     }
 }
 

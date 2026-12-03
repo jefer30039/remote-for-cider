@@ -30,7 +30,7 @@ struct SearchView: View {
                 } else if let failure {
                     LoadErrorView(title: "Couldn't search", failure: failure)
                 } else {
-                    LoadingView()
+                    LoadingView(page: true)
                 }
             }
             .padding(.bottom, 24)
@@ -305,7 +305,7 @@ struct CategoryView: View {
             } else if let failure {
                 LoadErrorView(title: "Couldn't load", failure: failure)
             } else {
-                LoadingView()
+                LoadingView(page: true)
             }
         }
         .navigationTitle(name)
