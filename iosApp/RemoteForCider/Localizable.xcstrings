@@ -311,6 +311,16 @@
         }
       }
     },
+    "Artist in the Small Mini Player": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artista en el miniplayer pequeño"
+          }
+        }
+      }
+    },
     "Artists": {
       "localizations": {
         "es": {
@@ -397,6 +407,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Antes de emparejar, la app te avisa de que Cider pedirá permiso en tu computadora y, mientras espera, muestra cuánto tiempo queda."
+          }
+        }
+      }
+    },
+    "Better Lock Screen": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mejor pantalla de bloqueo"
           }
         }
       }
@@ -1211,6 +1231,16 @@
         }
       }
     },
+    "Go to Album and Artist": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir al álbum y al artista"
+          }
+        }
+      }
+    },
     "Go to Artist": {
       "localizations": {
         "es": {
@@ -1247,6 +1277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cómo instalarlo"
+          }
+        }
+      }
+    },
+    "Icon for Dark Icon Styles": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Icono para los estilos oscuros"
           }
         }
       }
@@ -1627,6 +1667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No hay nada a continuación"
+          }
+        }
+      }
+    },
+    "Now also in the player's ⋯ menu, besides tapping the song title or the artist.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora también en el menú ⋯ del reproductor, además de tocar el título de la canción o el artista."
           }
         }
       }
@@ -2331,6 +2381,16 @@
         }
       }
     },
+    "The app icon is now easy to see with the tinted and clear icon styles of iOS.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El icono de la app ya se ve bien con los estilos de iconos teñidos y transparentes de iOS."
+          }
+        }
+      }
+    },
     "The app tells you when a new version is out, and Update opens SideStore to install it.": {
       "localizations": {
         "es": {
@@ -2387,6 +2447,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "El icono y el título no se mueven mientras la app busca, empareja o muestra un problema."
+          }
+        }
+      }
+    },
+    "The lock screen player shows Play when Cider is paused, and the explicit badge next to the title.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El reproductor de la pantalla de bloqueo muestra Reproducir cuando Cider está en pausa, y la E de explícito junto al título."
           }
         }
       }
@@ -2757,6 +2827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cuando una página no carga, sale un mensaje corto y Reintentar, en lugar de un error técnico."
+          }
+        }
+      }
+    },
+    "When the tab bar shrinks as you scroll, the mini player keeps showing the artist.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando la barra de pestañas se encoge al desplazar, el miniplayer sigue mostrando el artista."
           }
         }
       }

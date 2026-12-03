@@ -13,6 +13,16 @@ enum WhatsNew {
 
     /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
     static let entries: [(version: String, items: [Item])] = [
+        ("0.5.0-beta.1", [
+            Item(symbol: "lock", title: "Better Lock Screen",
+                 text: "The lock screen player shows Play when Cider is paused, and the explicit badge next to the title."),
+            Item(symbol: "music.microphone", title: "Go to Album and Artist",
+                 text: "Now also in the player's ⋯ menu, besides tapping the song title or the artist."),
+            Item(symbol: "music.note", title: "Artist in the Small Mini Player",
+                 text: "When the tab bar shrinks as you scroll, the mini player keeps showing the artist."),
+            Item(symbol: "paintbrush", title: "Icon for Dark Icon Styles",
+                 text: "The app icon is now easy to see with the tinted and clear icon styles of iOS."),
+        ]),
         ("0.4.1-alpha.1", [
             Item(symbol: "timer", title: "Easier Pairing",
                  text: "Before you pair, the app tells you Cider will ask for permission on your computer, and while it waits it shows how much time is left."),
