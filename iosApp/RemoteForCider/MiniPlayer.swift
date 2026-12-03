@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Miniplayer en el accesorio inferior del `TabView`: con la barra minimizada (`.inline`) solo
-/// caben carátula, título y reproducir; desplegado lleva también el artista y "siguiente".
+/// Miniplayer en el accesorio inferior del `TabView`: con la barra minimizada (`.inline`) lleva
+/// carátula, título, artista y reproducir (como Apple Music; antes sin artista, lo echó en falta un
+/// probador); desplegado lleva también "siguiente".
 struct MiniPlayer: View {
     @Environment(RemoteStore.self) private var store
     @Environment(PlayerSheet.self) private var sheet
@@ -46,7 +47,7 @@ struct MiniPlayer: View {
                     .lineLimit(1)
                     // El estado (sin canción) se encoge un poco antes de cortarse; el título de una canción, no.
                     .minimumScaleFactor(track == nil ? 0.85 : 1)
-                if placement != .inline, let artist = track?.artistName, !artist.isEmpty {
+                if let artist = track?.artistName, !artist.isEmpty {
                     Text(artist)
                         .font(.footnote)
                         .foregroundStyle(.secondary)

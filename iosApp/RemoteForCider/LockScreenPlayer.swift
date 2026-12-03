@@ -8,10 +8,16 @@ let lockLog = Logger(subsystem: "io.github.jefer30039.remoteforcider", category:
 
 /// Reproductor del sistema (pantalla de bloqueo, Centro de Control, Dynamic Island).
 ///
-/// iOS solo le da ese reproductor a la app que está sonando, así que mientras hay conexión con Cider
-/// se reproduce **silencio en bucle** (categoría `.playback`, sin mezclar con otras apps). Eso además
-/// mantiene viva la app en segundo plano y con ella el socket. Si otra app empieza a sonar en el
-/// iPhone, se queda con el reproductor: es lo esperable. No va a la App Store (la revisión lo rechazaría).
+/// iOS solo le da ese reproductor a la app que está sonando, así que mientras Cider suena se reproduce
+/// **silencio en bucle** (categoría `.playback`, sin mezclar con otras apps). Eso además mantiene viva
+/// la app en segundo plano y con ella el socket. Si otra app empieza a sonar en el iPhone, se queda con
+/// el reproductor: es lo esperable. No va a la App Store (la revisión lo rechazaría).
+///
+/// **Con Cider en pausa el silencio también se pausa** (decisión del usuario, 2026-12-03): iOS pinta el
+/// botón de reproducir o el de pausa según si la app suena de verdad, no según `playbackState`, y con el
+/// silencio siempre en marcha el bloqueo enseñaba "pausa" con la música parada (lo vio un probador en un
+/// iPhone 13). A cambio iOS suspende la app al rato de estar en pausa: si la música se reanuda desde la
+/// computadora, el bloqueo no se entera hasta abrir la app o tocar reproducir (que la despierta).
 @MainActor
 final class LockScreenPlayer {
     struct Commands {
@@ -33,6 +39,12 @@ final class LockScreenPlayer {
     private var artworkURL: String?
     private var artwork: MPMediaItemArtwork?
     private var observers: [NSObjectProtocol] = []
+    /// Pausa pendiente del silencio (se espera un poco: entre canciones Cider pasa un instante por pausa).
+    private var pauseWork: Task<Void, Never>?
+    /// Cuándo se pidió pausar desde el bloqueo o el Centro de Control: ahí el silencio se corta enseguida.
+    private var localPauseAt = Date.distantPast
+    /// El silencio debe sonar: conectado y con Cider sonando (o sin saber aún qué hace).
+    private var wantsSound: Bool { active && shownPlaying != false }
 
     init(commands: Commands) {
         self.commands = commands
@@ -42,24 +54,27 @@ final class LockScreenPlayer {
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             MainActor.assumeIsolated {
                 // Al acabar la interrupción (llamada, Siri…) se vuelve a poner el silencio.
-                if raw == AVAudioSession.InterruptionType.ended.rawValue, self?.active == true { self?.startSilence() }
+                if raw == AVAudioSession.InterruptionType.ended.rawValue, self?.wantsSound == true { self?.startSilence() }
             }
         })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.silence = nil
-                if self?.active == true { self?.startSilence() }
+                if self?.wantsSound == true { self?.startSilence() }
             }
         })
     }
 
-    /// Conectado a Cider: suena el silencio aunque Cider esté en pausa (así no se pierde el reproductor).
+    /// Conectado a Cider: el silencio arranca para hacerse con el reproductor del sistema; si Cider
+    /// resulta estar en pausa, `update` lo pausa al llegar el primer estado.
     func setActive(_ value: Bool) {
         guard value != active else { return }
         active = value
         if value {
             startSilence()
         } else {
+            pauseWork?.cancel()
+            pauseWork = nil
             silence?.stop()
             Self.audioQueue.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -72,8 +87,29 @@ final class LockScreenPlayer {
     /// Al volver a la app: si otra app interrumpió el silencio y iOS no avisó del final de la interrupción
     /// (pasa a menudo), se vuelve a poner. No mientras la otra siga sonando: se le cortaría el audio.
     func resumeIfNeeded() {
-        guard active, silence?.isPlaying != true, !AVAudioSession.sharedInstance().isOtherAudioPlaying else { return }
+        guard wantsSound, silence?.isPlaying != true, !AVAudioSession.sharedInstance().isOtherAudioPlaying else { return }
         startSilence()
+    }
+
+    /// El silencio sigue a Cider: suena con la música y se pausa con ella.
+    private func followPlayback(_ playing: Bool) {
+        pauseWork?.cancel()
+        pauseWork = nil
+        if playing {
+            if silence?.isPlaying != true { startSilence() }
+            return
+        }
+        // Pausa pedida desde el bloqueo: enseguida, para que el botón no vuelva a "pausa". Si no, 1,5 s:
+        // al cambiar de canción Cider informa un instante de pausa y no hay que soltar el reproductor.
+        let delay = Date().timeIntervalSince(localPauseAt) < 3 ? 0.3 : 1.5
+        // Sin sonido iOS suspende la app en segundo plano: unos segundos para que la orden llegue a Cider.
+        let background = UIApplication.shared.beginBackgroundTask(withName: "pausa")
+        pauseWork = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            if !Task.isCancelled, let self, self.shownPlaying == false { self.silence?.pause() }
+            try? await Task.sleep(for: .seconds(3))
+            UIApplication.shared.endBackgroundTask(background)
+        }
     }
 
     /// Se llama con cada `PlayerState`; solo toca el centro de "Now Playing" si cambia algo visible
@@ -91,8 +127,10 @@ final class LockScreenPlayer {
         guard key != shownKey || playing != shownPlaying || abs(position - expected) > 2 else { return }
 
         if key != shownKey { loadArtwork(track.artwork?.sized(px: 1000)) }
+        let playbackChanged = playing != shownPlaying
         shownKey = key
         shownPlaying = playing
+        if playbackChanged { followPlayback(playing) }
         shownPosition = position
         shownAt = Date()
 
@@ -105,6 +143,8 @@ final class LockScreenPlayer {
             MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            // La "E" junto al título, como en Apple Music.
+            MPMediaItemPropertyIsExplicit: track.isExplicit,
         ]
         // Radio en directo: iOS enseña "EN VIVO" en vez de la barra de progreso.
         if track.isLive {
@@ -227,9 +267,29 @@ final class LockScreenPlayer {
 
     private func registerCommands() {
         let center = MPRemoteCommandCenter.shared()
-        center.togglePlayPauseCommand.addTarget { [weak self] _ in self?.commands.togglePlay(); return .success }
-        center.playCommand.addTarget { [weak self] _ in self?.commands.play(); return .success }
-        center.pauseCommand.addTarget { [weak self] _ in self?.commands.pause(); return .success }
+        // Al reanudar, el silencio arranca ya (sin esperar al estado de Cider): iOS acaba de despertar la
+        // app para esta orden y sin sonido la volvería a suspender antes de que llegue a Cider.
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                if self?.shownPlaying == true { self?.localPauseAt = Date() } else if self?.active == true { self?.startSilence() }
+                self?.commands.togglePlay()
+            }
+            return .success
+        }
+        center.playCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                if self?.active == true { self?.startSilence() }
+                self?.commands.play()
+            }
+            return .success
+        }
+        center.pauseCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.localPauseAt = Date()
+                self?.commands.pause()
+            }
+            return .success
+        }
         center.nextTrackCommand.addTarget { [weak self] _ in self?.commands.next(); return .success }
         center.previousTrackCommand.addTarget { [weak self] _ in self?.commands.previous(); return .success }
         center.changePlaybackPositionCommand.addTarget { [weak self] event in

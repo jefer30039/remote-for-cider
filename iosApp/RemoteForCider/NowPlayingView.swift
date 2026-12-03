@@ -503,10 +503,20 @@ private struct FavoriteStar: View {
     }
 }
 
-/// "…": favorita, biblioteca, aleatorio, temporizador y compartir.
+/// "…": favorita, biblioteca, ir al álbum y al artista, aleatorio, temporizador y compartir.
 private struct MoreMenu: View {
     @Environment(RemoteStore.self) private var store
+    @Environment(\.openRoute) private var openRoute
     let player: PlayerState?
+
+    /// Lo mismo que tocar el título o el artista, pero a la vista (Apple Music lo tiene en su menú).
+    private func go(album: Bool) {
+        guard let api = store.api, let id = player?.track?.playParams?.id else { return }
+        Task {
+            let links = await SongLinksCache.get(api, id)
+            if let route = (album ? links?.album : links?.artist)?.route { openRoute(route) }
+        }
+    }
 
     var body: some View {
         let loved = player?.inFavorites?.boolValue == true
@@ -521,6 +531,10 @@ private struct MoreMenu: View {
                     Button("Add to Library", systemImage: "plus") { store.toggleInLibrary() }
                 }
             }
+            Divider()
+            Button("Go to Album", systemImage: "square.stack") { go(album: true) }
+            Button("Go to Artist", systemImage: "music.microphone") { go(album: false) }
+            Divider()
             Button(player?.shuffle == true ? LocalizedStringKey("Turn Off Shuffle") : LocalizedStringKey("Turn On Shuffle"), systemImage: "shuffle") {
                 store.toggleShuffle()
             }
