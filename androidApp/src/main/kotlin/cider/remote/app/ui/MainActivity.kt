@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
         if (state == SessionState.NotPaired) cider.remote.app.ui.components.CrashPrompt()
         when (val s = state) {
             SessionState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                cider.remote.app.ui.components.ActivitySpinner(spinning = true, progress = { 1f })
             }
             SessionState.NotPaired -> PairingScreen(onPaired = {
                 // Quien empareja por primera vez no ve las novedades de la versión que acaba de instalar.

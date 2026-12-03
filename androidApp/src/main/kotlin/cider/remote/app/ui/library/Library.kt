@@ -320,14 +320,21 @@ private fun LazyGridScope.fullWidth(content: @Composable () -> Unit) =
     item(span = { GridItemSpan(maxLineSpan) }) { content() }
 
 @Composable
-fun Loading() {
+fun Loading(page: Boolean = false) {
     // Solo si la carga tarda: un indicador girando obliga a repintar el vidrio en cada fotograma
     // (también durante la transición de entrada) y en cargas rápidas solo parpadea.
     var show by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(600); show = true }
-    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-        if (show) CircularProgressIndicator(color = Apple.colors.secondaryLabel, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
-        else Spacer(Modifier.size(24.dp))
+    // La rueda de rayitas de iOS (pedido del usuario: el círculo de Material "no era el de iOS"). Con [page] (la
+    // página entera está cargando) va en el centro de la pantalla, como en iOS; si no, en línea (cargar más, la
+    // lista bajo una cabecera ya pintada).
+    val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+    Box(
+        Modifier.fillMaxWidth().then(if (page) Modifier.height(height * 0.6f) else Modifier.padding(32.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (show) cider.remote.app.ui.components.ActivitySpinner(spinning = true, progress = { 1f }, modifier = Modifier.size(26.dp))
+        else Spacer(Modifier.size(26.dp))
     }
 }
 
@@ -505,7 +512,7 @@ fun LibraryList(remote: CiderRemote, route: Route, contentPadding: PaddingValues
                 EntryRow(remote, e, onOpen)
             }
         }
-        if (loading) full { Loading() }
+        if (loading) full { Loading(page = items.isEmpty()) }
     }
 }
 
@@ -652,7 +659,7 @@ fun ArtistAlbumsScreen(remote: CiderRemote, route: Route.Artist, contentPadding:
         }
         val list = albums
         when {
-            list == null -> fullBleed { Loading() }
+            list == null -> fullBleed { Loading(page = true) }
             list.isEmpty() -> fullBleed { EmptyState(stringResource(R.string.empty_albums)) }
             else -> items(list, key = { it.id }) { a ->
                 AlbumTile(a.title, a.subtitle, a.artwork, onClick = { onOpen(a) })

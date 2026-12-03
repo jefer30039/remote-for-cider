@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -114,7 +115,7 @@ fun LyricsView(
     }
     Box(modifier, contentAlignment = Alignment.Center) {
         when (val l = load) {
-            LyricsLoad.Loading -> CircularProgressIndicator(color = Color.White.copy(alpha = 0.6f), strokeWidth = 2.dp)
+            LyricsLoad.Loading -> cider.remote.app.ui.components.ActivitySpinner(spinning = true, progress = { 1f }, modifier = Modifier.size(26.dp), tint = Color.White.copy(alpha = 0.6f))
             LyricsLoad.None -> Text(stringResource(R.string.lyrics_none), style = Apple.type.headline, color = Color.White.copy(alpha = 0.62f))
             is LyricsLoad.Ready -> if (l.lyrics.synced) SyncedLyrics(remote, state, l.lyrics, anchorTop) else PlainLyrics(l.lyrics, anchorTop)
         }

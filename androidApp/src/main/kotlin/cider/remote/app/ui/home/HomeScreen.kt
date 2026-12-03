@@ -160,11 +160,7 @@ private fun ShelvesScreen(
         val result = shelves
         val list = result?.getOrNull()
         when {
-            result == null -> item {
-                Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Apple.colors.secondaryLabel, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
-                }
-            }
+            result == null -> item { cider.remote.app.ui.library.Loading(page = true) }
             list == null -> item { cider.remote.app.ui.components.LoadError(result.exceptionOrNull(), stringResource(R.string.load_error)) }
             else -> items(list, key = { (it.title ?: "") + it.kind + it.items.first().id }) { shelf ->
                 Shelf(remote, shelf, onOpen, players)

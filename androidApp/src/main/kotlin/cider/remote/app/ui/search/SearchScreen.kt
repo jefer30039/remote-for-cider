@@ -185,11 +185,7 @@ fun SearchScreen(remote: CiderRemote, contentPadding: PaddingValues, onOpen: (Ro
                 )
             }
             error != null && r == null -> full { cider.remote.app.ui.components.LoadError(error, stringResource(R.string.search_error)) { retry++ } }
-            r == null -> full {
-                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Apple.colors.secondaryLabel, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
-                }
-            }
+            r == null -> full { cider.remote.app.ui.library.Loading(page = true) }
             listOf(r.songs, r.albums, r.artists, r.playlists).all { it?.data.isNullOrEmpty() } ->
                 full { EmptyState(stringResource(R.string.search_no_results), stringResource(R.string.search_try_other)) }
             else -> {
@@ -282,11 +278,7 @@ fun CategoryScreen(remote: CiderRemote, route: Route.Category, contentPadding: P
         full { LargeTitle(route.label()) }
         val list = playlists
         when {
-            list == null -> full {
-                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Apple.colors.secondaryLabel, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
-                }
-            }
+            list == null -> full { cider.remote.app.ui.library.Loading(page = true) }
             list.isEmpty() -> full { EmptyState(stringResource(R.string.empty_playlists)) }
             else -> items(list, key = { it.id }) { p ->
                 AlbumTile(p.name, p.attributes?.curatorName, p.artwork, onClick = { p.toRoute()?.let(onOpen) })

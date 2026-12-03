@@ -112,8 +112,8 @@ fun IosRefreshBox(refreshing: Boolean, onRefresh: () -> Unit, top: Dp, modifier:
  * 12 en el sentido del reloj.
  */
 @Composable
-fun ActivitySpinner(spinning: Boolean, progress: () -> Float, modifier: Modifier = Modifier) {
-    val color = Apple.colors.secondaryLabel
+fun ActivitySpinner(spinning: Boolean, progress: () -> Float, modifier: Modifier = Modifier, tint: androidx.compose.ui.graphics.Color? = null) {
+    val color = tint ?: Apple.colors.secondaryLabel
     var head by remember { mutableLongStateOf(0L) }
     LaunchedEffect(spinning) {
         if (!spinning) return@LaunchedEffect

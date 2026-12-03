@@ -108,7 +108,7 @@ fun ArtistScreen(remote: CiderRemote, host: String, route: Route.Artist, content
         }.getOrNull() ?: ""
     }
     when (val id = catalogId) {
-        null -> ForceDark { Box(Modifier.fillMaxSize().background(Apple.colors.background)) { Loading() } }
+        null -> ForceDark { Box(Modifier.fillMaxSize().background(Apple.colors.background), contentAlignment = Alignment.Center) { Loading() } }
         "" -> ArtistAlbumsScreen(remote, route, contentPadding, onOpen)
         else -> CatalogArtist(remote, host, id, route.id, route.title, contentPadding, onOpen)
     }
@@ -183,7 +183,7 @@ private fun CatalogArtist(remote: CiderRemote, host: String, catalogId: String, 
                 val p = page
                 when {
                     p == null && failure != null -> item { cider.remote.app.ui.components.LoadError(failure, stringResource(R.string.load_error)) }
-                    p == null -> item { Loading() }
+                    p == null -> item { Loading(page = true) }
                     else -> {
                         p.latest?.let { latest -> item { LatestRelease(remote, latest, margin) { latest.toRoute()?.let(onOpen) } } }
                         if (p.topSongs.isNotEmpty()) item { TopSongs(remote, p.topSongsTitle, p.topSongs, margin) { play(false, startAt = it) } }

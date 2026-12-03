@@ -231,7 +231,7 @@ private fun PlaylistPicker(playlists: List<LibraryPlaylist>?, onBack: () -> Unit
     MenuRow(MenuIcons.Add, stringResource(R.string.playlist_new), onClick = onNew)
     when {
         playlists == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = Apple.colors.secondaryLabel, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+            ActivitySpinner(spinning = true, progress = { 1f }, modifier = Modifier.size(22.dp))
         }
         playlists.isEmpty() -> Text(
             stringResource(R.string.playlists_none_editable), style = Apple.type.subhead, color = Apple.colors.secondaryLabel,
