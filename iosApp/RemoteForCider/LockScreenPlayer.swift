@@ -163,7 +163,9 @@ final class LockScreenPlayer {
         }
         clearWork?.cancel()
         clearWork = nil
-        showFavorite(state.inFavorites?.boolValue)
+        // Con canción la estrella está siempre, como la de la hoja: Cider no siempre dice si es favorita
+        // (al cambiar de canción llega sin ese dato) y la estrella aparecía y desaparecía en el bloqueo.
+        showFavorite(state.inFavorites?.boolValue ?? false)
         let key = track.playParams?.id ?? "\(track.name)|\(track.artistName)"
         let playing = state.isPlaying
         let position = state.progress.positionNow()
@@ -316,8 +318,9 @@ final class LockScreenPlayer {
     // MARK: - Favorita
 
     /// La estrella de favorita del reproductor del sistema: el mando "me gusta" (`likeCommand`), activo
-    /// si la canción ya es favorita. Apple no documenta dónde ni cómo lo dibuja en la pantalla de
-    /// bloqueo para una app que no es Apple Music: probado solo en un iPhone (2026-12-03).
+    /// si la canción ya es favorita. Apple no lo documenta, pero iOS 27 lo dibuja como estrella a la
+    /// izquierda de los controles del bloqueo, igual que en Apple Music (visto en un iPhone 11, 2026-12-03).
+    /// `nil` = sin canción: mando desactivado y sin estrella.
     private func showFavorite(_ loved: Bool?) {
         guard shownLoved != .some(loved) else { return }
         shownLoved = .some(loved)
