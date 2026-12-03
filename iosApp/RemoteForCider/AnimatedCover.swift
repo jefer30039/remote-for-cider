@@ -216,6 +216,13 @@ final class CoverVideo {
             player.seek(to: .zero)
             player.play()
         })
+        // Al dejar de estar activa la app (se baja el centro de notificaciones o de control, se bloquea…)
+        // el vídeo se pausa ya. Mientras un `AVPlayer` reproduce, aunque sea sin sonido, iOS da la app por
+        // "sonando" y el reproductor del sistema pintaba el botón de pausa con Cider en pausa durante un
+        // par de segundos, hasta que el propio iOS paraba el vídeo (lo grabó un probador, 2026-12-03).
+        observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [player] _ in
+            player.pause()
+        })
         // iOS pausa los vídeos al ir a segundo plano o bloquear y no los reanuda: sin esto la portada
         // se quedaba en un fotograma al volver.
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
