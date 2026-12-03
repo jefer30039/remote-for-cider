@@ -197,7 +197,7 @@ struct NowPlayingView: View {
                     .frame(width: w - 2 * edge, height: 50)
                     .position(x: w / 2, y: h - m.progress + 3)
 
-                    transport(playing: playing, width: w, skip: m.skipOffset)
+                    transport(playing: playing, width: w, skip: m.skipOffset, scale: m.transportScale)
                         .position(x: w / 2, y: h - m.controls)
 
                     LiveVolumeRow()
@@ -292,14 +292,14 @@ struct NowPlayingView: View {
     }
 
     /// Anterior · reproducir/pausa · siguiente, centros separados 104 pt.
-    private func transport(playing: Bool, width: CGFloat, skip: CGFloat) -> some View {
+    private func transport(playing: Bool, width: CGFloat, skip: CGFloat, scale: CGFloat) -> some View {
         // Radio en directo: solo detener (un cuadrado de la altura de la pausa) o reproducir, sin
         // anterior ni siguiente. Detener manda la misma orden que la pausa.
         let live = store.isLive
         return ZStack {
             if !live {
                 Button { store.previous() } label: {
-                    Image(systemName: "backward.fill").font(.system(size: 30))
+                    Image(systemName: "backward.fill").font(.system(size: 30 * scale))
                         .frame(width: 80, height: 80).contentShape(Circle())
                 }
                 .offset(x: -skip)
@@ -308,7 +308,7 @@ struct NowPlayingView: View {
             Button { store.togglePlay() } label: {
                 Image(systemName: playing ? (live ? "stop.fill" : "pause.fill") : "play.fill")
                     // 39 pt de alto, como el ancho de anterior/siguiente (medido en Apple Music).
-                    .font(.system(size: 49))
+                    .font(.system(size: 49 * scale))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 80, height: 80).contentShape(Circle())
             }
@@ -316,7 +316,7 @@ struct NowPlayingView: View {
             .accessibilityIdentifier("playPause")
             if !live {
                 Button { store.next() } label: {
-                    Image(systemName: "forward.fill").font(.system(size: 30))
+                    Image(systemName: "forward.fill").font(.system(size: 30 * scale))
                         .frame(width: 80, height: 80).contentShape(Circle())
                 }
                 .offset(x: skip)
@@ -404,6 +404,8 @@ struct NowPlayingView: View {
         var progress: CGFloat { 289 + 35 * t - 61.5 * u }
         var controls: CGFloat { 199 + 15 * t - 42 * u }
         var skipOffset: CGFloat { 104 + 3 * t - 5 * u }
+        /// En el SE los controles de Apple miden el 80 % (pausa de 31,5 pt de alto frente a 39,5).
+        var transportScale: CGFloat { 1 - 0.2 * u }
         var volume: CGFloat { 112 - 20.5 * u }
         var bottom: CGFloat { 64 + 2 * t - 19 * u }
         var bottomSpacing: CGFloat { 111 + 3 * t + 3 * u }
