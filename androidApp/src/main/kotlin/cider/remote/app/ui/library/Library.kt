@@ -1101,7 +1101,7 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
             val list = result?.getOrNull()
             when {
                 result == null -> fullWidth { Box(Modifier.offset(y = listOverlap)) { Loading() } }
-                list == null -> fullWidth { cider.remote.app.ui.components.LoadError(result.exceptionOrNull(), stringResource(R.string.songs_load_error)) }
+                list == null -> fullWidth { cider.remote.app.ui.components.LoadError(result.exceptionOrNull(), stringResource(R.string.load_error)) }
                 list.isEmpty() -> fullWidth { EmptyState(stringResource(R.string.empty_songs)) }
                 else -> items(list.size) { i ->
                     val t = list[i]

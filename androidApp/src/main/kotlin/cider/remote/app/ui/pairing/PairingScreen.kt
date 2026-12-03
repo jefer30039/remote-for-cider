@@ -192,16 +192,14 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
     Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.TopCenter) {
         WelcomeGlow(Modifier.fillMaxWidth().fillMaxHeight(0.7f))
         // En tablet, ancho de lectura (HIG layout.md › Adaptability).
-        Column(
+        HeaderAndBottom(
             Modifier.widthIn(max = 560.dp).fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .padding(horizontal = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Presentación: icono, nombre y una línea, centrados en lo que deja el bloque de abajo.
+            // Presentación: icono, nombre y una línea, a una altura fija (ver HeaderAndBottom).
             Column(
-                Modifier.weight(1f).fillMaxWidth(),
+                Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
             ) {
                 // Destino de la nota de la pantalla de arranque: espera oculto mientras vuela hacia aquí.
                 val hidden = SplashExit.hideTarget.value
@@ -300,6 +298,33 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
                         .padding(vertical = 8.dp),
                 )
             }
+        }
+    }
+}
+
+/** Dónde queda el centro del icono de la bienvenida, en fracción del alto disponible (como iOS, commit 46abf25). */
+private const val HeaderIconAt = 0.4f
+
+/**
+ * Cabecera (icono, nombre y frase) arriba y el bloque de estado y botones abajo. Antes la cabecera se centraba en lo
+ * que dejaba el bloque de abajo, que crece con la fila de problema, el mensaje, la cuenta atrás o el aviso previo, y
+ * al cambiar de estado la cabecera saltaba (lo vio el usuario en iOS). Ahora el centro del icono queda siempre al
+ * [HeaderIconAt] del alto y solo sube si el bloque de abajo no le deja sitio.
+ */
+@Composable
+private fun HeaderAndBottom(modifier: Modifier, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val bottom = measurables[1].measure(loose)
+        val header = measurables[0].measure(loose)
+        val height = constraints.maxHeight
+        val iconCenter = 40.dp.roundToPx()  // el icono de 80 dp va el primero de la cabecera
+        val gap = 16.dp.roundToPx()
+        val wanted = (height * HeaderIconAt).toInt() - iconCenter
+        val top = minOf(wanted, height - bottom.height - gap - header.height).coerceAtLeast(0)
+        layout(constraints.maxWidth, height) {
+            header.placeRelative((constraints.maxWidth - header.width) / 2, top)
+            bottom.placeRelative((constraints.maxWidth - bottom.width) / 2, height - bottom.height)
         }
     }
 }

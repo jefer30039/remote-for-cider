@@ -321,11 +321,23 @@ fun LoadError(error: Throwable?, title: String, modifier: Modifier = Modifier, o
             modifier = Modifier.widthIn(max = 320.dp),
         )
         Spacer(Modifier.height(18.dp))
-        Text(
-            stringResource(R.string.action_retry), style = Apple.type.subhead.copy(fontWeight = FontWeight.SemiBold), color = Apple.colors.accentText,
-            modifier = Modifier.clip(CircleShape).background(Apple.colors.fill).combinedClickableCompat(onClick = onRetry)
+        // Al tocar "Reintentar", la rueda de rayitas un segundo dentro de la cápsula: así se nota que hizo algo aunque
+        // vuelva a fallar enseguida (idea de la sesión de iOS, aprobada por el usuario).
+        var retrying by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(retrying) { if (retrying) { kotlinx.coroutines.delay(1_000); retrying = false } }
+        Box(
+            Modifier.clip(CircleShape).background(Apple.colors.fill)
+                .combinedClickableCompat(onClick = { if (!retrying) { retrying = true; onRetry() } })
                 .semantics { role = Role.Button }.padding(horizontal = 18.dp, vertical = 9.dp),
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            // El texto sigue midiendo el botón (invisible mientras gira) para que no cambie de tamaño.
+            Text(
+                stringResource(R.string.action_retry), style = Apple.type.subhead.copy(fontWeight = FontWeight.SemiBold),
+                color = if (retrying) Color.Transparent else Apple.colors.accentText,
+            )
+            if (retrying) ActivitySpinner(spinning = true, progress = { 1f }, modifier = Modifier.size(18.dp))
+        }
         if (offline) Text(
             stringResource(R.string.trouble_see), style = Apple.type.subhead, color = Apple.colors.accentText,
             modifier = Modifier.padding(top = 6.dp).clip(CircleShape)

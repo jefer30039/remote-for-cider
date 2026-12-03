@@ -182,7 +182,7 @@ private fun CatalogArtist(remote: CiderRemote, host: String, catalogId: String, 
                 }
                 val p = page
                 when {
-                    p == null && failure != null -> item { cider.remote.app.ui.components.LoadError(failure, stringResource(R.string.artist_load_error)) }
+                    p == null && failure != null -> item { cider.remote.app.ui.components.LoadError(failure, stringResource(R.string.load_error)) }
                     p == null -> item { Loading() }
                     else -> {
                         p.latest?.let { latest -> item { LatestRelease(remote, latest, margin) { latest.toRoute()?.let(onOpen) } } }
