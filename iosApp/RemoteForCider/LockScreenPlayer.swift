@@ -27,6 +27,7 @@ final class LockScreenPlayer {
         var next: () -> Void
         var previous: () -> Void
         var seek: (Double) -> Void
+        var toggleFavorite: () -> Void
     }
 
     private let commands: Commands
@@ -39,6 +40,8 @@ final class LockScreenPlayer {
     private var artworkURL: String?
     private var artwork: MPMediaItemArtwork?
     private var observers: [NSObjectProtocol] = []
+    /// Favorita de la canción a la vista en el mando del sistema (`nil`: Cider aún no lo ha dicho).
+    private var shownLoved: Bool??
     /// Pausa pendiente del silencio (se espera un poco: entre canciones Cider pasa un instante por pausa).
     private var pauseWork: Task<Void, Never>?
     /// Cuándo se pidió pausar desde el bloqueo o el Centro de Control: ahí el silencio se corta enseguida.
@@ -75,6 +78,7 @@ final class LockScreenPlayer {
         } else {
             pauseWork?.cancel()
             pauseWork = nil
+            showFavorite(nil)
             silence?.stop()
             Self.audioQueue.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -118,8 +122,10 @@ final class LockScreenPlayer {
         guard active, let track = state.track else {
             if active { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil }
             shownKey = nil
+            showFavorite(nil)
             return
         }
+        showFavorite(state.inFavorites?.boolValue)
         let key = track.playParams?.id ?? "\(track.name)|\(track.artistName)"
         let playing = state.isPlaying
         let position = state.progress.positionNow()
@@ -263,6 +269,21 @@ final class LockScreenPlayer {
         }
     }
 
+    // MARK: - Favorita
+
+    /// La estrella de favorita del reproductor del sistema: el mando "me gusta" (`likeCommand`), activo
+    /// si la canción ya es favorita. Apple no documenta dónde ni cómo lo dibuja en la pantalla de
+    /// bloqueo para una app que no es Apple Music: probado solo en un iPhone (2026-12-03).
+    private func showFavorite(_ loved: Bool?) {
+        guard shownLoved != .some(loved) else { return }
+        shownLoved = .some(loved)
+        let like = MPRemoteCommandCenter.shared().likeCommand
+        like.isEnabled = loved != nil
+        like.isActive = loved == true
+        like.localizedTitle = loved == true ? String(localized: "Remove from Favorites") : String(localized: "Favorite")
+        like.localizedShortTitle = String(localized: "Favorite")
+    }
+
     // MARK: - Mandos del sistema → Cider
 
     private func registerCommands() {
@@ -292,6 +313,11 @@ final class LockScreenPlayer {
         }
         center.nextTrackCommand.addTarget { [weak self] _ in self?.commands.next(); return .success }
         center.previousTrackCommand.addTarget { [weak self] _ in self?.commands.previous(); return .success }
+        center.likeCommand.isEnabled = false
+        center.likeCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated { self?.commands.toggleFavorite() }
+            return .success
+        }
         center.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             self?.commands.seek(event.positionTime)

@@ -131,7 +131,8 @@ final class RemoteStore {
         pause: { [weak self] in self?.remote?.pause() },
         next: { [weak self] in self?.next() },
         previous: { [weak self] in self?.previous() },
-        seek: { [weak self] in self?.seek(to: $0) }
+        seek: { [weak self] in self?.seek(to: $0) },
+        toggleFavorite: { [weak self] in self?.toggleLove() }
     ))
 
     /// Id para el `.task` de las páginas: cambia con el PC y cada vez que se recupera la conexión.
