@@ -85,7 +85,9 @@ struct NowPlayingView: View {
                     // Con portada animada, el vídeo es la carátula: vuela entero desde la miniatura.
                     let squareTop = CGFloat(hero.squareTop ?? 1.0 / 6) * w
                     ZStack(alignment: .topLeading) {
-                        HeroArtwork(hero: hero, size: CGSize(width: w, height: h))
+                        // El vídeo deja de verse nítido donde empieza la fila del título (en pantallas
+                        // cortas el título cae dentro del vídeo 3:4; en las demás no cambia nada).
+                        HeroArtwork(hero: hero, size: CGSize(width: w, height: h), fadeEnd: titleY - 14)
                         ZStack {
                             CoverImage(artwork: track?.artwork, pixels: 120, corner: 0)
                             CoverImage(artwork: track?.artwork, pixels: 1200, corner: 0, placeholder: false)
@@ -381,17 +383,25 @@ struct NowPlayingView: View {
 
         /// 0 en un iPhone de 852 pt de alto (o menos), 1 en uno de 956 pt (o más).
         let t: CGFloat
+        /// Pantallas más cortas que la de 852 pt: 0 ahí, 1 en un iPhone SE (667 pt, sin barra de inicio).
+        /// Las piezas se juntan y bajan (no hay área segura abajo) para dejar sitio a la carátula y a la
+        /// cola: en el SE, con las medidas de 852 pt, la carátula quedaba en 202 pt y la cola enseñaba una
+        /// fila. Sin referencia de Apple Music en esa pantalla: valores propios (2026-12-02).
+        let u: CGFloat
 
-        init(height: CGFloat) { t = min(max((height - 852) / 104, 0), 1) }
+        init(height: CGFloat) {
+            t = min(max((height - 852) / 104, 0), 1)
+            u = min(max((852 - height) / 185, 0), 1)
+        }
 
         var artSide: CGFloat { 24 - t }
-        var artGap: CGFloat { 44 + 8 * t }
-        var title: CGFloat { 355 + 35 * t }
-        var progress: CGFloat { 289 + 35 * t }
-        var controls: CGFloat { 199 + 15 * t }
+        var artGap: CGFloat { 44 + 8 * t - 14 * u }
+        var title: CGFloat { 355 + 35 * t - 59 * u }
+        var progress: CGFloat { 289 + 35 * t - 53 * u }
+        var controls: CGFloat { 199 + 15 * t - 41 * u }
         var skipOffset: CGFloat { 104 + 3 * t }
-        var volume: CGFloat { 112 }
-        var bottom: CGFloat { 64 + 2 * t }
+        var volume: CGFloat { 112 - 28 * u }
+        var bottom: CGFloat { 64 + 2 * t - 22 * u }
         var bottomSpacing: CGFloat { 111 + 3 * t }
     }
 }

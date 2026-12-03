@@ -230,7 +230,9 @@ struct ConnectView: View {
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .lineLimit(1)
-            .minimumScaleFactor(0.85)
+            // Que quepa la dirección entera: en 393 pt de ancho (iPhone 16) hace falta 0,89 y en 375 (SE) 0,74.
+            .minimumScaleFactor(0.7)
+            .allowsTightening(true)
             Spacer(minLength: 0)
             if !searching {
                 Button { Task { await search() } } label: {
@@ -294,7 +296,9 @@ struct ConnectView: View {
         }
         .padding(.horizontal, 20)
         .background(Color(.systemGroupedBackground))
-        .presentationDetents([.medium])
+        // Media pantalla, pero nunca menos de lo que mide el contenido: en un iPhone SE (667 pt de alto) la
+        // mitad cortaba "Conectar con el token". Con el teclado se puede subir entera.
+        .presentationDetents([.custom(ManualSheetDetent.self), .large])
         .presentationBackground(Color(.systemGroupedBackground))
     }
 
@@ -393,6 +397,14 @@ struct ConnectView: View {
         let connection = Connection(host: host.trimmingCharacters(in: .whitespacesAndNewlines), port: Int(port) ?? Connection.defaultPort, token: token.trimmingCharacters(in: .whitespacesAndNewlines))
         connection.save()
         store.connect(connection)
+    }
+}
+
+/// Alto de la hoja "Escribir la dirección a mano": media pantalla o lo que mide su contenido (410 pt).
+private struct ManualSheetDetent: CustomPresentationDetent {
+    static func height(in context: Context) -> CGFloat? {
+        // 0,54 del máximo ≈ la mitad de la pantalla (lo que medía con `.medium`).
+        min(max(context.maxDetentValue * 0.54, 410), context.maxDetentValue)
     }
 }
 

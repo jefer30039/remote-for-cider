@@ -2830,6 +2830,22 @@
           }
         }
       }
+    },
+    "mini.unreachable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach Cider"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin conexión con Cider"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

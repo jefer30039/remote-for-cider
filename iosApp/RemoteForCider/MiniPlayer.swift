@@ -44,6 +44,8 @@ struct MiniPlayer: View {
                 Text(track?.name ?? status)
                     .font(.footnote.weight(.semibold))
                     .lineLimit(1)
+                    // El estado (sin canción) se encoge un poco antes de cortarse; el título de una canción, no.
+                    .minimumScaleFactor(track == nil ? 0.85 : 1)
                 if placement != .inline, let artist = track?.artistName, !artist.isEmpty {
                     Text(artist)
                         .font(.footnote)
@@ -96,6 +98,6 @@ struct MiniPlayer: View {
 
     private var status: String {
         if store.link == .online { return String(localized: "Not Playing") }
-        return store.unreachable ? String(localized: "Can't reach Cider") : String(localized: "Connecting…")
+        return store.unreachable ? String(localized: "mini.unreachable", defaultValue: "Can't reach Cider") : String(localized: "Connecting…")
     }
 }

@@ -274,6 +274,10 @@ struct VideoLayer: UIViewRepresentable {
 struct HeroArtwork: View {
     let hero: AnimatedCovers.Hero
     let size: CGSize
+    /// Hasta dónde puede llegar el vídeo nítido (y de la pantalla): su fundido acaba ahí si eso queda por
+    /// encima del 92 % del alto del vídeo. En un iPhone SE el título cae a media altura del vídeo 3:4 y,
+    /// sin esto, quedaba escrito encima de la imagen nítida.
+    var fadeEnd: CGFloat = .infinity
 
     @State private var video: CoverVideo?
 
@@ -283,26 +287,32 @@ struct HeroArtwork: View {
     var body: some View {
         let w = size.width, h = size.height
         let vh = w * 4 / 3
+        // Radio (desde el centro del arco, al 20 % del vídeo) donde acaba el fundido: el 92 % del alto del
+        // vídeo o, si queda más arriba, `fadeEnd`. El fundido mide siempre el 16 % del alto.
+        let sharpTo = max(min(0.72 * vh, fadeEnd - 0.2 * vh), 0.3 * vh)
+        // Lo que sube el fundido respecto a su sitio de siempre (0 salvo en pantallas cortas): el paso a la
+        // capa muy borrosa y los velos suben lo mismo, para que el título quede sobre lo que queda en las demás.
+        let lift = 0.72 * vh - sharpTo
         ZStack(alignment: .topLeading) {
             Color.black
             reflection(blur: 0.22 * w)
             reflection(blur: 0.035 * w)
-                .mask(alignment: .topLeading) { arc(center: 0.2 * vh, from: 0.65 * vh, to: 1.0 * vh) }
+                .mask(alignment: .topLeading) { arc(center: 0.2 * vh, from: 0.65 * vh - lift, to: 1.0 * vh - lift) }
             frame
                 .frame(width: w, height: vh)
-                .mask(alignment: .topLeading) { arc(center: 0.2 * vh, from: 0.56 * vh, to: 0.72 * vh) }
+                .mask(alignment: .topLeading) { arc(center: 0.2 * vh, from: sharpTo - 0.16 * vh, to: sharpTo) }
             // Velo solo por debajo del vídeo: Apple no oscurece el vídeo.
             LinearGradient(colors: [.black.opacity(0), .black.opacity(0.37)], startPoint: .top, endPoint: .bottom)
-                .frame(width: w, height: max(h - vh, 1))
-                .offset(y: vh)
+                .frame(width: w, height: max(h - vh + lift, 1))
+                .offset(y: vh - lift)
             if hero.lightBottom {
                 // Portadas claras: velo extra desde el 60 % del vídeo (0,45 a la altura del título, 0,6 abajo).
                 LinearGradient(stops: [.init(color: .black.opacity(0), location: 0),
                                        .init(color: .black.opacity(0.45), location: 0.6),
                                        .init(color: .black.opacity(0.6), location: 1)],
                                startPoint: .top, endPoint: .bottom)
-                    .frame(width: w, height: max(h - 0.6 * vh, 1))
-                    .offset(y: 0.6 * vh)
+                    .frame(width: w, height: max(h - 0.6 * vh + lift, 1))
+                    .offset(y: 0.6 * vh - lift)
             }
         }
         .frame(width: w, height: h, alignment: .topLeading)
