@@ -78,6 +78,15 @@ import java.util.concurrent.ConcurrentHashMap
 /** Álbum, artista y enlace por canción, para no consultar cada vez que se abre el menú. */
 private val linksCache = ConcurrentHashMap<String, SongLinks>()
 
+/** Álbum, artista y enlace de la canción [id], consultados al abrir el menú ([expanded]) y guardados en caché. */
+@Composable
+fun rememberSongLinks(remote: CiderRemote, id: String?, expanded: Boolean): SongLinks? {
+    val links by produceState(id?.let { linksCache[it] }, expanded, id) {
+        if (expanded && value == null && id != null) value = runCatching { remote.api.songLinks(id) }.getOrNull()?.also { linksCache[id] = it }
+    }
+    return links
+}
+
 /**
  * Menú de canción como el de Apple Music en iOS 27: fila de acciones rápidas
  * (reproducir, a continuación, compartir) y lista con añadir a playlist, al final de la
@@ -107,9 +116,7 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
     }
     var playlists by remember { mutableStateOf<List<LibraryPlaylist>?>(null) }
     // Una consulta al abrir el menú; sirve para compartir y para ir al álbum o al artista.
-    val links by produceState(linksCache[id], expanded, id) {
-        if (expanded && value == null) value = runCatching { remote.api.songLinks(id) }.getOrNull()?.also { linksCache[id] = it }
-    }
+    val links = rememberSongLinks(remote, id, expanded)
     LaunchedEffect(expanded) { if (!expanded) picking = false }
     fun run(block: suspend () -> Unit) { onDismiss(); scope.launch { runCatching { block() } } }
 

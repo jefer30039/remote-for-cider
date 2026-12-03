@@ -111,6 +111,7 @@ import cider.remote.app.ui.components.glassSource
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -953,13 +954,16 @@ private fun TitleRow(remote: CiderRemote, state: PlayerState, compact: Boolean =
     }
 }
 
-/** "…": favorita, biblioteca y aleatorio (Apple Music deja solo este botón junto al título). */
+/** "…": favorita, biblioteca, ir al álbum/artista, aleatorio, temporizador y compartir (Apple Music deja solo este botón junto al título). */
 @Composable
 private fun MoreMenu(remote: CiderRemote, state: PlayerState) {
     var menu by remember { mutableStateOf(false) }
     var sleepDialog by remember { mutableStateOf(false) }
     val session = LocalContext.current.app.session
     val sleep by session.sleep.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val open = LocalOpenRoute.current
+    val links = cider.remote.app.ui.components.rememberSongLinks(remote, state.track?.playParams?.id, menu)
     if (sleepDialog) SleepTimerDialog(onDismiss = { sleepDialog = false }) { minutes -> sleepDialog = false; session.setSleepTimer(minutes) }
     Box {
         GlassCircle(Icons.Filled.MoreHoriz, stringResource(R.string.action_more)) { menu = true }
@@ -976,6 +980,13 @@ private fun MoreMenu(remote: CiderRemote, state: PlayerState) {
                     false -> cider.remote.app.ui.components.MenuRow(cider.remote.app.ui.components.MenuIcons.Add, stringResource(R.string.action_add_to_library)) { menu = false; remote.toggleInLibrary() }
                     null -> Unit
                 }
+                // Ir al álbum / al artista (también se llega tocando el título o el artista, pero no se descubre).
+                val album = links?.album
+                val artist = links?.artist
+                if (album != null || artist != null) HorizontalDivider(color = Apple.colors.separator)
+                album?.let { cider.remote.app.ui.components.MenuRow(cider.remote.app.ui.components.MenuIcons.Album, stringResource(R.string.action_go_to_album), it.name) { menu = false; it.toRoute()?.let(open) } }
+                artist?.let { cider.remote.app.ui.components.MenuRow(cider.remote.app.ui.components.MenuIcons.Artist, stringResource(R.string.action_go_to_artist), it.name) { menu = false; it.toRoute()?.let(open) } }
+                if (album != null || artist != null) HorizontalDivider(color = Apple.colors.separator)
                 cider.remote.app.ui.components.MenuRow(
                     cider.remote.app.ui.components.MenuIcons.Shuffle,
                     stringResource(if (state.shuffle) R.string.action_shuffle_off else R.string.action_shuffle_on),
@@ -983,6 +994,11 @@ private fun MoreMenu(remote: CiderRemote, state: PlayerState) {
                 cider.remote.app.ui.components.MenuRow(
                     cider.remote.app.ui.components.MenuIcons.Sleep, stringResource(R.string.sleep_timer), sleepLabel(sleep),
                 ) { menu = false; sleepDialog = true }
+                links?.url?.let { url ->
+                    cider.remote.app.ui.components.MenuRow(cider.remote.app.ui.components.MenuIcons.Share, stringResource(R.string.action_share)) {
+                        menu = false; cider.remote.app.ui.components.shareLink(context, url)
+                    }
+                }
             }
         }
     }
