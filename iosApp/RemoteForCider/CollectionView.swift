@@ -33,6 +33,32 @@ enum CollectionCache {
     static var noShare: Set<String> = []
 }
 
+/// Sombra del borde de arriba de una página con portada bajo la barra (álbum, playlist, artista): el
+/// color de la página, casi opaco bajo la hora y la batería y fundido hasta justo debajo de los botones.
+/// Hace lo que el borde de desplazamiento del sistema, pero está desde el primer fotograma y crece con
+/// la página en el zoom (la del sistema aparecía de golpe al acabar la apertura; lo vio el usuario).
+struct PageTopShade: View {
+    let color: Color
+    let height: CGFloat
+
+    var body: some View {
+        LinearGradient(stops: Self.stops(color), startPoint: .top, endPoint: .bottom)
+            .frame(maxWidth: .infinity)
+            .frame(height: max(height, 0))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// Curva suave en muchos tramos: con pocos se ve una línea donde cambia la pendiente.
+    private static func stops(_ color: Color) -> [Gradient.Stop] {
+        (0...12).map { i in
+            let t = Double(i) / 12
+            let s = t * t * (3 - 2 * t)
+            return Gradient.Stop(color: color.opacity(0.85 * (1 - s)), location: t)
+        }
+    }
+}
+
 /// Página de álbum o playlist de Apple Music: portada animada a todo el ancho (o carátula en
 /// tarjeta), título, artista, datos, Reproducir/Aleatorio, canciones, pie y estanterías. El fondo es
 /// el tono de la carátula; tocar una canción la reproduce y encola detrás las siguientes.
@@ -90,11 +116,14 @@ struct CollectionView: View {
                     }
                 }
             }
-            .scrollEdgeEffectStyle(.soft, for: .top)
-            // Siempre bajo la barra (sin portada animada la cabecera deja ese hueco arriba): antes solo
-            // pasaba a estarlo cuando llegaba la portada animada, y la sombra del borde de arriba aparecía
-            // de golpe un momento después.
+            // La sombra del borde de arriba la pinta la página (`PageTopShade`), no el sistema: la del
+            // sistema solo aparece al terminar la transición de apertura, de golpe sobre la portada.
+            .scrollEdgeEffectHidden(true, for: .top)
+            // Siempre bajo la barra; sin portada animada la cabecera deja ese hueco arriba.
             .ignoresSafeArea(edges: .top)
+            .overlay(alignment: .top) {
+                PageTopShade(color: bg, height: geo.safeAreaInsets.top + 16).ignoresSafeArea(edges: .top)
+            }
         }
         .background(bg.ignoresSafeArea())
         .environment(\.colorScheme, .dark)

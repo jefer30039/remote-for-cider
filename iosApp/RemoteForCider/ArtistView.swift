@@ -133,8 +133,12 @@ struct ArtistView: View {
                 .padding(.bottom, 30)
                 .foregroundStyle(.white)
             }
-            .scrollEdgeEffectStyle(.soft, for: .top)
+            // Como en el álbum: la sombra de arriba la pinta la página, desde el primer fotograma.
+            .scrollEdgeEffectHidden(true, for: .top)
             .ignoresSafeArea(edges: .top)
+            .overlay(alignment: .top) {
+                PageTopShade(color: bg, height: geo.safeAreaInsets.top + 16).ignoresSafeArea(edges: .top)
+            }
         }
         .background(bg.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
