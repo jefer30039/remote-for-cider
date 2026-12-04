@@ -128,11 +128,22 @@ struct TabStack<Root: View>: View {
                     destination(route)
                         .navigationTransition(.zoom(sourceID: route, in: zoom))
                         // Experimento: desenfoque de la página de atrás durante el zoom (ZoomBlur.swift).
-                        .background(ZoomBlur().frame(width: 0, height: 0).accessibilityHidden(true))
+                        .background(ZoomBlur(onPull: pull(for: route)).frame(width: 0, height: 0).accessibilityHidden(true))
                 }
         }
         .environment(\.zoomNamespace, zoom)
         .environment(\.openRoute, { route in path.append(route) })
+    }
+
+    /// Cerrar la página deslizando hacia abajo desde arriba del todo: en álbumes, playlists y artistas. En las
+    /// listas no (ahí tirar hacia abajo las actualiza).
+    private func pull(for route: Route) -> (() -> Void)? {
+        switch route {
+        case .collection, .artist:
+            return { if path.last == route { path.removeLast() } }
+        default:
+            return nil
+        }
     }
 
     @ViewBuilder private func destination(_ route: Route) -> some View {
