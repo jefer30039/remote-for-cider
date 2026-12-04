@@ -13,6 +13,16 @@ enum WhatsNew {
 
     /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
     static let entries: [(version: String, items: [Item])] = [
+        ("0.5.1-beta.1", [
+            Item(symbol: "hand.draw", title: "Swipe Up the Mini Player",
+                 text: "Swipe the mini player up to open the player. It follows your finger."),
+            Item(symbol: "drop", title: "Blur Behind Albums",
+                 text: "When you open or go back from an album, a playlist or an artist, the page behind is blurred."),
+            Item(symbol: "lock", title: "Steadier Lock Screen",
+                 text: "The favorite star is always there, and the Pause button no longer shows for a moment while Cider is paused."),
+            Item(symbol: "arrow.down.circle", title: "Updates with SideStore",
+                 text: "The update button now picks the file SideStore can install."),
+        ]),
         ("0.5.0-beta.1", [
             Item(symbol: "lock", title: "Better Lock Screen",
                  text: "The lock screen player shows Play when Cider is paused, and the explicit badge next to the title."),

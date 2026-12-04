@@ -421,6 +421,16 @@
         }
       }
     },
+    "Blur Behind Albums": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desenfoque detrás de los álbumes"
+          }
+        }
+      }
+    },
     "Born or Formed": {
       "localizations": {
         "es": {
@@ -2331,6 +2341,16 @@
         }
       }
     },
+    "Steadier Lock Screen": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantalla de bloqueo más estable"
+          }
+        }
+      }
+    },
     "Steadier Welcome Screen": {
       "localizations": {
         "es": {
@@ -2357,6 +2377,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sugerir menos"
+          }
+        }
+      }
+    },
+    "Swipe Up the Mini Player": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desliza el miniplayer hacia arriba"
+          }
+        }
+      }
+    },
+    "Swipe the mini player up to open the player. It follows your finger.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desliza el miniplayer hacia arriba para abrir el reproductor. Sigue a tu dedo."
           }
         }
       }
@@ -2441,6 +2481,16 @@
         }
       }
     },
+    "The favorite star is always there, and the Pause button no longer shows for a moment while Cider is paused.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La estrella de favorita está siempre, y el botón de pausa ya no aparece un momento con Cider en pausa."
+          }
+        }
+      }
+    },
     "The icon and title stay in place while the app searches, pairs or shows a problem.": {
       "localizations": {
         "es": {
@@ -2477,6 +2527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Las canciones que añade la reproducción automática salen aparte de las que encolaste tú."
+          }
+        }
+      }
+    },
+    "The update button now picks the file SideStore can install.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El botón de actualizar elige ahora el archivo que SideStore puede instalar."
           }
         }
       }
@@ -2721,6 +2781,16 @@
         }
       }
     },
+    "Updates with SideStore": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizaciones con SideStore"
+          }
+        }
+      }
+    },
     "Use the same network as the computer running Cider.": {
       "localizations": {
         "es": {
@@ -2837,6 +2907,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cuando la barra de pestañas se encoge al desplazar, el miniplayer sigue mostrando el artista."
+          }
+        }
+      }
+    },
+    "When you open or go back from an album, a playlist or an artist, the page behind is blurred.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al abrir un álbum, una playlist o un artista, o al volver, la página de atrás se desenfoca."
           }
         }
       }
