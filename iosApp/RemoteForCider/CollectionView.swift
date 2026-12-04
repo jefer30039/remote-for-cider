@@ -66,7 +66,11 @@ struct PageTopShade: View {
     let height: CGFloat
 
     var body: some View {
-        LinearGradient(stops: Self.stops(color), startPoint: .top, endPoint: .bottom)
+        ZStack {
+            // Debajo del tinte, el desenfoque progresivo de lo que pasa por detrás (como el del sistema).
+            TopBlur()
+            LinearGradient(stops: Self.stops(color), startPoint: .top, endPoint: .bottom)
+        }
             .frame(maxWidth: .infinity)
             .frame(height: max(height, 0))
             .allowsHitTesting(false)
@@ -78,7 +82,7 @@ struct PageTopShade: View {
         (0...12).map { i in
             let t = Double(i) / 12
             let s = t * t * (3 - 2 * t)
-            return Gradient.Stop(color: color.opacity(0.85 * (1 - s)), location: t)
+            return Gradient.Stop(color: color.opacity(0.8 * (1 - s)), location: t)
         }
     }
 }
