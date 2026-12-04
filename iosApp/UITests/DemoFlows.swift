@@ -578,7 +578,34 @@ final class DemoFlows: XCTestCase {
     /// cierra (el usuario notó en su iPhone que dependía de dónde empezaba el gesto).
     func testSwipeDownAlbum() {
         record("27-recorrido-cerrar-album-deslizando")
-        let app = launch(["-demoTab", "library"])
+        // Los últimos, con gestos cada vez más rápidos, como los de un dedo (ahí el cierre con el dedo del
+        // sistema no arranca; en el registro `zoom` se ve qué gesto se lo lleva).
+        swipeDownAlbum([], "27-cerrar-album.txt", [
+            ("portada", 0.5, 0.25, 900), ("titulo", 0.5, 0.5, 900), ("botones", 0.5, 0.62, 900), ("fila", 0.4, 0.8, 900),
+            ("fila-derecha", 0.92, 0.8, 900), ("borde-izquierdo", 0.06, 0.4, 900), ("arriba", 0.5, 0.12, 900),
+            ("portada-1500", 0.5, 0.25, 1500), ("portada-2200", 0.5, 0.25, 2200),
+            ("portada-rapido", 0.5, 0.25, 3000), ("titulo-rapido", 0.5, 0.5, 3000), ("fila-rapido", 0.4, 0.7, 3000),
+        ])
+    }
+
+    /// Lo mismo con el espía en el gesto de cierre del sistema (anota qué contesta su delegado).
+    func testSwipeDownAlbumSpy() {
+        swipeDownAlbum(["-demoGestureSpy", "YES"], "27b-cerrar-album-espia.txt", [
+            ("portada", 0.5, 0.25, 900), ("portada-1500", 0.5, 0.25, 1500), ("portada-rapido", 0.5, 0.25, 3000),
+            ("fila-rapido", 0.4, 0.7, 3000),
+        ])
+    }
+
+    /// Y sin la puerta que retiene la lista, para saber si es ella la que impide el cierre con gestos rápidos.
+    func testSwipeDownAlbumUngated() {
+        swipeDownAlbum(["-demoGestureSpy", "YES", "-demoNoGate", "YES"], "27c-cerrar-album-sin-puerta.txt", [
+            ("portada", 0.5, 0.25, 900), ("portada-1500", 0.5, 0.25, 1500), ("portada-rapido", 0.5, 0.25, 3000),
+            ("titulo-rapido", 0.5, 0.5, 3000), ("fila-rapido", 0.4, 0.7, 3000),
+        ])
+    }
+
+    private func swipeDownAlbum(_ extra: [String], _ file: String, _ starts: [(String, CGFloat, CGFloat, CGFloat)]) {
+        let app = launch(["-demoTab", "library"] + extra)
         let albums = app.buttons["library-albums"]
         guard albums.waitForExistence(timeout: 10) else { return }
         albums.tap()
@@ -587,13 +614,6 @@ final class DemoFlows: XCTestCase {
         guard tile.waitForExistence(timeout: 5) else { return }
         let row = app.descendants(matching: .any).matching(identifier: "trackRow").firstMatch
         var lines: [String] = []
-        // Los dos últimos, con un gesto rápido como el de un dedo (ahí es donde la lista le ganaba al cierre
-        // del sistema en el iPhone; en el registro `zoom` se ve quién se lo llevó).
-        let starts: [(String, CGFloat, CGFloat, CGFloat)] = [
-            ("portada", 0.5, 0.25, 900), ("titulo", 0.5, 0.5, 900), ("botones", 0.5, 0.62, 900), ("fila", 0.4, 0.8, 900),
-            ("fila-derecha", 0.92, 0.8, 900), ("borde-izquierdo", 0.06, 0.4, 900), ("arriba", 0.5, 0.12, 900),
-            ("portada-rapido", 0.5, 0.25, 3000), ("titulo-rapido", 0.5, 0.5, 3000),
-        ]
         for (name, x, y, velocity) in starts {
             tile.tap()
             sleep(3)
@@ -608,7 +628,7 @@ final class DemoFlows: XCTestCase {
                 sleep(2)
             }
         }
-        write("27-cerrar-album.txt", lines.joined(separator: "\n"))
+        write(file, lines.joined(separator: "\n"))
     }
 
     /// Buscar: categorías, escribir, resultados y abrir uno.

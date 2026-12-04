@@ -75,6 +75,10 @@ final class TopPullGate: UIGestureRecognizer {
     var systemBegan: (CFTimeInterval) -> Bool = { _ in false }
     /// Se soltó mientras retenía: recorrido y velocidad hacia abajo, y si el sistema había arrancado.
     var onRelease: ((CGFloat, CGFloat, Bool) -> Void)?
+    /// Diagnóstico: cada toque que ve la puerta (para anotar cómo cambian los gestos del sistema).
+    var onEvent: ((String) -> Void)?
+    /// Diagnóstico (`-demoNoGate YES`): no retiene ni decide nada, solo mira; la lista no la espera.
+    var passive = false
 
     /// Lo que espera al sistema antes de devolverle el gesto a la lista.
     private static let patience: TimeInterval = 0.25
@@ -103,6 +107,7 @@ final class TopPullGate: UIGestureRecognizer {
         origin = touch.location(in: nil)
         began = CACurrentMediaTime()
         samples = [(origin, began)]
+        onEvent?("toca x=\(Int(origin.x)) y=\(Int(origin.y))")
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -111,7 +116,8 @@ final class TopPullGate: UIGestureRecognizer {
         let now = CACurrentMediaTime()
         samples.append((point, now))
         while samples.count > 2, now - samples[0].time > 0.1 { samples.removeFirst() }
-        guard !decided else { return }
+        onEvent?("mueve \(Int(point.y - origin.y)) pt a los \(Int((now - began) * 1000)) ms")
+        guard !decided, !passive else { return }
         let dx = point.x - origin.x, dy = point.y - origin.y
         guard hypot(dx, dy) >= 8 else { return }
         decided = true
@@ -126,6 +132,7 @@ final class TopPullGate: UIGestureRecognizer {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         guard state == .possible else { return }
+        onEvent?("suelta a los \(Int((CACurrentMediaTime() - began) * 1000)) ms")
         guard holding, let first = samples.first, let last = samples.last else {
             state = .failed
             return
@@ -156,6 +163,73 @@ final class TopPullGate: UIGestureRecognizer {
         guard state == .possible, holding, !systemBegan(began) else { return }
         GestureLog.add("puerta suelta la lista: el sistema no arrancó en \(Int(Self.patience * 1000)) ms")
         state = .failed
+    }
+}
+
+/// Diagnóstico (`-demoGestureSpy YES`): se pone de delegado del gesto de cierre del sistema, le pasa todo
+/// al delegado de verdad y anota lo que este contesta, para saber quién dice que no cuando el cierre con el
+/// dedo no arranca. Nunca cambia una respuesta.
+final class DismissSpy: NSObject, UIGestureRecognizerDelegate {
+    /// El delegado de verdad, alcanzable también desde los métodos de `NSObject` (sin aislamiento).
+    final class Box: @unchecked Sendable {
+        weak var object: NSObject?
+    }
+
+    let box = Box()
+    weak var real: UIGestureRecognizerDelegate?
+    private var told = Set<String>()
+
+    nonisolated override func responds(to aSelector: Selector!) -> Bool {
+        if super.responds(to: aSelector) { return true }
+        return box.object?.responds(to: aSelector) ?? false
+    }
+
+    nonisolated override func forwardingTarget(for aSelector: Selector!) -> Any? {
+        box.object
+    }
+
+    private func name(_ recognizer: UIGestureRecognizer) -> String {
+        String(NSStringFromClass(type(of: recognizer)).suffix(40))
+    }
+
+    private func once(_ text: String) {
+        guard told.insert(text).inserted else { return }
+        GestureLog.add("espía: \(text)")
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        let answer = real?.gestureRecognizerShouldBegin?(gestureRecognizer) ?? true
+        var extra = ""
+        if let pan = gestureRecognizer as? UIPanGestureRecognizer {
+            let v = pan.velocity(in: nil), t = pan.translation(in: nil)
+            extra = " recorrido=\(Int(t.x)),\(Int(t.y)) v=\(Int(v.x)),\(Int(v.y))"
+        }
+        GestureLog.add("espía: ¿empieza? \(answer)\(extra)")
+        return answer
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        let answer = real?.gestureRecognizer?(gestureRecognizer, shouldReceive: touch) ?? true
+        if !answer { GestureLog.add("espía: no recibe el toque") }
+        return answer
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        let answer = real?.gestureRecognizer?(gestureRecognizer, shouldRecognizeSimultaneouslyWith: other) ?? false
+        once("a la vez que \(name(other)) = \(answer)")
+        return answer
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+        let answer = real?.gestureRecognizer?(gestureRecognizer, shouldRequireFailureOf: other) ?? false
+        if answer { once("espera a que falle \(name(other))") }
+        return answer
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        let answer = real?.gestureRecognizer?(gestureRecognizer, shouldBeRequiredToFailBy: other) ?? false
+        if answer { once("\(name(other)) espera a que falle este") }
+        return answer
     }
 }
 
@@ -200,8 +274,21 @@ struct ZoomBlur: UIViewControllerRepresentable {
             }
             gate.systemBegan = { since in ZoomBlurPatch.lastBegin > since }
             gate.onRelease = { [weak self] moved, speed, system in self?.released(moved: moved, speed: speed, system: system) }
+            gate.onEvent = { [weak self] what in self?.snapshot(what) }
+            gate.passive = Probe.noGate
             return gate
         }()
+        /// Diagnóstico: sin puerta (como antes de ella) y con el espía en el gesto de cierre del sistema.
+        private static let noGate = UserDefaults.standard.bool(forKey: "demoNoGate")
+        private static let spyOn = UserDefaults.standard.bool(forKey: "demoGestureSpy")
+        /// Los gestos cuyo estado se anota mientras dura un toque.
+        private struct Watched {
+            let name: String
+            weak var recognizer: UIGestureRecognizer?
+        }
+        private var watched: [Watched] = []
+        private var lastStates = ""
+        private var spies: [DismissSpy] = []
         /// Cuándo cerró la puerta por última vez: el arrastre de la lista, que llega después, no repite.
         private var gateClosed: CFTimeInterval = 0
         private var dumped = false
@@ -248,9 +335,38 @@ struct ZoomBlur: UIViewControllerRepresentable {
             if gate.view !== found {
                 gate.view?.removeGestureRecognizer(gate)
                 found.addGestureRecognizer(gate)
-                found.panGestureRecognizer.require(toFail: gate)
+                if !Self.noGate { found.panGestureRecognizer.require(toFail: gate) }
             }
             listRecognizers(found)
+        }
+
+        private static func stateName(_ state: UIGestureRecognizer.State) -> String {
+            switch state {
+            case .possible: return "posible"
+            case .began: return "empieza"
+            case .changed: return "sigue"
+            case .ended: return "acaba"
+            case .cancelled: return "cancelado"
+            case .failed: return "falla"
+            default: return "?"
+            }
+        }
+
+        /// Anota el estado de los gestos vigilados si cambió desde la última vez.
+        private func snapshot(_ what: String) {
+            if what.hasPrefix("toca") {
+                lastStates = ""
+                GestureLog.add("puerta \(what)")
+            }
+            let text = watched.map { item in "\(item.name)=\(item.recognizer.map { Self.stateName($0.state) } ?? "-")" }
+                .joined(separator: " ")
+            if text != lastStates {
+                lastStates = text
+                GestureLog.add("estados (\(what)): \(text)")
+            }
+            if what.hasPrefix("suelta") {
+                DispatchQueue.main.async { [weak self] in self?.snapshot("después") }
+            }
         }
 
         /// La puerta no reconoce nada, así que no estorba a ningún otro gesto ni ellos a ella.
@@ -274,6 +390,8 @@ struct ZoomBlur: UIViewControllerRepresentable {
         private func listRecognizers(_ scroll: UIScrollView) {
             guard !dumped else { return }
             dumped = true
+            GestureLog.add("página nueva: puerta=\(!Self.noGate) espía=\(Self.spyOn)")
+            watched = [Watched(name: "lista", recognizer: scroll.panGestureRecognizer)]
             var view: UIView? = scroll
             var depth = 0
             while let current = view, depth < 16 {
@@ -281,7 +399,21 @@ struct ZoomBlur: UIViewControllerRepresentable {
                     let owner = String(NSStringFromClass(type(of: current)).suffix(34))
                     let kind = String(NSStringFromClass(type(of: recognizer)).suffix(46))
                     let delegate = recognizer.delegate.map { " d=" + String(String(describing: type(of: $0 as AnyObject)).suffix(30)) } ?? ""
-                    GestureLog.add("gesto[\(depth)] \(owner) · \(kind)\(recognizer.isEnabled ? "" : " (apagado)")\(delegate)")
+                    let pan = recognizer is UIPanGestureRecognizer ? " (pan)" : ""
+                    GestureLog.add("gesto[\(depth)] \(owner) · \(kind)\(pan)\(recognizer.isEnabled ? "" : " (apagado)")\(delegate)")
+                    // Los del cierre de la página: deslizar el contenido, pellizcar y el borde.
+                    let label: String? = kind.contains("ContentSwipeDismiss") ? "cierre"
+                        : delegate.contains("PinchDismiss") ? "pellizco"
+                        : delegate.contains("EdgePanDismiss") ? "borde" : nil
+                    guard let label else { continue }
+                    watched.append(Watched(name: label, recognizer: recognizer))
+                    if Self.spyOn, label == "cierre", let real = recognizer.delegate, !(real is DismissSpy) {
+                        let spy = DismissSpy()
+                        spy.real = real
+                        spy.box.object = real as? NSObject
+                        spies.append(spy)
+                        recognizer.delegate = spy
+                    }
                 }
                 view = current.superview
                 depth += 1
@@ -294,6 +426,7 @@ struct ZoomBlur: UIViewControllerRepresentable {
             let offset = scroll.contentOffset.y
             switch pan.state {
             case .began:
+                snapshot("lista empieza")
                 pullFromTop = offset <= rest + 1 && scroll.refreshControl == nil
                 if pullFromTop { scroll.bouncesVertically = false }
                 GestureLog.add("lista empieza en y=\(Int(pan.location(in: nil).y)) desplazada=\(Int(offset - rest)) arriba=\(pullFromTop)")
