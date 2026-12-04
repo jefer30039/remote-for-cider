@@ -50,7 +50,10 @@ struct CoverImage: View {
         let image = url.flatMap { loaded?.url == $0 ? loaded?.image : ImageCache.peek($0) }
         Group {
             if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+                // Llena el marco que le den y se recorta a él, como la imagen de espera: con una carátula
+                // que no es cuadrada (hay playlists con portada apaisada) `scaledToFill` a secas mide más
+                // que el marco y se salía de la tarjeta (lo vio el usuario en Inicio, 2026-12-04).
+                Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }
             } else if !placeholder {
                 Color.clear
             } else {
