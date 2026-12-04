@@ -381,6 +381,21 @@ final class DemoFlows: XCTestCase {
         mini.swipeUp(velocity: .fast)
         sleep(3)
         save("21c-hoja-abierta-gesto-corto")
+        // Cerrarla deslizando hacia abajo desde sitios con gesto propio: el botón de reproducir, la barra
+        // de progreso (87 pt más arriba) y la de volumen (87 pt más abajo). Antes desde ahí no cerraba.
+        var lines: [String] = []
+        for (name, dy) in [("reproducir", CGFloat(0)), ("progreso", CGFloat(-87)), ("volumen", CGFloat(87)), ("caratula", CGFloat(-380))] {
+            if !play.exists {
+                mini.tap()
+                sleep(3)
+            }
+            guard play.waitForExistence(timeout: 3) else { lines.append("\(name): la hoja no abrió"); continue }
+            let from = play.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: dy))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 420)), withVelocity: 900, thenHoldForDuration: 0.1)
+            sleep(3)
+            lines.append("\(name): \(play.exists ? "NO cerró" : "cerró")")
+        }
+        write("21-cerrar-hoja.txt", lines.joined(separator: "\n"))
     }
 
     /// Letra: abrir la hoja, pasar a la letra y dejarla correr (barrido por sílaba, cambio de línea),
@@ -557,6 +572,40 @@ final class DemoFlows: XCTestCase {
                 sleep(1)
             }
         }
+    }
+
+    /// Cerrar un álbum deslizando hacia abajo desde distintos puntos de la página: anota desde cuáles se
+    /// cierra (el usuario notó en su iPhone que dependía de dónde empezaba el gesto).
+    func testSwipeDownAlbum() {
+        record("27-recorrido-cerrar-album-deslizando")
+        let app = launch(["-demoTab", "library"])
+        let albums = app.buttons["library-albums"]
+        guard albums.waitForExistence(timeout: 10) else { return }
+        albums.tap()
+        sleep(3)
+        let tile = app.buttons.matching(identifier: "coverTile").firstMatch
+        guard tile.waitForExistence(timeout: 5) else { return }
+        let row = app.descendants(matching: .any).matching(identifier: "trackRow").firstMatch
+        var lines: [String] = []
+        let starts: [(String, CGFloat, CGFloat)] = [
+            ("portada", 0.5, 0.25), ("titulo", 0.5, 0.5), ("botones", 0.5, 0.62), ("fila", 0.4, 0.8),
+            ("fila-derecha", 0.92, 0.8), ("borde-izquierdo", 0.06, 0.4), ("arriba", 0.5, 0.12),
+        ]
+        for (name, x, y) in starts {
+            tile.tap()
+            sleep(3)
+            guard row.waitForExistence(timeout: 5) else { lines.append("\(name): el álbum no abrió"); continue }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 320)), withVelocity: 900, thenHoldForDuration: 0.1)
+            sleep(3)
+            let closed = !row.exists
+            lines.append("\(name) (\(x), \(y)): \(closed ? "cerró" : "NO cerró")")
+            if !closed {
+                app.navigationBars.buttons.firstMatch.tap()
+                sleep(2)
+            }
+        }
+        write("27-cerrar-album.txt", lines.joined(separator: "\n"))
     }
 
     /// Buscar: categorías, escribir, resultados y abrir uno.

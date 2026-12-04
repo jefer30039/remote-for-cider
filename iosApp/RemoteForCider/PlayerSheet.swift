@@ -32,6 +32,11 @@ final class PlayerSheet {
     private(set) var settled: Bool
     /// Cerrándose (hasta que acaba la animación): no se atienden más cierres ni gestos.
     private(set) var closing = false
+    /// La última vez que la hoja siguió al dedo.
+    @ObservationIgnored private var lastFollow = Date.distantPast
+    /// La hoja baja con el dedo o acaba de hacerlo: el botón sobre el que empezó el gesto no debe actuar al
+    /// soltar (se mueve con la hoja y el dedo sigue encima).
+    var justDragged: Bool { drag != 0 || Date().timeIntervalSince(lastFollow) < 0.35 }
 
     init(open: Bool = false) {
         presented = open
@@ -133,6 +138,7 @@ final class PlayerSheet {
     /// Sigue al dedo (sin animación); hacia arriba apenas se mueve.
     func follow(_ translation: CGFloat) {
         guard !closing else { return }
+        lastFollow = Date()
         if settled { settled = false }
         withoutAnimation { drag = translation >= 0 ? translation : translation / 5 }
     }
@@ -141,6 +147,59 @@ final class PlayerSheet {
         var t = Transaction()
         t.disablesAnimations = true
         withTransaction(t, body)
+    }
+}
+
+/// De quién es un arrastre: se decide con su primer movimiento y vale hasta que acaba. Así el cierre de la
+/// hoja puede convivir con los botones y las barras (gesto simultáneo) sin moverse a la vez que ellos.
+final class DragOwner {
+    private var start: CGPoint?
+    private var mine = false
+
+    func claims(_ value: DragGesture.Value, _ rule: () -> Bool) -> Bool {
+        if start != value.startLocation {
+            start = value.startLocation
+            mine = rule()
+        }
+        return mine
+    }
+
+    func release() {
+        start = nil
+        mine = false
+    }
+}
+
+/// Arrastre sobre una barra fina (progreso, volumen): la mueve si empieza en horizontal; en vertical no es
+/// para ella (baja la hoja); sin moverse es un toque.
+final class BarDrag {
+    enum Intent { case undecided, sliding, ignored }
+    private var start: CGPoint?
+    private var intent = Intent.undecided
+
+    /// `busy`: la hoja ya baja con el dedo.
+    func update(_ value: DragGesture.Value, busy: Bool) -> Intent {
+        if start != value.startLocation {
+            start = value.startLocation
+            intent = .undecided
+        }
+        if busy { intent = .ignored }
+        if intent == .undecided {
+            let t = value.translation
+            if abs(t.width) >= 4, abs(t.width) >= abs(t.height) {
+                intent = .sliding
+            } else if abs(t.height) >= 8 {
+                intent = .ignored
+            }
+        }
+        return intent
+    }
+
+    func end(_ value: DragGesture.Value, busy: Bool) -> Intent {
+        let result = update(value, busy: busy)
+        start = nil
+        intent = .undecided
+        return result
     }
 }
 

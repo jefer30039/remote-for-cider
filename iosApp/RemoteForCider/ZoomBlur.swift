@@ -1,4 +1,5 @@
 import ObjectiveC
+import QuartzCore
 import os
 import SwiftUI
 import UIKit
@@ -56,7 +57,7 @@ struct ZoomBlur: UIViewControllerRepresentable {
                 if let transition = controller.preferredTransition {
                     if patched !== transition {
                         patched = transition
-                        let found = ZoomBlurPatch.patch(transition)
+                        let found = ZoomBlurPatch.patch(transition, page: controller)
                         zoomLog.notice("ZOOM transición en \(String(describing: type(of: controller)), privacy: .public) salto=\(hops, privacy: .public) clase=\(NSStringFromClass(type(of: transition)), privacy: .public) opciones=\(found, privacy: .public)")
                         if !found { ZoomBlurPatch.describe(transition) }
                     }
@@ -82,6 +83,7 @@ struct ZoomBlur: UIViewControllerRepresentable {
     }
 }
 
+@MainActor
 enum ZoomBlurPatch {
     private typealias Options = UIViewController.Transition.ZoomOptions
 
@@ -102,15 +104,63 @@ enum ZoomBlurPatch {
     }()
 
     /// Pone el desenfoque en las opciones de zoom que haya dentro de `transition`. `false` si no hay.
-    static func patch(_ transition: AnyObject) -> Bool {
+    static func patch(_ transition: AnyObject, page: UIViewController) -> Bool {
         var seen = Set<ObjectIdentifier>()
-        return patch(transition, depth: 0, seen: &seen)
+        return patch(transition, page: page, depth: 0, seen: &seen)
     }
 
-    private static func patch(_ object: AnyObject, depth: Int, seen: inout Set<ObjectIdentifier>) -> Bool {
+    private static var dismissKey: UInt8 = 0
+    private static var lastLog: CFTimeInterval = 0
+
+    /// El desenfoque y, una sola vez por objeto de opciones, la regla de cuándo empieza el cierre con el dedo.
+    private static func configure(_ options: Options, page: UIViewController) {
+        options.dimmingVisualEffect = effect
+        guard objc_getAssociatedObject(options, &dismissKey) == nil else { return }
+        objc_setAssociatedObject(options, &dismissKey, true, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        // Cerrar deslizando hacia abajo: el sistema solo lo empieza desde algunos sitios de la página (el
+        // usuario lo notó en álbumes y playlists). Aquí se acepta desde cualquiera, con tal de que el gesto
+        // vaya hacia abajo y la página esté arriba del todo; lo demás se deja como lo decida el sistema.
+        let original = options.interactiveDismissShouldBegin
+        options.interactiveDismissShouldBegin = { [weak page] context in
+            let system = original?(context) ?? context.willBegin
+            let v = context.velocity
+            var begin = system
+            var top: Bool?
+            if !system, v.dy > 0, abs(v.dy) > abs(v.dx), let view = page?.viewIfLoaded {
+                top = atTop(view)
+                begin = top == true
+            }
+            let now = CACurrentMediaTime()
+            if begin || now - lastLog > 0.25 {
+                lastLog = now
+                let x = Int(context.location.x), y = Int(context.location.y), vx = Int(v.dx), vy = Int(v.dy)
+                let decided = begin, where_ = top.map { $0 ? "sí" : "no" } ?? "-"
+                zoomLog.notice("ZOOM cierre x=\(x, privacy: .public) y=\(y, privacy: .public) v=\(vx, privacy: .public),\(vy, privacy: .public) sistema=\(system, privacy: .public) arriba=\(where_, privacy: .public) empieza=\(decided, privacy: .public)")
+            }
+            return begin
+        }
+    }
+
+    /// La lista principal de la página (la más ancha que se desplaza en vertical) está arriba del todo.
+    private static func atTop(_ root: UIView) -> Bool {
+        var queue = [root]
+        var index = 0
+        while index < queue.count, index < 400 {
+            let view = queue[index]
+            index += 1
+            if let scroll = view as? UIScrollView, scroll.bounds.width >= root.bounds.width * 0.9,
+               scroll.bounds.height >= root.bounds.height * 0.5 {
+                return scroll.contentOffset.y <= -scroll.adjustedContentInset.top + 1
+            }
+            queue.append(contentsOf: view.subviews)
+        }
+        return true
+    }
+
+    private static func patch(_ object: AnyObject, page: UIViewController, depth: Int, seen: inout Set<ObjectIdentifier>) -> Bool {
         guard seen.insert(ObjectIdentifier(object)).inserted else { return false }
         if let options = object as? Options {
-            options.dimmingVisualEffect = effect
+            configure(options, page: page)
             return true
         }
         var found = false
@@ -126,16 +176,16 @@ enum ZoomBlurPatch {
                     guard encoding.hasPrefix("@\"") else { continue }
                     let value: AnyObject? = object_getIvar(object, ivar).map { $0 as AnyObject }
                     if let options = value as? Options {
-                        options.dimmingVisualEffect = effect
+                        configure(options, page: page)
                         found = true
                     } else if value == nil, encoding.contains("ZoomTransitionOptions") {
-                        // SwiftUI no pasó opciones: se le ponen unas con solo el desenfoque.
+                        // SwiftUI no pasó opciones: se le ponen unas nuevas.
                         let options = Options()
-                        options.dimmingVisualEffect = effect
+                        configure(options, page: page)
                         object_setIvarWithStrongDefault(object, ivar, options)
                         found = true
                     } else if let value, depth < 2, encoding.contains("Transition") || encoding.contains("Zoom") {
-                        if patch(value, depth: depth + 1, seen: &seen) { found = true }
+                        if patch(value, page: page, depth: depth + 1, seen: &seen) { found = true }
                     }
                 }
                 free(ivars)

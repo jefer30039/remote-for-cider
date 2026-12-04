@@ -31,6 +31,7 @@ struct NowPlayingView: View {
     /// Hay un dedo bajando la hoja. Si el sistema cancela el gesto (un aviso, una llamada) no llega
     /// `onEnded`, pero esto vuelve a falso: entonces la hoja se recoloca en vez de quedarse a medias.
     @GestureState private var closeDragging = false
+    @State private var closeOwner = DragOwner()
 
     private static let modeChange = Animation.spring(response: 0.5, dampingFraction: 0.86)
     private static let controlsFade = Animation.easeInOut(duration: 0.35)
@@ -66,6 +67,9 @@ struct NowPlayingView: View {
             let art = compact ? header : card
             // La hoja sube desde el borde superior del miniplayer.
             let distance = sheet.miniArt == .zero ? h * 0.85 : max(sheet.miniArt.minY - 9, 0)
+            // Donde arrastrar mueve la letra y no cierra la hoja: bajo la cabecera, hasta donde llega la letra.
+            let lyricsBottom: CGFloat = hideControls ? h - 40 : h - m.progress - 34
+            let lyricsArea: CGRect? = lyrics ? CGRect(x: 0, y: insets.top + 120, width: w, height: max(lyricsBottom - insets.top - 120, 0)) : nil
             ZStack(alignment: .topLeading) {
                 // La página de debajo se oscurece mientras la hoja sube.
                 // Al bajarla con el dedo se aclara: se ve la página a la que se vuelve.
@@ -143,7 +147,6 @@ struct NowPlayingView: View {
                     ZStack(alignment: .topLeading) {
                         Color.clear.contentShape(Rectangle())
                             .frame(width: w, height: insets.top + 120)
-                            .gesture(closeDrag(height: h))
                         HStack(spacing: 0) {
                             Color.clear
                                 .frame(width: 74, height: 74)
@@ -170,11 +173,20 @@ struct NowPlayingView: View {
                         .frame(width: w, height: 74)
                         .offset(y: insets.top + 28)
                     }
+                    // Con la cola el cierre no va en la hoja entera (la lista se desplaza): va aquí y en
+                    // los controles de abajo. En los demás modos lo lleva la hoja.
+                    .simultaneousGesture(closeDrag(height: h), including: mode == .queue ? .all : .subviews)
                     .modifier(SheetFade(progress: sheet.progress, drag: sheet.drag, distance: distance))
                     .transition(.opacity)
                 }
 
                 ZStack(alignment: .topLeading) {
+                    if mode == .queue {
+                        // Con la cola, los huecos entre los controles también cierran (debajo de la lista).
+                        Color.clear.contentShape(Rectangle())
+                            .frame(width: w, height: m.progress + 34)
+                            .position(x: w / 2, y: h - (m.progress + 34) / 2)
+                    }
                     // Asa: 60 × 5 pt, 8 pt bajo la zona segura (medida en Apple Music).
                     Capsule()
                         .fill(.white.opacity(0.25))
@@ -212,6 +224,7 @@ struct NowPlayingView: View {
                     .allowsHitTesting(!hideControls)
                 }
                 .frame(width: w, height: h)
+                .simultaneousGesture(closeDrag(height: h), including: mode == .queue ? .all : .subviews)
                 .modifier(SheetFade(progress: sheet.progress, drag: sheet.drag, distance: distance))
 
                 // La carátula vuela desde la miniatura del miniplayer; en pausa se encoge a 0,78 con
@@ -236,9 +249,12 @@ struct NowPlayingView: View {
             .contentShape(Rectangle())
             // Cualquier toque devuelve los controles (sin quitárselo a quien lo reciba).
             .simultaneousGesture(TapGesture().onEnded { touches += 1 })
-            // Deslizar hacia abajo cierra. Con la cola, solo desde la cabecera (la lista se desplaza y
-            // sus filas se arrastran): aquí el gesto se apaga y lo lleva la franja de la cabecera.
-            .gesture(closeDrag(height: h), including: mode == .queue ? .subviews : .all)
+            // Deslizar hacia abajo cierra, empiece donde empiece: el gesto es simultáneo con los de los
+            // botones y las barras (antes, si el dedo empezaba sobre uno de ellos, no cerraba) y solo se
+            // queda los arrastres que empiezan hacia abajo. Con la letra, no sobre ella (ahí se recorre).
+            // Con la cola aquí se apaga (la lista se desplaza y sus filas se arrastran) y lo llevan la
+            // cabecera y los controles.
+            .simultaneousGesture(closeDrag(height: h, blocked: lyricsArea), including: mode == .queue ? .subviews : .all)
             .offset(x: -insets.leading, y: -insets.top)
         }
         .onAppear { sheet.appeared() }
@@ -274,14 +290,24 @@ struct NowPlayingView: View {
 
     /// La hoja entera baja con el dedo y, al soltar, decide por la velocidad proyectada (como iOS) si
     /// se recoge en el miniplayer o vuelve arriba.
-    private func closeDrag(height h: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+    private func closeDrag(height h: CGFloat, blocked: CGRect? = nil) -> some Gesture {
+        // Es de la hoja si empieza hacia abajo, más vertical que horizontal, y fuera de `blocked`.
+        func claims(_ v: DragGesture.Value) -> Bool {
+            closeOwner.claims(v) {
+                v.translation.height > 0 && abs(v.translation.height) > abs(v.translation.width)
+                    && blocked?.contains(v.startLocation) != true
+            }
+        }
+        return DragGesture(minimumDistance: 12, coordinateSpace: .global)
             .updating($closeDragging) { _, state, _ in state = true }
             .onChanged { v in
-                guard sheet.presented, sheet.progress == 1 || sheet.drag != 0 else { return }
+                guard sheet.presented, sheet.progress == 1 || sheet.drag != 0, claims(v) else { return }
                 sheet.follow(v.translation.height)
             }
             .onEnded { v in
+                let mine = claims(v)
+                closeOwner.release()
+                guard mine else { return }
                 let projected = max(v.predictedEndTranslation.height, v.translation.height)
                 if projected > h * 0.3 {
                     sheet.close()
@@ -291,6 +317,11 @@ struct NowPlayingView: View {
             }
     }
 
+    /// Acción de un botón de la hoja: no cuenta si la hoja acaba de bajar con el dedo.
+    private func act(_ action: () -> Void) {
+        if !sheet.justDragged { action() }
+    }
+
     /// Anterior · reproducir/pausa · siguiente, centros separados 104 pt.
     private func transport(playing: Bool, width: CGFloat, skip: CGFloat, scale: CGFloat) -> some View {
         // Radio en directo: solo detener (un cuadrado de la altura de la pausa) o reproducir, sin
@@ -298,14 +329,14 @@ struct NowPlayingView: View {
         let live = store.isLive
         return ZStack {
             if !live {
-                Button { store.previous() } label: {
+                Button { act { store.previous() } } label: {
                     Image(systemName: "backward.fill").font(.system(size: 30 * scale))
                         .frame(width: 80, height: 80).contentShape(Circle())
                 }
                 .offset(x: -skip)
                 .accessibilityLabel("Previous")
             }
-            Button { store.togglePlay() } label: {
+            Button { act { store.togglePlay() } } label: {
                 Image(systemName: playing ? (live ? "stop.fill" : "pause.fill") : "play.fill")
                     // 39 pt de alto, como el ancho de anterior/siguiente (medido en Apple Music).
                     .font(.system(size: 49 * scale))
@@ -315,7 +346,7 @@ struct NowPlayingView: View {
             .accessibilityLabel(playing ? (live ? Text("Stop") : Text("Pause")) : Text("Play"))
             .accessibilityIdentifier("playPause")
             if !live {
-                Button { store.next() } label: {
+                Button { act { store.next() } } label: {
                     Image(systemName: "forward.fill").font(.system(size: 30 * scale))
                         .frame(width: 80, height: 80).contentShape(Circle())
                 }
@@ -331,7 +362,7 @@ struct NowPlayingView: View {
     private func bottomRow(width: CGFloat, spacing: CGFloat) -> some View {
         ZStack {
             SheetIcon("quote.bubble", label: "Lyrics", active: mode == .lyrics) {
-                withAnimation(Self.modeChange) { mode = mode == .lyrics ? .artwork : .lyrics }
+                act { withAnimation(Self.modeChange) { mode = mode == .lyrics ? .artwork : .lyrics } }
             }
             .offset(x: -spacing)
             .accessibilityIdentifier("lyricsButton")
@@ -343,7 +374,7 @@ struct NowPlayingView: View {
                     .contentShape(Rectangle())
             ))
             SheetIcon("list.bullet", label: "Up Next", active: mode == .queue) {
-                withAnimation(Self.modeChange) { mode = mode == .queue ? .artwork : .queue }
+                act { withAnimation(Self.modeChange) { mode = mode == .queue ? .artwork : .queue } }
             }
             .overlay(alignment: .topTrailing) { queueBadge }
             .offset(x: spacing)
@@ -484,11 +515,12 @@ private struct TitleRow: View {
 /// llevaban uno de 32 pt), del blanco del título.
 private struct FavoriteStar: View {
     @Environment(RemoteStore.self) private var store
+    @Environment(PlayerSheet.self) private var sheet: PlayerSheet?
     let player: PlayerState?
 
     var body: some View {
         let loved = player?.inFavorites?.boolValue == true
-        Button { store.toggleLove() } label: {
+        Button { if sheet?.justDragged != true { store.toggleLove() } } label: {
             Image(systemName: loved ? "star.fill" : "star")
                 .font(.system(size: 20, weight: .medium))
                 .contentTransition(.symbolEffect(.replace))
@@ -666,7 +698,9 @@ struct ScrubBar: View {
     let duration: Double
     var badge: String? = nil
     let onSeek: (Double) -> Void
+    @Environment(PlayerSheet.self) private var sheet: PlayerSheet?
     @State private var dragging: Double?
+    @State private var owner = BarDrag()
 
     var body: some View {
         let shown = dragging ?? position
@@ -676,12 +710,22 @@ struct ScrubBar: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .gesture(
+                        // Mueve la barra solo si el arrastre empieza en horizontal: en vertical es de la hoja
+                        // (cerrarla deslizando desde aquí ya no salta de posición); sin moverse, un toque.
                         DragGesture(minimumDistance: 0)
                             .onChanged { v in
+                                guard owner.update(v, busy: sheet?.justDragged == true) == .sliding else {
+                                    if dragging != nil { dragging = nil }
+                                    return
+                                }
                                 dragging = duration * min(max(v.location.x / max(g.size.width, 1), 0), 1)
                             }
-                            .onEnded { _ in
-                                if let d = dragging { onSeek(d) }
+                            .onEnded { v in
+                                switch owner.end(v, busy: sheet?.justDragged == true) {
+                                case .sliding: if let d = dragging { onSeek(d) }
+                                case .undecided: onSeek(duration * min(max(v.location.x / max(g.size.width, 1), 0), 1))
+                                case .ignored: break
+                                }
                                 dragging = nil
                             }
                     )
@@ -738,7 +782,9 @@ private struct QualityBadge: View {
 private struct VolumeRow: View {
     let volume: Double
     let onChange: (Double) -> Void
+    @Environment(PlayerSheet.self) private var sheet: PlayerSheet?
     @State private var dragging: Double?
+    @State private var owner = BarDrag()
 
     var body: some View {
         HStack(spacing: 0) {
@@ -754,11 +800,20 @@ private struct VolumeRow: View {
                     .gesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { v in
+                                guard owner.update(v, busy: sheet?.justDragged == true) == .sliding else {
+                                    if dragging != nil { dragging = nil }
+                                    return
+                                }
                                 let value = min(max(v.location.x / max(g.size.width, 1), 0), 1)
                                 dragging = value
                                 onChange(value)
                             }
-                            .onEnded { _ in dragging = nil }
+                            .onEnded { v in
+                                if owner.end(v, busy: sheet?.justDragged == true) == .undecided {
+                                    onChange(min(max(v.location.x / max(g.size.width, 1), 0), 1))
+                                }
+                                dragging = nil
+                            }
                     )
             }
             .padding(.leading, 4)
