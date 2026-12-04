@@ -20,6 +20,9 @@ struct TopBlur: UIViewRepresentable {
     func updateUIView(_ view: BlurView, context: Context) {}
 
     final class BlurView: UIVisualEffectView {
+        /// El filtro de radio variable; `nil` si esta versión de iOS no lo tiene.
+        private var filter: NSObject?
+
         init(radius: CGFloat) {
             super.init(effect: UIBlurEffect(style: .regular))
             isUserInteractionEnabled = false
@@ -27,7 +30,7 @@ struct TopBlur: UIViewRepresentable {
                   class_getClassMethod(filterClass, NSSelectorFromString("filterWithType:")) != nil,
                   let filter = filterClass.perform(NSSelectorFromString("filterWithType:"), with: "variableBlur")?
                       .takeUnretainedValue() as? NSObject,
-                  let backdrop = subviews.first?.layer,
+                  subviews.first != nil,
                   let mask = Self.mask() else {
                 topBlurLog.notice("BORDE sin desenfoque variable: solo tinte")
                 effect = nil
@@ -36,10 +39,17 @@ struct TopBlur: UIViewRepresentable {
             filter.setValue(radius, forKey: "inputRadius")
             filter.setValue(mask, forKey: "inputMaskImage")
             filter.setValue(true, forKey: "inputNormalizeEdges")
-            backdrop.filters = [filter]
-            // Lo demás del efecto (tinte y saturación del material) no se quiere: solo el desenfoque.
-            for view in subviews.dropFirst() { view.alpha = 0 }
+            self.filter = filter
+            restore()
             topBlurLog.notice("BORDE desenfoque variable puesto, capas=\(self.subviews.count, privacy: .public)")
+            // iOS rehace el efecto por su cuenta cuando cambia el aspecto claro/oscuro, y lo cambia dos veces
+            // cada vez que la app pasa a segundo plano (para sus capturas): volvía el material entero, un
+            // bloque gris oscuro desenfocado por igual y cortado en recto (lo vio el usuario, 2026-12-04).
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: BlurView, _: UITraitCollection) in
+                view.restoreSoon()
+            }
+            NotificationCenter.default.addObserver(self, selector: #selector(restoreSoon),
+                                                   name: UIApplication.didBecomeActiveNotification, object: nil)
         }
 
         @available(*, unavailable)
@@ -47,10 +57,41 @@ struct TopBlur: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            // Sin esto la capa de fondo se pinta a escala 1 y el desenfoque sale pixelado.
-            if let window, let backdrop = subviews.first?.layer {
-                backdrop.setValue(window.screen.scale, forKey: "scale")
+            restore()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            restore()
+        }
+
+        /// Sin llamar a `super`, como el paquete VariableBlur: ahí es donde el efecto se rehacía.
+        override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+            restoreSoon()
+        }
+
+        /// Después de que iOS termine lo suyo (y otra vez un poco más tarde, por si lo rehace al volver).
+        @objc private func restoreSoon() {
+            restore()
+            DispatchQueue.main.async { [weak self] in self?.restore() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.restore() }
+        }
+
+        /// Deja la vista como hace falta: solo la capa de fondo, con el filtro de radio variable y a la
+        /// escala de la pantalla (sin eso se pinta a escala 1 y sale pixelada); el tinte y la saturación
+        /// del material, ocultos. No hace nada si ya está así.
+        private func restore() {
+            guard let filter, let backdrop = subviews.first?.layer else { return }
+            let current = backdrop.filters ?? []
+            let kind = (current.first as? NSObject).flatMap { item -> String? in
+                item.responds(to: NSSelectorFromString("type")) ? item.value(forKey: "type") as? String : nil
             }
+            if current.count != 1 || kind != "variableBlur" {
+                backdrop.filters = [filter]
+                topBlurLog.notice("BORDE filtro repuesto (había \(current.count, privacy: .public): \(kind ?? "-", privacy: .public))")
+            }
+            for view in subviews.dropFirst() where view.alpha != 0 { view.alpha = 0 }
+            if let window { backdrop.setValue(window.screen.scale, forKey: "scale") }
         }
 
         /// Máscara del filtro: opaca arriba (radio completo) y transparente abajo (sin desenfoque), con

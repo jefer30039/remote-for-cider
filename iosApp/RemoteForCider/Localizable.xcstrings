@@ -2381,22 +2381,22 @@
         }
       }
     },
-    "Swipe the mini player up to open the player, and swipe down from anywhere to close it or to leave an album.": {
+    "Swipe the Player": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desliza el miniplayer hacia arriba para abrir el reproductor, y hacia abajo desde cualquier punto para cerrarlo o salir de un álbum."
+            "value": "Desliza el reproductor"
           }
         }
       }
     },
-    "Swipes That Always Work": {
+    "Swipe the mini player up to open the player, and swipe down from anywhere on it to close it.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gestos que siempre responden"
+            "value": "Desliza el miniplayer hacia arriba para abrir el reproductor, y hacia abajo desde cualquier punto para cerrarlo."
           }
         }
       }
