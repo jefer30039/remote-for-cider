@@ -370,6 +370,17 @@ final class DemoFlows: XCTestCase {
         let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 500)), withVelocity: 600, thenHoldForDuration: 0.3)
         sleep(3)
+        // Abrirla deslizando el miniplayer hacia arriba, despacio: la hoja sigue al dedo.
+        let grip = mini.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+        grip.press(forDuration: 0.1, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: -420)), withVelocity: 400, thenHoldForDuration: 0.5)
+        sleep(3)
+        save("21b-hoja-abierta-deslizando")
+        app.windows.firstMatch.swipeDown(velocity: .fast)
+        sleep(3)
+        // Y con un gesto corto y rápido.
+        mini.swipeUp(velocity: .fast)
+        sleep(3)
+        save("21c-hoja-abierta-gesto-corto")
     }
 
     /// Letra: abrir la hoja, pasar a la letra y dejarla correr (barrido por sílaba, cambio de línea),

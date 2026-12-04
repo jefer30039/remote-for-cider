@@ -42,6 +42,36 @@ final class PlayerSheet {
 
     /// Se está abriendo: la hoja aún no ha aparecido y, cuando lo haga, anima de 0 a 1.
     private var opening = false
+    /// Abriéndose con el dedo (miniplayer deslizado hacia arriba): `progress` sigue al arrastre hasta soltar.
+    private(set) var pulling = false
+
+    /// Lo que hay que subir el dedo desde el miniplayer para abrirla del todo.
+    var pullDistance: CGFloat { miniArt == .zero ? 600 : max(miniArt.minY - 9, 200) }
+
+    /// El miniplayer se arrastra hacia arriba: la hoja aparece en 0 (sin animar) y sigue al dedo.
+    func pull(_ translation: CGFloat) {
+        guard !closing else { return }
+        if !presented {
+            sheetLog.notice("abrir con el dedo: miniatura \(self.miniArt.debugDescription, privacy: .public)")
+            progress = 0
+            opening = false
+            pulling = true
+            withoutAnimation { presented = true }
+        }
+        guard pulling else { return }
+        withoutAnimation { progress = min(max(-translation / pullDistance, 0), 1) }
+    }
+
+    /// Se soltó el dedo (o el sistema canceló el gesto): se abre del todo o se recoge en el miniplayer.
+    func release(open: Bool) {
+        guard pulling else { return }
+        pulling = false
+        sheetLog.notice("soltar en \(self.progress, privacy: .public) abrir=\(open, privacy: .public)")
+        guard open else { return close() }
+        withAnimation(Motion.sheetOpen) { progress = 1 } completion: {
+            if self.progress == 1, self.drag == 0, !self.closing { self.settled = true }
+        }
+    }
 
     func open() {
         guard !presented else { return }

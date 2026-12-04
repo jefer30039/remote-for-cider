@@ -7,6 +7,7 @@ struct MiniPlayer: View {
     @Environment(RemoteStore.self) private var store
     @Environment(PlayerSheet.self) private var sheet
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    @GestureState private var pullingUp = false
     var open: () -> Void
 
     static let artCorner: CGFloat = 6
@@ -92,6 +93,26 @@ struct MiniPlayer: View {
             } else if track != nil {
                 open()
             }
+        }
+        // Deslizarlo hacia arriba abre la hoja siguiendo al dedo (como Android); al soltar decide la
+        // posición proyectada: un gesto corto y rápido la abre, uno lento y corto la devuelve.
+        .gesture(
+            DragGesture(minimumDistance: 10, coordinateSpace: .global)
+                .updating($pullingUp) { _, state, _ in state = true }
+                .onChanged { v in
+                    guard track != nil, !store.unreachable else { return }
+                    if !sheet.pulling {
+                        guard v.translation.height < 0, abs(v.translation.height) > abs(v.translation.width) else { return }
+                    }
+                    sheet.pull(v.translation.height)
+                }
+                .onEnded { v in
+                    sheet.release(open: -v.predictedEndTranslation.height > sheet.pullDistance * 0.15)
+                }
+        )
+        // Si el sistema corta el gesto (al poner la hoja, por ejemplo) no llega `onEnded`: se abre del todo.
+        .onChange(of: pullingUp) { _, on in
+            if !on, sheet.pulling { sheet.release(open: true) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("miniPlayer")
