@@ -2511,6 +2511,16 @@
         }
       }
     },
+    "The page behind an album, a playlist or an artist is blurred while it opens and closes, and the cover melts into the page as you scroll.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La página de detrás de un álbum, una playlist o un artista se desenfoca al abrir y al cerrar, y la portada se funde con la página al desplazar."
+          }
+        }
+      }
+    },
     "The player, albums, artists, Library and Search follow Apple Music on iOS 27: titles next to the buttons, search always in view and a player laid out for tall screens.": {
       "localizations": {
         "es": {
@@ -2907,16 +2917,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cuando la barra de pestañas se encoge al desplazar, el miniplayer sigue mostrando el artista."
-          }
-        }
-      }
-    },
-    "When you open or go back from an album, a playlist or an artist, the page behind is blurred.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Al abrir un álbum, una playlist o un artista, o al volver, la página de atrás se desenfoca."
           }
         }
       }

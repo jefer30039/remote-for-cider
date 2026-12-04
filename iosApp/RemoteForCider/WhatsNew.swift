@@ -17,7 +17,7 @@ enum WhatsNew {
             Item(symbol: "hand.draw", title: "Swipes That Always Work",
                  text: "Swipe the mini player up to open the player, and swipe down from anywhere to close it or to leave an album."),
             Item(symbol: "drop", title: "Blur Behind Albums",
-                 text: "When you open or go back from an album, a playlist or an artist, the page behind is blurred."),
+                 text: "The page behind an album, a playlist or an artist is blurred while it opens and closes, and the cover melts into the page as you scroll."),
             Item(symbol: "lock", title: "Steadier Lock Screen",
                  text: "The favorite star is always there, and the Pause button no longer shows for a moment while Cider is paused."),
             Item(symbol: "arrow.down.circle", title: "Updates with SideStore",
