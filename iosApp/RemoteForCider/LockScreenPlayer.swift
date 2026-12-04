@@ -18,6 +18,11 @@ let lockLog = Logger(subsystem: "io.github.jefer30039.remoteforcider", category:
 /// silencio siempre en marcha el bloqueo enseñaba "pausa" con la música parada (lo vio un probador en un
 /// iPhone 13). A cambio iOS suspende la app al rato de estar en pausa: si la música se reanuda desde la
 /// computadora, el bloqueo no se entera hasta abrir la app o tocar reproducir (que la despierta).
+///
+/// **Sin canción en Cider («Nada sonando») no se enseña nada** (pedido del usuario, 2026-12-04): el
+/// silencio arrancaba al conectar y nadie lo paraba si no llegaba ninguna canción, así que el bloqueo
+/// enseñaba un reproductor vacío con el botón de pausa. Ahora el silencio solo arranca con una canción
+/// y, si Cider se queda sin ninguna, se suelta el reproductor del sistema como al desconectar.
 @MainActor
 final class LockScreenPlayer {
     struct Commands {
@@ -46,8 +51,9 @@ final class LockScreenPlayer {
     private var pauseWork: Task<Void, Never>?
     /// Cuándo se pidió pausar desde el bloqueo o el Centro de Control: ahí el silencio se corta enseguida.
     private var localPauseAt = Date.distantPast
-    /// El silencio debe sonar: conectado y con Cider sonando (o sin saber aún qué hace).
-    private var wantsSound: Bool { active && shownPlaying != false }
+    /// El silencio debe sonar: conectado y con Cider sonando. Sin saber aún qué hace Cider, no: al volver
+    /// a la app sin canción arrancaba el silencio y salía el reproductor vacío en el bloqueo.
+    private var wantsSound: Bool { active && shownPlaying == true }
     /// Último encargo al silencio: sonar (true) o callar. `startSilence` tarda (activa la sesión de audio
     /// en otro hilo) y, si entretanto llegó una pausa, no debe ponerlo a sonar al terminar: pasó en el
     /// iPhone 11 del usuario, que tras un rato en pausa volvía a ver el botón de pausa en el bloqueo.
@@ -79,28 +85,30 @@ final class LockScreenPlayer {
         })
     }
 
-    /// Conectado a Cider: el silencio arranca para hacerse con el reproductor del sistema; si Cider
-    /// resulta estar en pausa, `update` lo pausa al llegar el primer estado.
+    /// Conectado a Cider: el silencio no arranca todavía, espera al primer estado con una canción
+    /// (`update`). Al desconectar se suelta el reproductor del sistema.
     func setActive(_ value: Bool) {
         guard value != active else { return }
         active = value
-        if value {
-            startSilence()
-        } else {
-            pauseWork?.cancel()
-            pauseWork = nil
-            clearWork?.cancel()
-            clearWork = nil
-            pausePending = false
-            soundWanted = false
-            showFavorite(nil)
-            silence?.stop()
-            Self.audioQueue.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-            MPNowPlayingInfoCenter.default().playbackState = .stopped
-            shownKey = nil
-            shownPlaying = nil
-        }
+        if !value { release() }
+    }
+
+    /// Suelta el reproductor del sistema: sin silencio, sin sesión de audio y sin "Now Playing". Al
+    /// desconectar y cuando Cider se queda sin canción.
+    private func release() {
+        pauseWork?.cancel()
+        pauseWork = nil
+        clearWork?.cancel()
+        clearWork = nil
+        pausePending = false
+        soundWanted = false
+        showFavorite(nil)
+        silence?.stop()
+        Self.audioQueue.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
+        shownKey = nil
+        shownPlaying = nil
     }
 
     /// Al volver a la app: si otra app interrumpió el silencio y iOS no avisó del final de la interrupción
@@ -146,17 +154,17 @@ final class LockScreenPlayer {
     /// (canción, pausa o un salto de posición), no con cada tic de un segundo.
     func update(_ state: PlayerState) {
         guard active, let track = state.track else {
-            // Sin canción: se espera unos segundos antes de vaciar el reproductor del sistema. Al reconectar
+            // Sin canción: se espera unos segundos antes de soltar el reproductor del sistema. Al reconectar
             // (por ejemplo cuando iOS despierta la app al tocar reproducir en el bloqueo) el primer estado
             // llega vacío y el título y la carátula desaparecían un momento (visto en el iPhone 11).
-            if active, clearWork == nil, shownKey != nil {
+            // También si no se enseñaba nada pero el silencio suena (reproducir desde el bloqueo sin canción).
+            if active, clearWork == nil, shownKey != nil || soundWanted || silence?.isPlaying == true {
                 clearWork = Task { [weak self] in
                     try? await Task.sleep(for: .seconds(5))
                     guard !Task.isCancelled, let self else { return }
                     self.clearWork = nil
-                    MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-                    self.shownKey = nil
-                    self.showFavorite(nil)
+                    lockLog.notice("sin canción: se suelta el reproductor del sistema")
+                    self.release()
                 }
             }
             return
@@ -178,6 +186,10 @@ final class LockScreenPlayer {
 
         if key != shownKey { loadArtwork(track.artwork?.sized(px: 1000)) }
         let playbackChanged = playing != shownPlaying
+        // Primera noticia de una canción y está en pausa: el silencio suena un momento para hacerse con el
+        // reproductor del sistema (así el bloqueo enseña la canción con el botón de reproducir) y
+        // `followPlayback` lo pausa enseguida.
+        if shownPlaying == nil, !playing { startSilence() }
         shownKey = key
         shownPlaying = playing
         if playbackChanged { followPlayback(playing) }
