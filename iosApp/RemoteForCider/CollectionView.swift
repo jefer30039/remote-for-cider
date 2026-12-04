@@ -61,11 +61,26 @@ extension View {
 /// color de la página, casi opaco bajo la hora y la batería y fundido hasta justo debajo de los botones.
 /// Hace lo que el borde de desplazamiento del sistema, pero está desde el primer fotograma y crece con
 /// la página en el zoom (la del sistema aparecía de golpe al acabar la apertura; lo vio el usuario).
+/// Cuánto se ve la sombra de arriba (0 con la página sin desplazar, 1 a partir de unos 48 pt). Va en un
+/// objeto aparte para que al desplazar solo se vuelva a evaluar la sombra y no la página entera.
+@Observable final class TopShadeAmount {
+    var value: CGFloat = 0
+
+    /// De la geometría de la lista: en pasos del 5 % para no cambiar en cada punto.
+    static func from(_ geometry: ScrollGeometry) -> CGFloat {
+        let t = min(max((geometry.contentOffset.y + geometry.contentInsets.top) / 48, 0), 1)
+        return (t * 20).rounded() / 20
+    }
+}
+
 struct PageTopShade: View {
     let color: Color
     let height: CGFloat
+    /// Sin él, siempre visible.
+    var amount: TopShadeAmount? = nil
 
     var body: some View {
+        let shown = amount?.value ?? 1
         ZStack {
             // Debajo del tinte, el desenfoque progresivo de lo que pasa por detrás (como el del sistema).
             TopBlur()
@@ -73,6 +88,10 @@ struct PageTopShade: View {
         }
             .frame(maxWidth: .infinity)
             .frame(height: max(height, 0))
+            // Solo al desplazar (pedido del usuario): con la página arriba del todo no se ve y entra poco a
+            // poco con los primeros puntos de desplazamiento.
+            .opacity(shown)
+            .animation(.linear(duration: 0.12), value: shown)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -107,6 +126,7 @@ struct CollectionView: View {
     @State private var confirmingRemove = false
     /// Enlace de Apple Music para Compartir; sin enlace (playlist propia sin publicar) no hay botón.
     @State private var shareUrl: URL?
+    @State private var shade = TopShadeAmount()
     /// Se pidió el enlace y no hay: el botón de compartir se quita.
     @State private var shareMissing = false
     /// Ya se sabe si hay portada animada y datos del álbum (mientras no, se reserva la línea de datos).
@@ -149,8 +169,9 @@ struct CollectionView: View {
             .scrollEdgeEffectHidden(true, for: .top)
             // Siempre bajo la barra; sin portada animada la cabecera deja ese hueco arriba.
             .ignoresSafeArea(edges: .top)
+            .onScrollGeometryChange(for: CGFloat.self) { TopShadeAmount.from($0) } action: { _, new in shade.value = new }
             .overlay(alignment: .top) {
-                PageTopShade(color: bg, height: geo.safeAreaInsets.top + 16).ignoresSafeArea(edges: .top)
+                PageTopShade(color: bg, height: geo.safeAreaInsets.top + 16, amount: shade).ignoresSafeArea(edges: .top)
             }
         }
         .background(bg.ignoresSafeArea())

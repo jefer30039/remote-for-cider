@@ -17,6 +17,7 @@ struct ArtistView: View {
     @State private var showAllTop = false
     @State private var showBio = false
     @State private var shareUrl: URL?
+    @State private var shade = TopShadeAmount()
 
     @MainActor private static var cache: [String: ArtistPage] = [:]
 
@@ -136,8 +137,9 @@ struct ArtistView: View {
             // Como en el álbum: la sombra de arriba la pinta la página, desde el primer fotograma.
             .scrollEdgeEffectHidden(true, for: .top)
             .ignoresSafeArea(edges: .top)
+            .onScrollGeometryChange(for: CGFloat.self) { TopShadeAmount.from($0) } action: { _, new in shade.value = new }
             .overlay(alignment: .top) {
-                PageTopShade(color: bg, height: geo.safeAreaInsets.top + 16).ignoresSafeArea(edges: .top)
+                PageTopShade(color: bg, height: geo.safeAreaInsets.top + 16, amount: shade).ignoresSafeArea(edges: .top)
             }
         }
         .background(bg.ignoresSafeArea())
