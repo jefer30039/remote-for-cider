@@ -33,6 +33,30 @@ enum CollectionCache {
     static var noShare: Set<String> = []
 }
 
+private func dissolveSmooth(_ t: CGFloat) -> CGFloat {
+    let x = min(max(t, 0), 1)
+    return x * x * (3 - 2 * x)
+}
+
+extension View {
+    /// La portada de un álbum o playlist al desplazar, copiada de Android (`Modifier.dissolveOnScroll`,
+    /// Library.kt, medido allí en dos grabaciones de Apple Music): sube al 68 % de la velocidad de la página
+    /// hasta `threshold` y ahí se queda fija; desde ese punto se desenfoca poco a poco con el desplazamiento
+    /// (del todo en 70 pt) y a la vez se funde con el fondo a lo largo de `fadeLength`, mientras el título y
+    /// las canciones pasan por encima. `rest`: su borde superior con la página sin desplazar. Se calcula al
+    /// dibujar (`visualEffect`): desplazar no vuelve a evaluar la página. El radio 21 equivale a los 36 dp
+    /// de `BlurEffect` de Android (σ = 0,577 · radio + 0,5).
+    func dissolveOnScroll(rest: CGFloat, threshold: CGFloat, fadeLength: CGFloat) -> some View {
+        visualEffect { content, geo in
+            let s = max(rest - geo.frame(in: .scrollView).minY, 0)
+            return content
+                .blur(radius: dissolveSmooth((s - threshold) / 70) * 21)
+                .opacity(1 - dissolveSmooth((s - threshold) / fadeLength))
+                .offset(y: s - min(s, threshold) * 0.68)
+        }
+    }
+}
+
 /// Sombra del borde de arriba de una página con portada bajo la barra (álbum, playlist, artista): el
 /// color de la página, casi opaco bajo la hora y la batería y fundido hasta justo debajo de los botones.
 /// Hace lo que el borde de desplazamiento del sistema, pero está desde el primer fotograma y crece con
@@ -191,12 +215,14 @@ struct CollectionView: View {
                 }
                 .frame(width: width, height: width * 4 / 3)
                 .clipped()
+                .dissolveOnScroll(rest: 0, threshold: 170, fadeLength: 450)
                 .padding(.bottom, -72)
             } else {
                 CoverImage(artwork: route.artwork, pixels: 800, corner: 10)
                     .aspectRatio(1, contentMode: .fit)
                     .frame(width: min(width * 0.66, 300))
                     .shadow(color: .black.opacity(0.3), radius: 18, y: 10)
+                    .dissolveOnScroll(rest: 12 + top, threshold: 105, fadeLength: 200)
                     .padding(.top, 12 + top)
                     .padding(.bottom, 18)
             }
