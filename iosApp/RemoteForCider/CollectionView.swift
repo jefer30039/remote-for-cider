@@ -129,7 +129,7 @@ struct CollectionView: View {
         .task(id: key) {
             guard let api = store.api, knownShareUrl == nil, !CollectionCache.noShare.contains(key) else { return }
             do {
-                let text = try await api.collectionUrl(kind: route.kind, id: route.id)
+                let text: String? = try await api.collectionUrl(kind: route.kind, id: route.id)
                 if let url = text.flatMap(URL.init(string:)) {
                     CollectionCache.shareUrls[key] = url
                     withAnimation(Motion.content) { shareUrl = url }
