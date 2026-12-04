@@ -65,14 +65,16 @@ struct ZoomBlur: UIViewControllerRepresentable {
         override func viewDidDisappear(_ animated: Bool) {
             super.viewDidDisappear(animated)
             scroll?.panGestureRecognizer.removeTarget(self, action: #selector(pulled(_:)))
+            scroll?.bouncesVertically = true
             scroll = nil
         }
 
         /// Red de seguridad del cierre deslizando: el sistema solo empieza su cierre con el dedo algunas veces
-        /// (con gestos rápidos casi nunca: gana el desplazamiento y la página rebota). Se mira el arrastre de
-        /// la lista: si empezó arriba del todo y al soltar la página está estirada hacia abajo, se cierra.
+        /// (con gestos rápidos, o justo después de abrir la página, gana el desplazamiento y la portada bajaba
+        /// con el rebote). Se mira el arrastre de la lista: si empieza arriba del todo, ese gesto no rebota
+        /// (la página se queda quieta) y, si al soltar ha bajado lo bastante, la página se cierra.
         private func watchPull() {
-            guard onPull != nil, scroll == nil, view.window != nil,
+            guard onPull != nil, scroll == nil,
                   let root = page?.viewIfLoaded, let found = ZoomBlurPatch.mainScroll(in: root) else { return }
             scroll = found
             found.panGestureRecognizer.addTarget(self, action: #selector(pulled(_:)))
@@ -85,20 +87,23 @@ struct ZoomBlur: UIViewControllerRepresentable {
             switch pan.state {
             case .began:
                 pullFromTop = offset <= rest + 1 && scroll.refreshControl == nil
+                if pullFromTop { scroll.bouncesVertically = false }
                 let from = pullFromTop
                 zoomLog.notice("ZOOM lista empieza y=\(Int(offset), privacy: .public) reposo=\(Int(rest), privacy: .public) arriba=\(from, privacy: .public)")
             case .ended:
                 guard pullFromTop else { return }
                 pullFromTop = false
-                let over = rest - offset
+                scroll.bouncesVertically = true
                 let moved = pan.translation(in: scroll).y
                 let speed = pan.velocity(in: scroll).y
-                // Si el cierre del sistema sí arrancó, hay una transición en marcha: no se toca.
-                let busy = page?.transitionCoordinator != nil
-                let close = !busy && over > 6 && (moved > 60 || (moved > 20 && speed > 500))
-                zoomLog.notice("ZOOM lista suelta estirada=\(Int(over), privacy: .public) recorrido=\(Int(moved), privacy: .public) v=\(Int(speed), privacy: .public) transición=\(busy, privacy: .public) cierra=\(close, privacy: .public)")
+                // Si el cierre del sistema sí arrancó (transición con el dedo), no se toca.
+                let coordinator = page?.transitionCoordinator
+                let busy = coordinator?.isInteractive == true || coordinator?.initiallyInteractive == true
+                let close = !busy && offset <= rest + 1 && (moved > 60 || (moved > 20 && speed > 500))
+                zoomLog.notice("ZOOM lista suelta y=\(Int(offset), privacy: .public) recorrido=\(Int(moved), privacy: .public) v=\(Int(speed), privacy: .public) transición=\(busy, privacy: .public) cierra=\(close, privacy: .public)")
                 if close { onPull?() }
             case .cancelled, .failed:
+                if pullFromTop { scroll.bouncesVertically = true }
                 pullFromTop = false
             default:
                 break

@@ -28,6 +28,9 @@ enum CollectionCache {
     static var tracks: [String: [TrackItem]] = [:]
     static var covers: [String: AnimatedCover] = [:]
     static var extras: [String: AlbumExtras] = [:]
+    /// Enlaces de compartir ya resueltos, y las páginas que no tienen (playlists privadas…).
+    static var shareUrls: [String: URL] = [:]
+    static var noShare: Set<String> = []
 }
 
 /// Página de álbum o playlist de Apple Music: portada animada a todo el ancho (o carátula en
@@ -50,12 +53,18 @@ struct CollectionView: View {
     @State private var confirmingRemove = false
     /// Enlace de Apple Music para Compartir; sin enlace (playlist propia sin publicar) no hay botón.
     @State private var shareUrl: URL?
+    /// Se pidió el enlace y no hay: el botón de compartir se quita.
+    @State private var shareMissing = false
     /// Ya se sabe si hay portada animada y datos del álbum (mientras no, se reserva la línea de datos).
     @State private var coverSettled = false
     /// Última carga completa: al reaparecer la página (volver atrás) no se repite si es reciente.
     @State private var loadedAt: Date?
 
     private var key: String { "\(route.kind)/\(route.id)" }
+    /// El enlace de compartir, también el de una visita anterior a la misma página.
+    private var knownShareUrl: URL? { shareUrl ?? CollectionCache.shareUrls[key] }
+    /// Se espera que haya enlace: todo menos las playlists de la biblioteca, mientras no se sepa que no.
+    private var shareExpected: Bool { !shareMissing && !route.id.hasPrefix("p.") && !CollectionCache.noShare.contains(key) }
 
     var body: some View {
         let bg = PageColor.background(hex: cover?.bgColor ?? route.artwork?.bgColor, dark: scheme == .dark)
@@ -82,7 +91,10 @@ struct CollectionView: View {
                 }
             }
             .scrollEdgeEffectStyle(.soft, for: .top)
-            .ignoresSafeArea(edges: tall == nil ? [] : .top)
+            // Siempre bajo la barra (sin portada animada la cabecera deja ese hueco arriba): antes solo
+            // pasaba a estarlo cuando llegaba la portada animada, y la sombra del borde de arriba aparecía
+            // de golpe un momento después.
+            .ignoresSafeArea(edges: .top)
         }
         .background(bg.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
@@ -90,12 +102,21 @@ struct CollectionView: View {
         .toolbar {
             // Como Apple Music en iOS 27: compartir y "…" arriba (la barra los agrupa en una cápsula);
             // añadir y favorito van en la fila de botones y en el menú.
-            if let shareUrl {
+            // Compartir ocupa su sitio desde el primer fotograma (apagado hasta que llega el enlace): antes
+            // aparecía después y la cápsula cambiaba de tamaño de golpe. Las playlists de la biblioteca casi
+            // nunca tienen enlace: ahí solo sale si llega.
+            if knownShareUrl != nil || shareExpected {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ShareLink(item: shareUrl, subject: Text(route.title)) {
-                        Label("Share", systemImage: "square.and.arrow.up")
+                    if let url = knownShareUrl {
+                        ShareLink(item: url, subject: Text(route.title)) {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                        }
+                        .tint(.white)
+                    } else {
+                        Button {} label: { Label("Share", systemImage: "square.and.arrow.up") }
+                            .tint(.white)
+                            .disabled(true)
                     }
-                    .tint(.white)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) { moreMenu.tint(.white) }
@@ -106,9 +127,17 @@ struct CollectionView: View {
         // También cuando llega el permiso de cuenta (si la página se abrió antes, el "+" se quedaba apagado).
         .task(id: "\(key)|\(Account.shared.granted)") { Account.shared.loadLibraryId(store.api, type: route.kind, id: route.id) }
         .task(id: key) {
-            guard let api = store.api, shareUrl == nil else { return }
-            let url = (try? await api.collectionUrl(kind: route.kind, id: route.id)).flatMap { $0.flatMap(URL.init(string:)) }
-            if let url { withAnimation(Motion.content) { shareUrl = url } }
+            guard let api = store.api, knownShareUrl == nil, !CollectionCache.noShare.contains(key) else { return }
+            do {
+                let text = try await api.collectionUrl(kind: route.kind, id: route.id)
+                if let url = text.flatMap(URL.init(string:)) {
+                    CollectionCache.shareUrls[key] = url
+                    withAnimation(Motion.content) { shareUrl = url }
+                } else {
+                    CollectionCache.noShare.insert(key)
+                    withAnimation(Motion.content) { shareMissing = true }
+                }
+            } catch {}
         }
         .alert("Rename Playlist", isPresented: $renaming) {
             TextField("Playlist Name", text: $newName)
@@ -139,7 +168,7 @@ struct CollectionView: View {
                     .aspectRatio(1, contentMode: .fit)
                     .frame(width: min(width * 0.66, 300))
                     .shadow(color: .black.opacity(0.3), radius: 18, y: 10)
-                    .padding(.top, 12)
+                    .padding(.top, 12 + top)
                     .padding(.bottom, 18)
             }
 
@@ -368,7 +397,7 @@ struct CollectionView: View {
         let favorite = account.rating(type: route.kind, id: route.id)
         return Menu {
             // Fila de arriba (como Apple Music): añadir, favorito y compartir.
-            if account.granted || shareUrl != nil {
+            if account.granted || knownShareUrl != nil {
                 ControlGroup {
                     if account.granted {
                         Button(inside == true ? "In Library" : "Add", systemImage: inside == true ? "checkmark" : "plus") {
@@ -379,8 +408,8 @@ struct CollectionView: View {
                             account.setRating(store.api, type: route.kind, id: route.id, favorite == .favorite ? .unrated : .favorite)
                         }
                     }
-                    if let shareUrl {
-                        ShareLink(item: shareUrl, subject: Text(route.title)) {
+                    if let url = knownShareUrl {
+                        ShareLink(item: url, subject: Text(route.title)) {
                             Label("Share", systemImage: "square.and.arrow.up")
                         }
                     }

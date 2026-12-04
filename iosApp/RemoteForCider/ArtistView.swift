@@ -38,12 +38,18 @@ struct ArtistView: View {
         .toolbar {
             // Como Apple Music en iOS 27: compartir y "…" arriba a la derecha, igual que en un álbum.
             if let page {
-                if let shareUrl {
-                    ToolbarItem(placement: .topBarTrailing) {
+                // Compartir ocupa su sitio desde que hay página (apagado hasta que llega el enlace): si
+                // aparece después, la cápsula cambia de tamaño de golpe.
+                ToolbarItem(placement: .topBarTrailing) {
+                    if let shareUrl {
                         ShareLink(item: shareUrl, subject: Text(page.name)) {
                             Label("Share", systemImage: "square.and.arrow.up")
                         }
                         .tint(.white)
+                    } else {
+                        Button {} label: { Label("Share", systemImage: "square.and.arrow.up") }
+                            .tint(.white)
+                            .disabled(true)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) { moreMenu(page).tint(.white) }
