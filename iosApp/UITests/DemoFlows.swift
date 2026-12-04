@@ -587,16 +587,19 @@ final class DemoFlows: XCTestCase {
         guard tile.waitForExistence(timeout: 5) else { return }
         let row = app.descendants(matching: .any).matching(identifier: "trackRow").firstMatch
         var lines: [String] = []
-        let starts: [(String, CGFloat, CGFloat)] = [
-            ("portada", 0.5, 0.25), ("titulo", 0.5, 0.5), ("botones", 0.5, 0.62), ("fila", 0.4, 0.8),
-            ("fila-derecha", 0.92, 0.8), ("borde-izquierdo", 0.06, 0.4), ("arriba", 0.5, 0.12),
+        // Los dos últimos, con un gesto rápido como el de un dedo (ahí es donde la lista le ganaba al cierre
+        // del sistema en el iPhone; en el registro `zoom` se ve quién se lo llevó).
+        let starts: [(String, CGFloat, CGFloat, CGFloat)] = [
+            ("portada", 0.5, 0.25, 900), ("titulo", 0.5, 0.5, 900), ("botones", 0.5, 0.62, 900), ("fila", 0.4, 0.8, 900),
+            ("fila-derecha", 0.92, 0.8, 900), ("borde-izquierdo", 0.06, 0.4, 900), ("arriba", 0.5, 0.12, 900),
+            ("portada-rapido", 0.5, 0.25, 3000), ("titulo-rapido", 0.5, 0.5, 3000),
         ]
-        for (name, x, y) in starts {
+        for (name, x, y, velocity) in starts {
             tile.tap()
             sleep(3)
             guard row.waitForExistence(timeout: 5) else { lines.append("\(name): el álbum no abrió"); continue }
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
-            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 320)), withVelocity: 900, thenHoldForDuration: 0.1)
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 320)), withVelocity: XCUIGestureVelocity(rawValue: velocity), thenHoldForDuration: 0.1)
             sleep(3)
             let closed = !row.exists
             lines.append("\(name) (\(x), \(y)): \(closed ? "cerró" : "NO cerró")")

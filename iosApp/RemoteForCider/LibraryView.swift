@@ -359,6 +359,8 @@ struct ConnectionMenuButton: View {
 struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var news: WhatsNew.Batch?
+    /// Registro de gestos (diagnóstico oculto): mantener pulsado el icono.
+    @State private var gestureLog = false
     private static let repo = URL(string: "https://github.com/jefer30039/remote-for-cider")!
 
     var body: some View {
@@ -374,6 +376,7 @@ struct AboutView: View {
                             // Sombra suave como en Android (negro 22 %, desenfoque 14 pt, 5 pt abajo).
                             .shadow(color: .black.opacity(0.22), radius: 7, y: 5)
                             .padding(.bottom, 6)
+                            .onLongPressGesture(minimumDuration: 1) { gestureLog = true }
                         Text(verbatim: "Remote for Cider").font(.title2.bold())
                         // Tocar la versión abre sus novedades (como Android).
                         Button { news = WhatsNew.Batch(items: WhatsNew.latest()) } label: {
@@ -441,5 +444,6 @@ struct AboutView: View {
             }
         }
         .sheet(item: $news) { batch in WhatsNewSheet(items: batch.items) }
+        .sheet(isPresented: $gestureLog) { GestureLogView() }
     }
 }
