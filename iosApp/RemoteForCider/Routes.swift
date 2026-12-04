@@ -127,6 +127,8 @@ struct TabStack<Root: View>: View {
                 .navigationDestination(for: Route.self) { route in
                     destination(route)
                         .navigationTransition(.zoom(sourceID: route, in: zoom))
+                        // Experimento: desenfoque de la página de atrás durante el zoom (ZoomBlur.swift).
+                        .background(ZoomBlur().frame(width: 0, height: 0).accessibilityHidden(true))
                 }
         }
         .environment(\.zoomNamespace, zoom)

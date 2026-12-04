@@ -1,0 +1,182 @@
+import ObjectiveC
+import os
+import SwiftUI
+import UIKit
+
+/// Registro del experimento (`log show --predicate 'category == "zoom"'`).
+let zoomLog = Logger(subsystem: "io.github.jefer30039.remoteforcider", category: "zoom")
+
+/// EXPERIMENTO (pedido del usuario, 2026-12-03): desenfocar la página de atrás durante el zoom del sistema,
+/// como hace la app de Android. Apple Music no lo hace y SwiftUI no lo ofrece: `navigationTransition(.zoom)`
+/// no tiene opciones. UIKit sí (`UIViewController.Transition.ZoomOptions.dimmingVisualEffect`), así que esta
+/// pieza, colocada dentro de la página de destino, sube por sus controladores hasta el que lleva la
+/// transición que puso SwiftUI y le busca las opciones por dentro (no hay acceso público a ellas).
+/// Si no las encuentra no cambia nada y deja en el registro la forma de la clase para saber por qué.
+struct ZoomBlur: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Probe { Probe() }
+    func updateUIViewController(_ controller: Probe, context: Context) { controller.apply() }
+
+    final class Probe: UIViewController {
+        /// La transición ya tratada: SwiftUI puede cambiarla por otra y entonces hay que repetir.
+        private weak var patched: AnyObject?
+        private var reported = false
+
+        override func loadView() {
+            let view = UIView()
+            view.isUserInteractionEnabled = false
+            view.backgroundColor = .clear
+            self.view = view
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            apply()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            apply()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            apply()
+            report()
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            apply()
+        }
+
+        func apply() {
+            var node = parent
+            var hops = 0
+            while let controller = node, hops < 12 {
+                if let transition = controller.preferredTransition {
+                    if patched !== transition {
+                        patched = transition
+                        let found = ZoomBlurPatch.patch(transition)
+                        zoomLog.notice("ZOOM transición en \(String(describing: type(of: controller)), privacy: .public) salto=\(hops, privacy: .public) clase=\(NSStringFromClass(type(of: transition)), privacy: .public) opciones=\(found, privacy: .public)")
+                        if !found { ZoomBlurPatch.describe(transition) }
+                    }
+                    return
+                }
+                node = controller.parent
+                hops += 1
+            }
+        }
+
+        /// Una vez por página, si no apareció ninguna transición: la cadena de controladores, para ver dónde mirar.
+        private func report() {
+            guard !reported, patched == nil else { return }
+            reported = true
+            var chain: [String] = []
+            var node = parent
+            while let controller = node, chain.count < 12 {
+                chain.append(String(String(describing: type(of: controller)).prefix(60)) + (controller.preferredTransition == nil ? "" : "*"))
+                node = controller.parent
+            }
+            zoomLog.notice("ZOOM sin transición; cadena=\(chain.joined(separator: " < "), privacy: .public)")
+        }
+    }
+}
+
+enum ZoomBlurPatch {
+    private typealias Options = UIViewController.Transition.ZoomOptions
+
+    /// Desenfoque puro (sin el tinte de los materiales) si UIKit lo tiene; si no, el material más fino.
+    private static let effect: UIBlurEffect = {
+        let selector = NSSelectorFromString("effectWithBlurRadius:")
+        let cls: AnyClass = UIBlurEffect.self
+        if let method = class_getClassMethod(cls, selector) {
+            typealias Make = @convention(c) (AnyClass, Selector, CGFloat) -> AnyObject?
+            let make = unsafeBitCast(method_getImplementation(method), to: Make.self)
+            if let effect = make(cls, selector, 20) as? UIBlurEffect {
+                zoomLog.notice("ZOOM efecto=radio 20")
+                return effect
+            }
+        }
+        zoomLog.notice("ZOOM efecto=material")
+        return UIBlurEffect(style: .systemUltraThinMaterial)
+    }()
+
+    /// Pone el desenfoque en las opciones de zoom que haya dentro de `transition`. `false` si no hay.
+    static func patch(_ transition: AnyObject) -> Bool {
+        var seen = Set<ObjectIdentifier>()
+        return patch(transition, depth: 0, seen: &seen)
+    }
+
+    private static func patch(_ object: AnyObject, depth: Int, seen: inout Set<ObjectIdentifier>) -> Bool {
+        guard seen.insert(ObjectIdentifier(object)).inserted else { return false }
+        if let options = object as? Options {
+            options.dimmingVisualEffect = effect
+            return true
+        }
+        var found = false
+        var cls: AnyClass? = object_getClass(object)
+        while let current = cls, current != NSObject.self {
+            var count: UInt32 = 0
+            if let ivars = class_copyIvarList(current, &count) {
+                for index in 0..<Int(count) {
+                    let ivar = ivars[index]
+                    // Solo ivars de objeto con su clase declarada (`@"Clase"`): ni bloques (`@?`) ni escalares.
+                    guard let raw = ivar_getTypeEncoding(ivar) else { continue }
+                    let encoding = String(cString: raw)
+                    guard encoding.hasPrefix("@\"") else { continue }
+                    let value: AnyObject? = object_getIvar(object, ivar).map { $0 as AnyObject }
+                    if let options = value as? Options {
+                        options.dimmingVisualEffect = effect
+                        found = true
+                    } else if value == nil, encoding.contains("ZoomTransitionOptions") {
+                        // SwiftUI no pasó opciones: se le ponen unas con solo el desenfoque.
+                        let options = Options()
+                        options.dimmingVisualEffect = effect
+                        object_setIvarWithStrongDefault(object, ivar, options)
+                        found = true
+                    } else if let value, depth < 2, encoding.contains("Transition") || encoding.contains("Zoom") {
+                        if patch(value, depth: depth + 1, seen: &seen) { found = true }
+                    }
+                }
+                free(ivars)
+            }
+            cls = class_getSuperclass(current)
+        }
+        return found
+    }
+
+    /// La forma de la clase (ivars y métodos), al registro: para saber dónde guarda UIKit las opciones.
+    static func describe(_ object: AnyObject) {
+        var cls: AnyClass? = object_getClass(object)
+        while let current = cls, current != NSObject.self {
+            var names: [String] = []
+            var count: UInt32 = 0
+            if let ivars = class_copyIvarList(current, &count) {
+                for index in 0..<Int(count) {
+                    let name = ivar_getName(ivars[index]).map { String(cString: $0) } ?? "?"
+                    let encoding = ivar_getTypeEncoding(ivars[index]).map { String(cString: $0) } ?? ""
+                    names.append("\(name):\(encoding)")
+                }
+                free(ivars)
+            }
+            emit("ivars", NSStringFromClass(current), names)
+            names = []
+            if let methods = class_copyMethodList(current, &count) {
+                for index in 0..<Int(count) { names.append(NSStringFromSelector(method_getName(methods[index]))) }
+                free(methods)
+            }
+            emit("métodos", NSStringFromClass(current), names)
+            cls = class_getSuperclass(current)
+        }
+    }
+
+    /// En trozos: el registro corta los mensajes largos.
+    private static func emit(_ kind: String, _ cls: String, _ names: [String]) {
+        var start = 0
+        repeat {
+            let part = names[start..<min(start + 8, names.count)].joined(separator: " ")
+            zoomLog.notice("ZOOM \(kind, privacy: .public) \(cls, privacy: .public): \(part, privacy: .public)")
+            start += 8
+        } while start < names.count
+    }
+}

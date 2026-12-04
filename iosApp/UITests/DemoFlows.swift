@@ -492,7 +492,12 @@ final class DemoFlows: XCTestCase {
                 }
                 sleep(2)
                 save("83c-album-pie")
-                back()
+                // Vuelta a medias desde el borde, sostenida: para ver en el vídeo la página de atrás durante el zoom.
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+                    .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)),
+                           withVelocity: .slow, thenHoldForDuration: 2)
+                sleep(2)
+                if footer.exists && footer.isHittable { back() }
             }
             back()
         }
