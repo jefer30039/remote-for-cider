@@ -102,6 +102,15 @@ class MenuMorphAnchor {
     var dark: (() -> Boolean)? = null
 }
 
+/**
+ * Cuántos menús de vidrio hay a la vista (abriéndose, abiertos o cerrándose). Mientras haya alguno, las ondas de
+ * pulsación de la ventana principal se callan (ver `QuietRipple`): nada debe animarse por fotograma en la ventana
+ * principal mientras el menú se mueve en la suya.
+ */
+internal object GlassMenus {
+    var open by mutableIntStateOf(0)
+}
+
 /** Si está, [GlassMenu] crece desde ese botón en vez de ser un `DropdownMenu`. */
 val LocalMenuMorph = staticCompositionLocalOf<MenuMorphAnchor?> { null }
 
@@ -137,8 +146,10 @@ internal fun MorphMenu(
     // La ventana del Popup tarda unos fotogramas en aparecer: la animación espera a que dibuje el primero, con
     // el vidrio todavía en forma de botón encima del botón de verdad.
     var drawn by remember { mutableStateOf(false) }
+    val counted = remember { booleanArrayOf(false) }
     LaunchedEffect(expanded) {
         if (expanded) {
+            if (!counted[0]) { counted[0] = true; GlassMenus.open++ }
             shown = true
             if (!drawn) androidx.compose.runtime.snapshotFlow { drawn }.first { it }
             // Con tarjeta: no se anima hasta saber su alto (si no, el panel se coloca sin ella y salta).
@@ -153,9 +164,15 @@ internal fun MorphMenu(
             shown = false
             drawn = false
             anchor.active = false
+            if (counted[0]) { counted[0] = false; GlassMenus.open-- }
         }
     }
-    DisposableEffect(Unit) { onDispose { anchor.active = false; anchor.replaced = false } }
+    DisposableEffect(Unit) {
+        onDispose {
+            anchor.active = false; anchor.replaced = false
+            if (counted[0]) { counted[0] = false; GlassMenus.open-- }
+        }
+    }
     if (!shown) return
     morph.row = if (header != null) anchor.bounds else null
 

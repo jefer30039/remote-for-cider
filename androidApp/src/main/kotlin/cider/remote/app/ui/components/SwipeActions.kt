@@ -10,12 +10,22 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +34,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -38,7 +47,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import cider.remote.app.ui.AppleIcons
 import kotlinx.coroutines.launch
@@ -123,7 +131,6 @@ fun SwipeQueueActions(
     val full = remember { Animatable(0f) }
     var two by remember { mutableStateOf(true) }
     var width by remember { mutableIntStateOf(0) }
-    var height by remember { mutableIntStateOf(0) }
     val playNext = stringResource(R.string.action_play_next)
     val playLast = stringResource(R.string.action_play_last)
 
@@ -131,6 +138,7 @@ fun SwipeQueueActions(
     val pillH = with(density) { PillHeight.toPx() }
     val start = with(density) { PillStart.toPx() }
     val gap = with(density) { PillGap.toPx() }
+    val inset = with(density) { 9.dp.toPx() }
     // Reposo abierto: 150 dp con dos pastillas, 80 dp con una. Funciones: [two] cambia al empezar a arrastrar.
     fun rest() = if (two) start + 2 * pill + 2 * gap else start + pill + gap
     fun fullAt() = maxOf(width * 0.5f, rest() + pill)
@@ -147,9 +155,43 @@ fun SwipeQueueActions(
     }
     val fullAction = { if (two) onPlayLast() else onPlayNext() }
 
+    /*
+     * Rendimiento (2026-12-04, POCO F7): mientras se arrastra **solo cambian propiedades de capas** (traslación,
+     * opacidad, escala y contorno de recorte), leídas en sus bloques; nada se recompone, se vuelve a medir ni se
+     * vuelve a dibujar. Antes la fila se recomponía en cada fotograma y la página se volvía a grabar (hilo
+     * principal 1,7 → 1,2 ms por fotograma).
+     *
+     * Lo que **no** baja es el hilo de render: el deslizamiento cuesta lo mismo que desplazar la lista. En HWUI,
+     * una capa que dibuja por segunda vez un nodo del árbol (cada pieza de vidrio dibuja la página) recibe el daño
+     * máximo en cada fotograma que viene del hilo principal, así que cualquier fotograma de la ventana rehace todo
+     * el vidrio, cambie lo que cambie. Con toques inyectados el mismo gesto pierde el 2 % o el 30 % de los
+     * fotogramas según la frecuencia de la CPU en ese momento, con el código de antes y con este.
+     *
+     * [live] es una precaución por si eso dejara de cumplirse: con la fila debajo de alguna pieza de vidrio (botones
+     * de arriba, barra, miniplayer) cada fotograma invalida además el dibujo, para que el vidrio siga la fila.
+     */
+    // Anchos de las pastillas (px) según el desplazamiento.
+    fun hole() = (offset.value - start - gap).coerceAtLeast(0f)
+    fun firstWidth(): Float {
+        val g = hole()
+        if (!two) return g
+        val next = (g - pill - gap).coerceIn(0f, pill)
+        val normal = if (g <= pill + gap) minOf(g, pill) else g - gap - next
+        return normal + (g - normal) * full.value
+    }
+    fun secondWidth(): Float = (hole() - pill - gap).coerceIn(0f, pill) * (1f - full.value)
+    // Solo cambian al empezar y al acabar: las pastillas y la tapa de la fila no existen con la fila en su sitio.
+    val revealed by remember { derivedStateOf { offset.value > 0.5f } }
+    val moved by remember { derivedStateOf { offset.value > 0f } }
+    val probe = remember { RowProbe() }
+    var live by remember { mutableStateOf(false) }
+    val topZone = with(density) { 132.dp.toPx() }
+    val bottomZone = with(density) { 176.dp.toPx() }
+    val cardFade = with(density) { 24.dp.toPx() }
+
     Box(
         modifier.fillMaxWidth().clipToBounds()
-            .onSizeChanged { width = it.width; height = it.height }
+            .onSizeChanged { width = it.width }
             .semantics {
                 customActions = listOf(
                     CustomAccessibilityAction(playNext) { onPlayNext(); true },
@@ -157,44 +199,24 @@ fun SwipeQueueActions(
                 )
             },
     ) {
-        // Pastillas, en el hueco que deja la fila. Medidas en px, leídas en composición: solo esta fila
-        // se recompone mientras se arrastra.
-        val o = offset.value
-        if (o > 0.5f && height > 0) {
-            val g = (o - start - gap).coerceAtLeast(0f)
-            val f = full.value
-            val maxH = minOf(pillH, height - with(density) { 9.dp.toPx() })
+        // Pastillas, en el hueco que deja la fila: cada una es una caja del tamaño de la fila recortada por un
+        // contorno de cápsula que crece con el desplazamiento.
+        if (revealed) {
             if (two) {
-                val nextW = (g - pill - gap).coerceIn(0f, pill)
-                val lastNormal = if (g <= pill + gap) minOf(g, pill) else g - gap - nextW
-                val lastW = lastNormal + (g - lastNormal) * f
-                Pill(start, lastW, maxH, pill, PlayLastColor, AppleIcons.PlayLast, playLast, height) { run(onPlayLast) }
-                if (f < 1f && nextW > 0f) Pill(
-                    start + lastW + gap, nextW * (1f - f), maxH, pill, PlayNextColor, AppleIcons.PlayNext, playNext, height,
-                    alpha = 1f - f,
-                ) { run(onPlayNext) }
+                Pill(PlayLastColor, AppleIcons.PlayLast, playLast, pill, pillH, inset, { start }, { firstWidth() }, { 1f }) { run(onPlayLast) }
+                Pill(PlayNextColor, AppleIcons.PlayNext, playNext, pill, pillH, inset, { start + firstWidth() + gap }, { secondWidth() }, { 1f - full.value }) { run(onPlayNext) }
             } else {
-                Pill(start, g, maxH, pill, PlayNextColor, AppleIcons.PlayNext, playNext, height) { run(onPlayNext) }
+                Pill(PlayNextColor, AppleIcons.PlayNext, playNext, pill, pillH, inset, { start }, { firstWidth() }, { 1f }) { run(onPlayNext) }
             }
         }
 
         Box(
-            Modifier.offset { IntOffset(offset.value.roundToInt(), 0) }
-                // Tarjeta: la fila desplazada lleva un fondo blanco al 6 % con el lado izquierdo redondeado.
-                .drawBehind {
-                    val v = offset.value
-                    if (v > 0.5f) {
-                        val a = (v / (24.dp.toPx())).coerceIn(0f, 1f)
-                        drawRoundRect(
-                            Color.White.copy(alpha = 0.06f * a), size = Size(size.width + size.height, size.height),
-                            cornerRadius = CornerRadius(size.height / 2f),
-                        )
-                    }
-                }
+            Modifier.then(probe.modifier).graphicsLayer { translationX = offset.value.roundToInt().toFloat() }
                 .draggable(
                     orientation = Orientation.Horizontal,
                     onDragStarted = {
                         if (offset.value < 1f) two = hasQueue()
+                        live = probe.underGlass(topZone, bottomZone)
                         drag = offset.value.let { if (it <= rest()) it else rest() + (it - rest()) / Resistance }
                     },
                     state = rememberDraggableState { delta ->
@@ -220,39 +242,91 @@ fun SwipeQueueActions(
                     },
                 ),
         ) {
+            // Tarjeta: la fila desplazada lleva un fondo blanco al 6 % con el lado izquierdo redondeado. En su capa:
+            // lo que cambia es la opacidad.
+            if (moved) Box(
+                Modifier.matchParentSize()
+                    .graphicsLayer {
+                        alpha = (offset.value / cardFade).coerceIn(0f, 1f)
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }
+                    .drawBehind {
+                        if (live) offset.value
+                        drawRoundRect(
+                            Color.White.copy(alpha = 0.06f), size = Size(size.width + size.height, size.height),
+                            cornerRadius = CornerRadius(size.height / 2f),
+                        )
+                    },
+            )
             content()
             // Abierta: tocar la fila la cierra en vez de reproducir.
-            if (offset.value > 0f) Box(Modifier.matchParentSize().combinedClickableCompat(onClick = { settle(0f) }, ripple = false))
+            if (moved) Box(Modifier.matchParentSize().combinedClickableCompat(onClick = { settle(0f) }, ripple = false))
         }
     }
 }
 
-/** Una pastilla de [w] px de ancho (crece desde 0), centrada en el alto de la fila. */
+/** Dónde está la fila en la pantalla, preguntado solo al empezar a arrastrar (sin avisos de posición por fila). */
+private class RowProbe {
+    private var node: RowProbeNode? = null
+    val modifier: Modifier = RowProbeElement(this)
+    fun attach(n: RowProbeNode) { node = n }
+
+    /** Si la fila queda (en parte) debajo de las piezas de vidrio de arriba o de abajo. Sin datos, se supone que sí. */
+    fun underGlass(top: Float, bottom: Float): Boolean {
+        val c = node?.takeIf { it.isAttached }?.requireLayoutCoordinates()?.takeIf { it.isAttached } ?: return true
+        val y = c.positionInRoot().y
+        return y < top || y + c.size.height > c.findRootCoordinates().size.height - bottom
+    }
+}
+
+private class RowProbeNode : Modifier.Node()
+
+private class RowProbeElement(private val probe: RowProbe) : ModifierNodeElement<RowProbeNode>() {
+    override fun create() = RowProbeNode().also { probe.attach(it) }
+    override fun update(node: RowProbeNode) { probe.attach(node) }
+    override fun equals(other: Any?) = other is RowProbeElement && other.probe === probe
+    override fun hashCode() = System.identityHashCode(probe)
+}
+
+/** Cápsula de [w] px de ancho que empieza en [x], centrada en el alto. */
+private data class Capsule(val x: Float, val w: Float, val h: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val top = (size.height - h) / 2f
+        return Outline.Rounded(RoundRect(x, top, x + w, top + h, CornerRadius(h / 2f)))
+    }
+}
+
+/**
+ * Una pastilla de [w] px de ancho (crece desde 0, con el alto en proporción hasta el máximo) que empieza en [x].
+ * Ocupa toda la fila y se recorta con el contorno de la cápsula; el icono va en su centro. Solo atiende toques
+ * dentro del contorno.
+ */
 @Composable
-private fun Pill(
-    x: Float, w: Float, maxH: Float, pill: Float, color: Color,
-    icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, rowHeight: Int,
-    alpha: Float = 1f, onClick: () -> Unit,
+private fun BoxScope.Pill(
+    color: Color, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String,
+    pill: Float, pillH: Float, inset: Float,
+    x: () -> Float, w: () -> Float, alpha: () -> Float, onClick: () -> Unit,
 ) {
-    if (w < 1f) return
-    val density = LocalDensity.current
-    val h = minOf(maxH, w * (maxH / pill))
-    val iconAlpha = ((w - pill * 0.35f) / (pill * 0.35f)).coerceIn(0f, 1f)
-    with(density) {
-        Box(
-            Modifier
-                .offset { IntOffset(x.roundToInt(), ((rowHeight - h) / 2f).roundToInt()) }
-                .size(w.toDp(), h.toDp())
-                .graphicsLayer { this.alpha = alpha }
-                .clip(CircleShape)
-                .background(color)
-                .combinedClickableCompat(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                icon, label, tint = Color.White,
-                modifier = Modifier.size(24.dp).graphicsLayer { this.alpha = iconAlpha; scaleX = 0.6f + 0.4f * iconAlpha; scaleY = scaleX },
-            )
-        }
+    Box(
+        Modifier.matchParentSize()
+            .graphicsLayer {
+                val width = w().roundToInt().toFloat()
+                val maxH = minOf(pillH, size.height - inset)
+                this.alpha = if (width < 1f) 0f else alpha()
+                clip = true
+                shape = Capsule(x().roundToInt().toFloat(), width, minOf(maxH, width * (maxH / pill)).roundToInt().toFloat())
+            }
+            .background(color)
+            .combinedClickableCompat(onClick = onClick),
+    ) {
+        Icon(
+            icon, label, tint = Color.White,
+            modifier = Modifier.align(Alignment.CenterStart).size(24.dp).graphicsLayer {
+                val width = w()
+                val a = ((width - pill * 0.35f) / (pill * 0.35f)).coerceIn(0f, 1f)
+                translationX = x() + (width - size.width) / 2f
+                this.alpha = a; scaleX = 0.6f + 0.4f * a; scaleY = scaleX
+            },
+        )
     }
 }

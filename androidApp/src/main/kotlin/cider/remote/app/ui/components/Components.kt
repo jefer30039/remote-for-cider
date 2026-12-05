@@ -1,5 +1,6 @@
 package cider.remote.app.ui.components
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.res.stringResource
@@ -217,7 +218,42 @@ fun Modifier.combinedClickableCompat(onClick: (() -> Unit)?, onLongClick: (() ->
     // Sin onda ([ripple] = false): la onda del sistema se anima en el hilo de render y ensucia la página
     // en cada fotograma mientras dura (ver ZoomAnchor.flying).
     else if (!ripple) combinedClickable(interactionSource = null, indication = null, onClick = onClick ?: {}, onLongClick = onLongClick)
-    else combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick)
+    else combinedClickable(interactionSource = null, indication = QuietRipple, onClick = onClick ?: {}, onLongClick = onLongClick)
+
+/**
+ * La onda de pulsación de siempre (la de Material del tema), que **desaparece mientras hay un menú de vidrio a la
+ * vista** ([GlassMenus]). La onda se anima ~0,9 s en el hilo de render dentro de la página y en cada fotograma
+ * obliga a rehacer todo el vidrio de la ventana principal (barra, miniplayer, botones de cabecera, borde); si a
+ * la vez se abre un menú, que vive en otra ventana con el mismo hilo de render, las dos compiten (medido el
+ * 2026-12-04 con el ⋯ de una fila: la ventana principal dibujaba 22–24 fotogramas en los primeros 380 ms del
+ * menú; sin la onda, 2–3). El nodo se quita y se repone sin recomponer.
+ */
+private object QuietRipple : androidx.compose.foundation.IndicationNodeFactory {
+    private val ripple = androidx.compose.material3.ripple()
+    override fun create(interactionSource: androidx.compose.foundation.interaction.InteractionSource): androidx.compose.ui.node.DelegatableNode =
+        QuietRippleNode(ripple, interactionSource)
+    override fun equals(other: Any?) = other === this
+    override fun hashCode() = 7243
+}
+
+private class QuietRippleNode(
+    private val factory: androidx.compose.foundation.IndicationNodeFactory,
+    private val source: androidx.compose.foundation.interaction.InteractionSource,
+) : androidx.compose.ui.node.DelegatingNode() {
+    private var inner: androidx.compose.ui.node.DelegatableNode? = null
+    override fun onAttach() {
+        // Ya, no en la corrutina: el nodo se crea con el primer toque y la onda tiene que estar escuchando antes
+        // de que llegue la pulsación.
+        if (GlassMenus.open == 0) inner = delegate(factory.create(source))
+        coroutineScope.launch {
+            androidx.compose.runtime.snapshotFlow { GlassMenus.open > 0 }.collect { menu ->
+                if (menu) inner?.let { undelegate(it); inner = null }
+                else if (inner == null) inner = delegate(factory.create(source))
+            }
+        }
+    }
+    override fun onDetach() { inner?.let { undelegate(it) }; inner = null }
+}
 
 /**
  * Slider fino de iOS: sin pulgar, la pista se ensancha mientras se arrastra

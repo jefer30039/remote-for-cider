@@ -1045,6 +1045,17 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
                             // de la tarjeta ya está en memoria); encima se funden el fotograma y luego el vídeo,
                             // como en la hoja de reproducción. Nunca queda un hueco vacío.
                             val tallPreview = cover?.tallPreview
+                            // Fundida del todo con el fondo (170 + 450 dp de desplazamiento) ya no se ve, pero la
+                            // cabecera sigue en la lista mientras asome su borde inferior: el vídeo seguía corriendo
+                            // y cada fotograma suyo redibujaba la página con todo el vidrio (30 veces por segundo en
+                            // reposo, 17 ms de hilo de render cada una; medido el 2026-12-04). Se pausa como con la
+                            // página tapada y sigue al volver.
+                            val pageHidden = cider.remote.app.ui.components.LocalPageHidden.current
+                            val goneAt = with(androidx.compose.ui.platform.LocalDensity.current) { (170.dp + 450.dp).toPx() }
+                            val unseen = remember(pageHidden, goneAt) {
+                                androidx.compose.runtime.derivedStateOf { pageHidden.value || headerScroll() >= goneAt }
+                            }
+                            androidx.compose.runtime.CompositionLocalProvider(cider.remote.app.ui.components.LocalPageHidden provides unseen) {
                             AnimatedCover(tall, Modifier.fillMaxSize(), placeholderIsPreview = false) {
                                 Box(Modifier.fillMaxSize()) {
                                     ArtworkImage(
@@ -1064,6 +1075,7 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
                                         modifier = Modifier.fillMaxSize().graphicsLayer(colorFilter = cider.remote.app.ui.components.VideoColor.placeholder),
                                     )
                                 }
+                            }
                             }
                             Box(Modifier.fillMaxSize().graphicsLayer().drawBehind { drawRect(fadeInto(bgShown.value)) })
                         }
