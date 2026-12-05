@@ -67,9 +67,12 @@ private struct SongMenuModifier: ViewModifier {
     }
 }
 
-/// Tarjeta que sale sobre el menú al mantener pulsada una canción, como Apple Music (vídeo del usuario,
-/// iPhone 11): carátula de 92 pt con 15 pt de margen, título en seminegrita de 17 y artista y álbum debajo
-/// en gris; el ancho se ajusta al texto.
+/// Tarjeta que sale sobre el menú al mantener pulsada una canción, como Apple Music (vídeo y captura del
+/// usuario, iPhone 11, 2 px por punto): carátula de 92 pt con esquinas de 14, a 16 pt de los bordes y 17 pt
+/// del texto; título en seminegrita de 17, artista de 15 y álbum de 13 en gris; el ancho se ajusta al texto.
+///
+/// Sigue el aspecto **del sistema**, no el de la página: en modo claro es blanca con el título negro
+/// aunque el álbum de debajo sea oscuro (el menú, que es del sistema, hace lo mismo).
 struct SongPreviewCard: View {
     let name: String
     let artist: String?
@@ -77,8 +80,9 @@ struct SongPreviewCard: View {
     let artwork: Shared.Artwork?
 
     var body: some View {
-        HStack(spacing: 15) {
-            CoverImage(artwork: artwork, pixels: 300, corner: 8)
+        let scheme = Self.systemScheme()
+        HStack(spacing: 17) {
+            CoverImage(artwork: artwork, pixels: 300, corner: 14)
                 .frame(width: 92, height: 92)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
@@ -94,10 +98,18 @@ struct SongPreviewCard: View {
             }
             .frame(maxWidth: 190, alignment: .leading)
             .fixedSize(horizontal: true, vertical: false)
-            .padding(.trailing, 4)
         }
-        .padding(15)
-        .background(Color(uiColor: .secondarySystemBackground))
+        .padding(.leading, 16)
+        .padding(.vertical, 16)
+        .padding(.trailing, 13)
+        .background(scheme == .dark ? Color(red: 25 / 255, green: 24 / 255, blue: 27 / 255) : Color.white)
+        .environment(\.colorScheme, scheme)
+    }
+
+    /// Claro u oscuro según el sistema, aunque la página fuerce el oscuro con `colorScheme`.
+    private static func systemScheme() -> ColorScheme {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return scene?.screen.traitCollection.userInterfaceStyle == .light ? .light : .dark
     }
 }
 
