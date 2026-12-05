@@ -463,7 +463,7 @@ struct CollectionView: View {
     private func completeAlbumRow() -> some View {
         if let fullId = fullAlbumId {
             Button {
-                openRoute(.collection(CollectionRoute(kind: "albums", id: fullId, title: route.title, subtitle: route.subtitle, artwork: route.artwork)))
+                openRoute(.collection(CollectionRoute(kind: "albums", id: fullId, title: route.title, subtitle: route.subtitle, artwork: route.artwork, plain: true)))
             } label: {
                 Text("Show Complete Album")
                     .font(.system(size: 17))

@@ -21,6 +21,8 @@ struct CollectionRoute: Hashable {
     /// zoom: el mismo álbum puede estar dos veces en pantalla y, con el mismo id, el zoom salía de la
     /// otra copia o volvía a ella.
     var slot: String? = nil
+    /// Se abre con el empuje lateral normal, sin zoom: «Ver álbum completo» (así lo hace Apple Music).
+    var plain = false
 
     var isPlaylist: Bool { kind.hasSuffix("playlists") }
     var isLibrary: Bool { kind.hasPrefix("library-") }
@@ -115,6 +117,20 @@ extension EnvironmentValues {
     }
 }
 
+/// Transición de una página: zoom desde su carátula, salvo las rutas marcadas `plain` (empuje normal).
+private struct RouteTransition: ViewModifier {
+    let route: Route
+    let zoom: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if case .collection(let c) = route, c.plain {
+            content.navigationTransition(.automatic)
+        } else {
+            content.navigationTransition(.zoom(sourceID: route, in: zoom))
+        }
+    }
+}
+
 /// Pila de navegación de una pestaña: rutas comunes y zoom desde la carátula.
 struct TabStack<Root: View>: View {
     @Namespace private var zoom
@@ -126,7 +142,7 @@ struct TabStack<Root: View>: View {
             root()
                 .navigationDestination(for: Route.self) { route in
                     destination(route)
-                        .navigationTransition(.zoom(sourceID: route, in: zoom))
+                        .modifier(RouteTransition(route: route, zoom: zoom))
                         // Experimento: desenfoque de la página de atrás durante el zoom (ZoomBlur.swift).
                         .background(ZoomBlur(swipeDown: closesSwipingDown(route)).frame(width: 0, height: 0).accessibilityHidden(true))
                 }
@@ -139,7 +155,8 @@ struct TabStack<Root: View>: View {
     /// playlists y artistas. En las listas no (ahí tirar hacia abajo las actualiza).
     private func closesSwipingDown(_ route: Route) -> Bool {
         switch route {
-        case .collection, .artist: return true
+        case .collection(let c): return !c.plain
+        case .artist: return true
         default: return false
         }
     }

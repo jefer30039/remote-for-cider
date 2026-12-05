@@ -67,6 +67,11 @@ private struct SongMenuModifier: ViewModifier {
     let enabled: Bool
     @State private var addingToPlaylist = false
 
+    /// Iconos del menú del color del texto, como Apple Music (sin esto salen del acento azul de la app).
+    /// El menú de mantener pulsado sigue el aspecto del sistema, no el de la página (un álbum fuerza el
+    /// oscuro), así que el color sale del aspecto de la pantalla y no de `.primary`.
+    private static var iconTint: Color { SongPreviewCard.systemScheme() == .dark ? .white : .black }
+
     func body(content: Content) -> some View {
         Group {
             if !enabled {
@@ -77,10 +82,12 @@ private struct SongMenuModifier: ViewModifier {
                 } preview: {
                     SongPreviewCard(name: name, artist: artist, album: album, artwork: artwork)
                 }
+                .tint(Self.iconTint)
             } else {
                 content.contextMenu {
                     SongMenuItems(type: type, id: id, addToPlaylist: { addingToPlaylist = true })
                 }
+                .tint(Self.iconTint)
             }
         }
         .sheet(isPresented: $addingToPlaylist) {
@@ -129,7 +136,7 @@ struct SongPreviewCard: View {
     }
 
     /// Claro u oscuro según el sistema, aunque la página fuerce el oscuro con `colorScheme`.
-    private static func systemScheme() -> ColorScheme {
+    static func systemScheme() -> ColorScheme {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         return scene?.screen.traitCollection.userInterfaceStyle == .light ? .light : .dark
     }
