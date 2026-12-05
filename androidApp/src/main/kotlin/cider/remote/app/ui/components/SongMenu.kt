@@ -191,15 +191,16 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
         val album = links?.album
         val artist = links?.artist
         HorizontalDivider(color = Apple.colors.separator)
-        // Mientras llega la consulta, con el subtítulo en blanco (un espacio: la fila ya mide lo que medirá).
+        // Con la tarjeta encima (mantener pulsado) los nombres ya están en ella: sin subtítulo (decisión del usuario).
+        // Sin tarjeta (el …), el nombre debajo; mientras llega la consulta, en blanco (la fila ya mide lo que medirá).
         MenuRow(
-            MenuIcons.Album, stringResource(R.string.action_go_to_album), album?.name ?: " ", enabled = album != null,
+            MenuIcons.Album, stringResource(R.string.action_go_to_album), if (header != null) null else album?.name ?: " ", enabled = album != null,
             color = if (album != null) Apple.colors.label else Apple.colors.label.copy(alpha = 0.35f),
         ) {
             album?.let { onDismiss(); it.toRoute()?.let(open) }
         }
         MenuRow(
-            MenuIcons.Artist, stringResource(R.string.action_go_to_artist), artist?.name ?: " ", enabled = artist != null,
+            MenuIcons.Artist, stringResource(R.string.action_go_to_artist), if (header != null) null else artist?.name ?: " ", enabled = artist != null,
             color = if (artist != null) Apple.colors.label else Apple.colors.label.copy(alpha = 0.35f),
         ) {
             artist?.let { onDismiss(); it.toRoute()?.let(open) }
