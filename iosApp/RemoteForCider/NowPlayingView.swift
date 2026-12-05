@@ -102,13 +102,25 @@ struct NowPlayingView: View {
                 }
                 if let hero {
                     // Con portada animada, el vídeo es el fondo de la hoja: opaco desde el principio y en un
-                    // rectángulo redondeado propio dentro de la tarjeta. Deja de verse nítido donde empieza
-                    // la fila del título (en pantallas cortas el título cae dentro del vídeo 3:4).
-                    HeroArtwork(hero: hero, size: size, fadeEnd: titleY - 14)
-                        .modifier(SheetScaled(progress: sheet.progress, shape: sheet.shape, drag: sheet.drag,
-                                              mini: sheet.miniFrame, size: size, hero: true, clip: true))
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
+                    // rectángulo redondeado propio dentro de la tarjeta. Sale de la miniatura del miniplayer
+                    // como el cuadrado del vídeo que coincide con la carátula (`HeroFly`), con la carátula
+                    // fija encima que se funde con el vídeo en el primer 30 %. Deja de verse nítido donde
+                    // empieza la fila del título (en pantallas cortas el título cae dentro del vídeo 3:4).
+                    let squareTop = CGFloat(hero.squareTop ?? 1.0 / 6) * w
+                    ZStack(alignment: .topLeading) {
+                        HeroArtwork(hero: hero, size: size, fadeEnd: titleY - 14)
+                        ZStack {
+                            CoverImage(artwork: track?.artwork, pixels: 120, corner: 0)
+                            CoverImage(artwork: track?.artwork, pixels: 1200, corner: 0, placeholder: false)
+                        }
+                        .frame(width: w, height: w)
+                        .offset(y: squareTop)
+                        .modifier(SheetPiece(progress: sheet.shape, from: 0, to: 0.3, out: true))
+                    }
+                    .modifier(HeroFly(progress: sheet.progress, shape: sheet.shape, drag: sheet.drag,
+                                      from: sheet.miniArt, mini: sheet.miniFrame, size: size, squareTop: squareTop))
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
                 }
 
                 ZStack(alignment: .topLeading) {
@@ -234,18 +246,25 @@ struct NowPlayingView: View {
 
                 // La carátula, en su sitio de la hoja (va con la tarjeta, ya no vuela sola); en pausa se
                 // encoge a 0,78 con un muelle (iOS). Debajo, la de 120 px del miniplayer mientras carga la grande.
-                if hero == nil { ZStack {
-                    CoverImage(artwork: track?.artwork, pixels: 120, corner: 0)
-                    CoverImage(artwork: track?.artwork, pixels: 1200, corner: 0, placeholder: false)
-                }
-                .modifier(ArtPlace(scale: playing || compact ? 1 : 0.78, to: art, corner: compact ? 6 : 10))
-                .animation(.spring(response: 0.5, dampingFraction: 0.72), value: playing)
-                .allowsHitTesting(false)
-                .transition(.opacity) }
                 }
                 .frame(width: w, height: h, alignment: .topLeading)
                 .modifier(SheetScaled(progress: sheet.progress, shape: sheet.shape, drag: sheet.drag,
                                       mini: sheet.miniFrame, size: size, hero: hero != nil))
+
+                // La carátula sale de la miniatura del miniplayer (mismo sitio, tamaño y esquinas) y en el
+                // primer 55 % del recorrido llega a su sitio en la hoja a escala (`ArtFly`; lo pidió el usuario
+                // en Android: Apple la cambia de golpe por la carátula diminuta de la hoja). En pausa se encoge
+                // a 0,78 con un muelle (iOS). Debajo, la de 120 px del miniplayer mientras carga la grande.
+                if hero == nil { ZStack {
+                    CoverImage(artwork: track?.artwork, pixels: 120, corner: 0)
+                    CoverImage(artwork: track?.artwork, pixels: 1200, corner: 0, placeholder: false)
+                }
+                .modifier(ArtFly(progress: sheet.progress, shape: sheet.shape, drag: sheet.drag,
+                                 pause: playing || compact ? 1 : 0.78, to: art, corner: compact ? 6 : 10,
+                                 from: sheet.miniArt, mini: sheet.miniFrame, size: size))
+                .animation(.spring(response: 0.5, dampingFraction: 0.72), value: playing)
+                .allowsHitTesting(false)
+                .transition(.opacity) }
 
                 // El texto y el botón del miniplayer siguen arriba de la tarjeta al principio (y vuelven
                 // enseguida al cerrar), con los colores del miniplayer de verdad.

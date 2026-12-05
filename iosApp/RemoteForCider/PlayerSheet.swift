@@ -418,6 +418,8 @@ struct SheetPiece: ViewModifier, Animatable {
     var progress: Double
     var from: Double
     var to: Double
+    /// Al revés: visible hasta `from` y desvanecida en `to`.
+    var out = false
 
     var animatableData: Double {
         get { progress }
@@ -425,35 +427,120 @@ struct SheetPiece: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        content.opacity(SheetPhase.smooth(progress, from, to))
+        let t = SheetPhase.smooth(progress, from, to)
+        content.opacity(out ? 1 - t : t)
     }
 }
 
-/// La carátula fija en su sitio de la hoja (`to`: la tarjeta grande o la carátula pequeña de la cabecera
-/// de la letra), encogida a `scale` en pausa. Al cambiar de modo vuela de un sitio al otro. Se dibuja a
+/// Lo que tarda la carátula en llegar desde la miniatura del miniplayer a su sitio en la hoja a escala.
+private let flyEnd = 0.55
+
+/// La carátula fija: sale de la miniatura del miniplayer (`from`, mismo sitio, tamaño y esquinas) y en el
+/// primer 55 % del recorrido llega a su sitio en la hoja a escala (`to`, en coordenadas de la hoja: la
+/// tarjeta grande o la carátula pequeña de la cabecera de la letra, encogida a `pause` en pausa); desde ahí
+/// va con la tarjeta. Las esquinas van de las de la miniatura a las de la tarjeta (con las de la carátula
+/// reducidas a escala salía casi cuadrada). Al cambiar de modo vuela de un sitio al otro. Se dibuja a
 /// tamaño final y se escala (barato).
-struct ArtPlace: ViewModifier, Animatable {
-    var scale: Double
+struct ArtFly: ViewModifier, Animatable {
+    var progress: Double
+    var shape: Double
+    var drag: Double
+    var pause: Double
     var to: CGRect
     var corner: CGFloat
+    let from: CGRect
+    let mini: CGRect
+    let size: CGSize
 
-    var animatableData: AnimatablePair<AnimatablePair<Double, CGFloat>, CGRect.AnimatableData> {
-        get { AnimatablePair(AnimatablePair(scale, corner), to.animatableData) }
+    var animatableData: AnimatablePair<SheetMotionData, AnimatablePair<AnimatablePair<Double, CGFloat>, CGRect.AnimatableData>> {
+        get { AnimatablePair(AnimatablePair(AnimatablePair(progress, shape), drag), AnimatablePair(AnimatablePair(pause, corner), to.animatableData)) }
         set {
-            scale = newValue.first.first
-            corner = newValue.first.second
-            to.animatableData = newValue.second
+            progress = newValue.first.first.first
+            shape = newValue.first.first.second
+            drag = newValue.first.second
+            pause = newValue.second.first.first
+            corner = newValue.second.first.second
+            to.animatableData = newValue.second.second
         }
     }
 
     func body(content: Content) -> some View {
-        let side = max(to.width * scale, 1)
-        let k = max(side / max(to.width, 1), 0.001)
+        let g = SheetLayout(progress: progress, shape: shape, drag: drag, mini: mini, size: size, hero: false)
+        let side = max(to.width * pause, 1)
+        let target = CGRect(x: g.origin.x + (to.midX - side / 2) * g.scale,
+                            y: g.origin.y + (to.midY - side / 2) * g.scale,
+                            width: side * g.scale, height: side * g.scale)
+        let start = from == .zero ? target : from
+        let a = CGFloat(min(max(shape / flyEnd, 0), 1))
+        let rect = CGRect(x: start.minX + (target.minX - start.minX) * a,
+                          y: start.minY + (target.minY - start.minY) * a,
+                          width: start.width + (target.width - start.width) * a,
+                          height: start.height + (target.height - start.height) * a)
+        let edge = max(g.cardCorner, corner * g.scale)
+        let radius = MiniPlayer.artCorner + (edge - MiniPlayer.artCorner) * a
+        let k = max(rect.width / max(to.width, 1), 0.001)
         content
             .frame(width: to.width, height: to.width)
-            .clipShape(RoundedRectangle(cornerRadius: corner / k, style: .continuous))
-            .shadow(color: .black.opacity(0.3), radius: 22 / k, y: 10 / k)
+            .clipShape(RoundedRectangle(cornerRadius: radius / k, style: .continuous))
+            .shadow(color: .black.opacity(0.3 * Double(a)), radius: 22 / k, y: 10 / k)
             .scaleEffect(k)
-            .position(x: to.midX, y: to.midY)
+            .position(x: rect.midX, y: rect.midY)
+            .frame(width: size.width, height: size.height)
+    }
+}
+
+/// La portada animada: sale de la miniatura del miniplayer como el cuadrado del vídeo que coincide con la
+/// carátula (`squareTop`); en el primer 55 % del recorrido el recorte crece hasta el vídeo entero (arriba con
+/// smoothstep, abajo a ritmo constante) mientras llega a su sitio en la tarjeta (`SheetLayout`: su propio
+/// rectángulo redondeado con margen). Desde ahí va con la tarjeta.
+struct HeroFly: ViewModifier, Animatable {
+    var progress: Double
+    var shape: Double
+    var drag: Double
+    let from: CGRect
+    let mini: CGRect
+    let size: CGSize
+    /// Borde superior del cuadrado de la carátula dentro del vídeo, en pt de la hoja abierta.
+    let squareTop: CGFloat
+
+    var animatableData: SheetMotionData {
+        get { AnimatablePair(AnimatablePair(progress, shape), drag) }
+        set { progress = newValue.first.first; shape = newValue.first.second; drag = newValue.second }
+    }
+
+    func body(content: Content) -> some View {
+        let g = SheetLayout(progress: progress, shape: shape, drag: drag, mini: mini, size: size, hero: true)
+        let w = size.width, h = size.height
+        let start = from == .zero
+            ? CGRect(x: g.origin.x, y: g.origin.y + squareTop * g.scale, width: w * g.scale, height: w * g.scale)
+            : from
+        let a = CGFloat(min(max(shape / flyEnd, 0), 1))
+        let s0 = start.width / max(w, 1)
+        let k = max(s0 + (g.scale - s0) * a, 0.001)
+        let ease = a * a * (3 - 2 * a)
+        let cropTop = squareTop * (1 - ease)
+        let cropBottom = (squareTop + w) + (h - squareTop - w) * a
+        // El borde de arriba del recorte va de la miniatura a su sitio en la tarjeta.
+        let x = start.minX + (g.origin.x - start.minX) * a
+        let top = start.minY + (g.origin.y - start.minY) * a
+        let radius = MiniPlayer.artCorner + (g.contentCorner - MiniPlayer.artCorner) * a
+        content
+            .frame(width: w, height: h, alignment: .topLeading)
+            .clipShape(CropShape(top: cropTop, bottom: cropBottom, radius: radius / k))
+            .scaleEffect(k, anchor: .topLeading)
+            .offset(x: x, y: top - k * cropTop)
+            .frame(width: w, height: h, alignment: .topLeading)
+    }
+}
+
+/// Rectángulo redondeado de `top` a `bottom` a todo el ancho.
+struct CropShape: Shape {
+    var top: CGFloat
+    var bottom: CGFloat
+    var radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        Path(roundedRect: CGRect(x: rect.minX, y: top, width: rect.width, height: max(bottom - top, 0)),
+             cornerRadius: radius, style: .continuous)
     }
 }
