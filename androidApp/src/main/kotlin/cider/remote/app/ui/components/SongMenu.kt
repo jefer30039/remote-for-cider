@@ -38,6 +38,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -125,6 +126,14 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
     val header: (@Composable () -> Unit)? = preview?.let { p ->
         { SongPreviewCard(p, albumName = p.album ?: links?.album?.name) }
     }
+    // El enlace, el álbum y el artista llegan con una consulta: Compartir, Ir al álbum e Ir al artista están desde el
+    // principio, atenuados y sin nombre, y se rellenan al llegar; si no, el menú crecía de golpe ya abierto (lo vio
+    // el usuario, que propuso esto en vez de esperar). Lo mismo el álbum de la tarjeta.
+    // La valoración también se pide al pulsar (no al aparecer el menú), para que la estrella salga ya bien.
+    val account = AccountGate.access == cider.remote.AccountAccess.Granted
+    val rating by produceState<cider.remote.Rating?>(null, expanded, id, account) {
+        if (expanded && account) value = runCatching { remote.api.account.rating(type, id) }.getOrNull()
+    }
     // Con tarjeta, el ancho de los menús contextuales de iOS (250 pt en las capturas).
     GlassMenu(expanded, onDismiss, width = if (header != null) 250.dp else 292.dp, header = header) {
         if (picking) {
@@ -142,10 +151,6 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
         // Orden de Apple Music en iOS 27 (grabación del usuario, 2026-12-04), con lo que Cider permite (como iOS):
         // fila de arriba Biblioteca · Favorita · Compartir (con el permiso de cuenta; sin él, Reproducir ·
         // Compartir), luego Añadir a una playlist, A continuación / Al final, Ir al álbum / al artista y Sugerir menos.
-        val account = AccountGate.access == cider.remote.AccountAccess.Granted
-        val rating by produceState<cider.remote.Rating?>(null, expanded, id, account) {
-            if (expanded && account) value = runCatching { remote.api.account.rating(type, id) }.getOrNull()
-        }
         fun act(done: Int, block: suspend () -> Unit) {
             onDismiss()
             scope.launch {
@@ -168,7 +173,7 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
             } else {
                 QuickAction(MenuIcons.Play, stringResource(R.string.action_play)) { run { remote.api.playItem(type, id) } }
             }
-            if (url != null) QuickAction(MenuIcons.Share, stringResource(R.string.action_share)) { onDismiss(); shareLink(context, url) }
+            QuickAction(MenuIcons.Share, stringResource(R.string.action_share), enabled = url != null) { url?.let { onDismiss(); shareLink(context, it) } }
         }
         HorizontalDivider(color = Apple.colors.separator)
         MenuRow(MenuIcons.AddToPlaylist, stringResource(R.string.action_add_to_playlist)) {
@@ -185,9 +190,20 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
         }
         val album = links?.album
         val artist = links?.artist
-        if (album != null || artist != null) HorizontalDivider(color = Apple.colors.separator)
-        album?.let { MenuRow(MenuIcons.Album, stringResource(R.string.action_go_to_album), it.name) { onDismiss(); it.toRoute()?.let(open) } }
-        artist?.let { MenuRow(MenuIcons.Artist, stringResource(R.string.action_go_to_artist), it.name) { onDismiss(); it.toRoute()?.let(open) } }
+        HorizontalDivider(color = Apple.colors.separator)
+        // Mientras llega la consulta, con el subtítulo en blanco (un espacio: la fila ya mide lo que medirá).
+        MenuRow(
+            MenuIcons.Album, stringResource(R.string.action_go_to_album), album?.name ?: " ", enabled = album != null,
+            color = if (album != null) Apple.colors.label else Apple.colors.label.copy(alpha = 0.35f),
+        ) {
+            album?.let { onDismiss(); it.toRoute()?.let(open) }
+        }
+        MenuRow(
+            MenuIcons.Artist, stringResource(R.string.action_go_to_artist), artist?.name ?: " ", enabled = artist != null,
+            color = if (artist != null) Apple.colors.label else Apple.colors.label.copy(alpha = 0.35f),
+        ) {
+            artist?.let { onDismiss(); it.toRoute()?.let(open) }
+        }
         if (account) {
             HorizontalDivider(color = Apple.colors.separator)
             val less = rating == cider.remote.Rating.SuggestLess
@@ -239,9 +255,10 @@ fun GlassMenu(
 
 /** Acción rápida: icono y etiqueta debajo (fila de arriba del menú de iOS 27). */
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.QuickAction(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).combinedClickableCompat(onClick = onClick)
+        Modifier.weight(1f).alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(12.dp))
+            .combinedClickableCompat(onClick = if (enabled) onClick else null)
             .semantics { contentDescription = label; role = Role.Button }.padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -361,7 +378,8 @@ private fun SongPreviewCard(p: SongPreview, albumName: String?) {
         Column(Modifier.padding(start = 17.dp)) {
             Text(p.title, style = Apple.type.headline, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
             p.artist?.let { Text(it, style = Apple.type.subhead, color = gray, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            albumName?.let { Text(it, style = Apple.type.footnote, color = gray, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            // Siempre con su renglón: si el álbum llega después, la tarjeta no crece.
+            Text(albumName ?: " ", style = Apple.type.footnote, color = gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
