@@ -9,9 +9,9 @@ let sheetLog = Logger(subsystem: "io.github.jefer30039.remoteforcider", category
 ///
 /// La hoja es un `fullScreenCover` que aparece y desaparece **sin animación del sistema**: la
 /// transición la hace la propia hoja con `progress` (0 = miniplayer, 1 = abierta). **El miniplayer
-/// entero se convierte en el reproductor**: la cápsula de vidrio crece del rectángulo del miniplayer
-/// (`miniFrame`, en coordenadas de la ventana) a la pantalla (`SheetCardGlass`) y, dentro de ella, la
-/// hoja completa crece desde la miniatura (`miniArt`) como una tarjeta redondeada (`SheetCard`). Deslizar hacia abajo baja la hoja entera con el dedo (`drag`: a tamaño completo, nada se
+/// entero se convierte en el reproductor**: la tarjeta crece del rectángulo del miniplayer (`miniFrame`, en
+/// coordenadas de la ventana) a la pantalla (`SheetLayout`): empieza siendo su vidrio, el fondo del
+/// reproductor la llena y su contenido va dentro a escala. Deslizar hacia abajo baja la hoja entera con el dedo (`drag`: a tamaño completo, nada se
 /// funde ni encoge) y, al soltar, se encoge hasta el miniplayer desde donde quedó. El zoom del sistema
 /// (`navigationTransition(.zoom)`) no sirve aquí: desde el accesorio de la barra de pestañas salía
 /// descentrado, al cerrar no volvía al miniplayer y no deja abrir siguiendo al dedo.
@@ -20,7 +20,10 @@ let sheetLog = Logger(subsystem: "io.github.jefer30039.remoteforcider", category
 final class PlayerSheet {
     /// El `fullScreenCover` está puesto (también mientras dura la transición).
     var presented: Bool
+    /// Posición de la tarjeta (su borde de arriba): 0 = miniplayer, 1 = abierta.
     var progress: Double
+    /// Tamaño de la tarjeta y fundidos: igual que `progress` salvo al cerrar, que va con otro muelle.
+    var shape: Double
     /// Miniatura del miniplayer en coordenadas de la ventana.
     var miniArt: CGRect = .zero
     /// La cápsula del miniplayer en coordenadas de la ventana: de ahí sale la tarjeta y ahí vuelve.
@@ -51,6 +54,7 @@ final class PlayerSheet {
     init(open: Bool = false) {
         presented = open
         progress = open ? 1 : 0
+        shape = open ? 1 : 0
         coversMini = open
         settled = open
     }
@@ -72,12 +76,17 @@ final class PlayerSheet {
         if !presented {
             sheetLog.notice("abrir con el dedo: miniatura \(self.miniArt.debugDescription, privacy: .public)")
             progress = 0
+            shape = 0
             opening = false
             pulling = true
             withoutAnimation { presented = true }
         }
         guard pulling else { return }
-        withoutAnimation { progress = min(max(-translation / pullDistance, 0), 1) }
+        let p = min(max(-translation / pullDistance, 0), 1)
+        withoutAnimation {
+            progress = p
+            shape = p
+        }
     }
 
     /// Se soltó el dedo (o el sistema canceló el gesto): se abre del todo o se recoge en el miniplayer.
@@ -86,7 +95,10 @@ final class PlayerSheet {
         pulling = false
         sheetLog.notice("soltar en \(self.progress, privacy: .public) abrir=\(open, privacy: .public)")
         guard open else { return close() }
-        withAnimation(Motion.sheetOpen) { progress = 1 } completion: {
+        withAnimation(Motion.sheetOpen) {
+            progress = 1
+            shape = 1
+        } completion: {
             if self.progress == 1, self.drag == 0, !self.closing { self.settled = true }
         }
     }
@@ -95,6 +107,7 @@ final class PlayerSheet {
         guard !presented else { return }
         sheetLog.notice("abrir: miniatura \(self.miniArt.debugDescription, privacy: .public)")
         progress = 0
+        shape = 0
         opening = true
         withoutAnimation { presented = true }
     }
@@ -108,7 +121,10 @@ final class PlayerSheet {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(17))
             sheetLog.notice("abrir: animación")
-            withAnimation(Motion.sheetOpen) { self.progress = 1 } completion: {
+            withAnimation(Motion.sheetOpen) {
+                self.progress = 1
+                self.shape = 1
+            } completion: {
                 sheetLog.notice("abrir: fin")
                 if self.progress == 1, self.drag == 0, !self.closing { self.settled = true }
             }
@@ -121,8 +137,9 @@ final class PlayerSheet {
         guard presented, !closing else { return }
         sheetLog.notice("cerrar desde \(self.progress, privacy: .public)")
         closing = true
-        collapsing = progress > 0.9
+        collapsing = shape > 0.9
         settled = false
+        withAnimation(Motion.sheetCloseSize) { shape = 0 }
         withAnimation(animation) {
             progress = 0
             drag = 0
@@ -144,6 +161,7 @@ final class PlayerSheet {
         guard presented, !closing else { return }
         withAnimation(Motion.sheetSettle) {
             progress = 1
+            shape = 1
             drag = 0
         } completion: {
             if self.progress == 1, self.drag == 0, !self.closing { self.settled = true }
@@ -218,64 +236,44 @@ final class BarDrag {
     }
 }
 
-/// Dónde está la cápsula de vidrio en un punto de la transición: sus cuatro bordes van linealmente del
-/// miniplayer (`mini`) a la pantalla entera, bajada lo que marque el dedo (`drag`).
-struct SheetCardGeometry {
-    let rect: CGRect
-    let corner: CGFloat
+/// Dónde está cada capa de la hoja en un punto de la transición (medido en Apple Music para iOS 27; ver
+/// `~/cider-remote-encargos/animacion-reproductor-apple-music-ios/LEEME.md`).
+///
+/// - **Tarjeta** (`card`): sus bordes van del miniplayer (`mini`) a la pantalla. El de arriba sigue a
+///   `progress` (al cerrar se pasa un poco del miniplayer y vuelve) y el tamaño a `shape` (sin rebote).
+///   Empieza siendo el vidrio del miniplayer y el fondo del reproductor la llena entera.
+/// - **Contenido** (carátula, textos, controles): la hoja a escala **alto de la tarjeta / alto de la
+///   pantalla**, pegada arriba a la izquierda. A la derecha queda tarjeta sin contenido, que se cierra sola.
+/// - **Portada animada** (`hero`): el vídeo a escala es opaco y va en un rectángulo redondeado propio,
+///   metido en la tarjeta con un margen de ~10 pt que se cierra en la segunda mitad (Apple, fotogramas
+///   90–95 de su vídeo; lo midió la sesión de Android).
+struct SheetLayout {
+    let card: CGRect
+    let cardCorner: CGFloat
+    let scale: CGFloat
+    let origin: CGPoint
+    let contentCorner: CGFloat
 
-    init(progress: Double, drag: Double, mini: CGRect, size: CGSize) {
-        // El muelle de cerrar se pasa un poco del miniplayer: se deja, es el rebote de Apple.
-        let p = CGFloat(min(max(progress, -0.08), 1.02))
-        let start = mini == .zero ? Self.fallback(size) : mini
-        rect = Self.mix(start, CGRect(x: 0, y: CGFloat(drag), width: size.width, height: size.height), p)
+    init(progress: Double, shape: Double, drag: Double, mini: CGRect, size: CGSize, hero: Bool) {
+        let start = mini == .zero
+            ? CGRect(x: size.width * 0.2, y: size.height - 110, width: size.width * 0.6, height: 50)
+            : mini
+        let p = CGFloat(min(max(progress, -0.3), 1.05))
+        let k = CGFloat(min(max(shape, 0), 1))
+        let top = start.minY + (CGFloat(drag) - start.minY) * p
+        let width = start.width + (size.width - start.width) * k
+        let height = start.height + (size.height - start.height) * k
+        card = CGRect(x: start.minX * (1 - k), y: top, width: max(width, 1), height: max(height, 1))
         // Esquinas: las de la cápsula → las de la pantalla; abierta del todo, ninguna (las pone el
         // teléfono), salvo mientras baja con el dedo.
-        corner = Self.corner(from: start.height / 2, p: p, drag: CGFloat(drag))
-    }
-
-    static func fallback(_ size: CGSize) -> CGRect {
-        CGRect(x: size.width * 0.2, y: size.height - 110, width: size.width * 0.6, height: 50)
-    }
-
-    static func mix(_ a: CGRect, _ b: CGRect, _ p: CGFloat) -> CGRect {
-        let x0 = a.minX + (b.minX - a.minX) * p
-        let y0 = a.minY + (b.minY - a.minY) * p
-        let x1 = a.maxX + (b.maxX - a.maxX) * p
-        let y1 = a.maxY + (b.maxY - a.maxY) * p
-        return CGRect(x: x0, y: y0, width: max(x1 - x0, 1), height: max(y1 - y0, 1))
-    }
-
-    static func corner(from start: CGFloat, p: CGFloat, drag: CGFloat) -> CGFloat {
-        let q = min(max(p, 0), 1)
         let screen = NowPlayingView.M.screenCorner
-        let flying = start + (screen - start) * q
-        let open = CGFloat(SheetPhase.smooth(Double(q), 0.85, 1))
-        return max(flying * (1 - open), min(drag * 0.8, screen))
-    }
-}
-
-/// Dónde está la hoja (la tarjeta del reproductor) dentro de la cápsula: sus bordes van linealmente de
-/// **la miniatura del miniplayer** a la pantalla entera. Se dibuja a escala **ancho de la tarjeta / ancho
-/// de la pantalla**, pegada arriba, y la tarjeta la recorta por abajo con sus esquinas redondeadas: al
-/// principio es casi cuadrada (lo de arriba de la hoja, como una miniatura) y va ganando alto. Medido en
-/// Apple Music (fotogramas 91 y 92 del vídeo del usuario: bordes a 66/246 × 510/872 pt y a 45/301 × 348/880).
-struct SheetContentGeometry {
-    let rect: CGRect
-    let scale: CGFloat
-    let corner: CGFloat
-
-    init(progress: Double, drag: Double, art: CGRect, mini: CGRect, size: CGSize) {
-        let p = CGFloat(min(max(progress, -0.08), 1.02))
-        var start = art
-        if start == .zero {
-            let m = mini == .zero ? SheetCardGeometry.fallback(size) : mini
-            start = CGRect(x: m.minX + 16, y: m.midY - 15, width: 30, height: 30)
-        }
-        rect = SheetCardGeometry.mix(start, CGRect(x: 0, y: CGFloat(drag), width: size.width, height: size.height), p)
-        scale = max(rect.width / max(size.width, 1), 0.01)
-        // Esquinas: las de la miniatura (6 pt) → las de la pantalla.
-        corner = SheetCardGeometry.corner(from: 6, p: p, drag: CGFloat(drag))
+        let flying = start.height / 2 + (screen - start.height / 2) * k
+        let open = CGFloat(SheetPhase.smooth(Double(k), 0.85, 1))
+        cardCorner = max(flying * (1 - open), min(CGFloat(drag) * 0.8, screen))
+        let margin = hero ? 10 * (1 - CGFloat(SheetPhase.smooth(Double(k), 0.4, 1))) : 0
+        scale = max((card.height - 2 * margin) / max(size.height, 1), 0.01)
+        origin = CGPoint(x: card.minX + margin, y: card.minY + margin)
+        contentCorner = max(cardCorner - margin, 0)
     }
 }
 
@@ -287,62 +285,101 @@ enum SheetPhase {
     }
 }
 
-/// La hoja entera como tarjeta que crece desde la miniatura del miniplayer: a escala, pegada arriba y
-/// recortada con esquinas redondeadas. Solo cambian el recorte y la transformación (la hoja se dibuja a su
-/// tamaño de siempre).
-struct SheetCard: ViewModifier, Animatable {
+/// Los tres valores que mueven la transición (posición, tamaño y arrastre), para los modificadores.
+typealias SheetMotionData = AnimatablePair<AnimatablePair<Double, Double>, Double>
+
+/// Rectángulo redondeado en una posición dada (en las coordenadas de la vista que recorta).
+struct CardShape: Shape {
+    var rect: CGRect
+    var corner: CGFloat
+
+    func path(in _: CGRect) -> Path {
+        Path(roundedRect: rect, cornerRadius: corner, style: .continuous)
+    }
+}
+
+/// El contenido de la hoja (o el vídeo de la portada animada, `clip`) a escala dentro de la tarjeta.
+struct SheetScaled: ViewModifier, Animatable {
     var progress: Double
+    var shape: Double
     var drag: Double
-    let art: CGRect
     let mini: CGRect
     let size: CGSize
+    let hero: Bool
+    var clip = false
 
-    var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(progress, drag) }
-        set { progress = newValue.first; drag = newValue.second }
+    var animatableData: SheetMotionData {
+        get { AnimatablePair(AnimatablePair(progress, shape), drag) }
+        set { progress = newValue.first.first; shape = newValue.first.second; drag = newValue.second }
     }
 
     /// `-demoLogFrames YES`: anota cada fotograma de la transición (para ver en CI si va fluida).
     private static let logFrames = UserDefaults.standard.bool(forKey: "demoLogFrames")
 
-    private static func logFrame(_ p: Double) {
-        if logFrames, p > 0, p < 1 { sheetLog.notice("fotograma \(p, privacy: .public)") }
+    private static func logFrame(_ progress: Double, _ shape: Double) {
+        if logFrames, shape > 0, shape < 1 {
+            sheetLog.notice("fotograma \(progress, privacy: .public) \(shape, privacy: .public)")
+        }
     }
 
     func body(content: Content) -> some View {
-        let _ = Self.logFrame(progress)
-        let g = SheetContentGeometry(progress: progress, drag: drag, art: art, mini: mini, size: size)
+        let g = SheetLayout(progress: progress, shape: shape, drag: drag, mini: mini, size: size, hero: hero)
+        // Una sola capa anota (la del contenido), para no contar cada fotograma dos veces.
+        let _ = clip ? () : Self.logFrame(progress, shape)
         content
-            // Lo que cabe en la tarjeta a esa escala: todo el ancho y, de alto, lo de arriba.
-            .frame(width: size.width, height: min(g.rect.height / g.scale, size.height), alignment: .topLeading)
-            .clipShape(RoundedRectangle(cornerRadius: g.corner / g.scale, style: .continuous))
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: clip ? g.contentCorner / g.scale : 0, style: .continuous))
             .scaleEffect(g.scale, anchor: .topLeading)
-            .offset(x: g.rect.minX, y: g.rect.minY)
+            .offset(x: g.origin.x, y: g.origin.y)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 }
 
-/// El fondo de la tarjeta mientras vuela: el vidrio del miniplayer, que crece con ella. La hoja lo tapa
-/// según se va volviendo opaca; abierta del todo ya no está.
-struct SheetCardGlass: ViewModifier, Animatable {
+/// El fondo del reproductor (campo de color) llenando la tarjeta: se dibuja a pantalla completa y la
+/// tarjeta lo recorta (así no hay que redibujarlo a otro tamaño en cada fotograma).
+struct SheetBackdrop: ViewModifier, Animatable {
     var progress: Double
+    var shape: Double
     var drag: Double
     let mini: CGRect
     let size: CGSize
 
-    var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(progress, drag) }
-        set { progress = newValue.first; drag = newValue.second }
+    var animatableData: SheetMotionData {
+        get { AnimatablePair(AnimatablePair(progress, shape), drag) }
+        set { progress = newValue.first.first; shape = newValue.first.second; drag = newValue.second }
     }
 
     func body(content: Content) -> some View {
-        let g = SheetCardGeometry(progress: progress, drag: drag, mini: mini, size: size)
-        let shown = min(SheetPhase.smooth(progress, 0, 0.08), 1 - SheetPhase.smooth(progress, 0.92, 1))
+        let g = SheetLayout(progress: progress, shape: shape, drag: drag, mini: mini, size: size, hero: false)
         content
-            .frame(width: g.rect.width, height: g.rect.height)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: max(g.corner, 0.1), style: .continuous))
+            .frame(width: size.width, height: size.height)
+            .offset(y: drag)
+            .clipShape(CardShape(rect: g.card, corner: g.cardCorner))
+    }
+}
+
+/// La tarjeta mientras vuela: el vidrio del miniplayer, que crece con ella. El fondo del reproductor lo
+/// tapa según se va volviendo opaco; abierta del todo ya no está.
+struct SheetCardGlass: ViewModifier, Animatable {
+    var progress: Double
+    var shape: Double
+    var drag: Double
+    let mini: CGRect
+    let size: CGSize
+
+    var animatableData: SheetMotionData {
+        get { AnimatablePair(AnimatablePair(progress, shape), drag) }
+        set { progress = newValue.first.first; shape = newValue.first.second; drag = newValue.second }
+    }
+
+    func body(content: Content) -> some View {
+        let g = SheetLayout(progress: progress, shape: shape, drag: drag, mini: mini, size: size, hero: false)
+        let shown = min(SheetPhase.smooth(shape, 0, 0.04), 1 - SheetPhase.smooth(shape, 0.94, 1))
+        content
+            .frame(width: g.card.width, height: g.card.height)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: max(g.cardCorner, 0.1), style: .continuous))
             .opacity(shown)
-            .offset(x: g.rect.minX, y: g.rect.minY)
+            .offset(x: g.card.minX, y: g.card.minY)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .allowsHitTesting(false)
     }
@@ -352,23 +389,24 @@ struct SheetCardGlass: ViewModifier, Animatable {
 /// repartidos al ancho de la tarjeta. Visible de 0 a `from` y desvanecido en `to`.
 struct SheetMiniEcho: ViewModifier, Animatable {
     var progress: Double
+    var shape: Double
     var drag: Double
     let mini: CGRect
     let size: CGSize
     var from: Double
     var to: Double
 
-    var animatableData: AnimatablePair<Double, Double> {
-        get { AnimatablePair(progress, drag) }
-        set { progress = newValue.first; drag = newValue.second }
+    var animatableData: SheetMotionData {
+        get { AnimatablePair(AnimatablePair(progress, shape), drag) }
+        set { progress = newValue.first.first; shape = newValue.first.second; drag = newValue.second }
     }
 
     func body(content: Content) -> some View {
-        let g = SheetCardGeometry(progress: progress, drag: drag, mini: mini, size: size)
+        let g = SheetLayout(progress: progress, shape: shape, drag: drag, mini: mini, size: size, hero: false)
         content
-            .frame(width: g.rect.width, height: mini == .zero ? 50 : mini.height)
-            .opacity(1 - SheetPhase.smooth(progress, from, to))
-            .offset(x: g.rect.minX, y: g.rect.minY)
+            .frame(width: g.card.width, height: mini == .zero ? 50 : mini.height)
+            .opacity(1 - SheetPhase.smooth(shape, from, to))
+            .offset(x: g.card.minX, y: g.card.minY)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .allowsHitTesting(false)
     }

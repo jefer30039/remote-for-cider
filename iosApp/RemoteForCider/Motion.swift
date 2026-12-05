@@ -12,7 +12,12 @@ enum Motion {
     /// pequeño (se pasa unos 12 pt del miniplayer y vuelve). `sheetSettle`: volver arriba tras un
     /// arrastre que no llega a cerrar.
     static let sheetOpen = Animation.spring(response: 0.31, dampingFraction: 1)
-    static let sheetClose = Animation.spring(response: 0.3, dampingFraction: 0.85)
+    /// Al cerrar, la posición (borde de arriba) y el tamaño van con muelles distintos (medido fotograma a
+    /// fotograma por la sesión de Android en el vídeo del usuario): el borde de arriba se pasa ~8 pt del
+    /// miniplayer y vuelve; el tamaño baja sin rebote y más tarde, así la cápsula llega aún grande y se
+    /// encoge mientras rebota. Con una sola curva quedaba rígido.
+    static let sheetClose = Animation.spring(response: 0.3, dampingFraction: 0.8)
+    static let sheetCloseSize = Animation.spring(response: 0.31, dampingFraction: 1)
     static let sheetSettle = Animation.spring(response: 0.4, dampingFraction: 0.86)
 
     /// Avisos flotantes (biblioteca/favoritos, actualización): entran con un muelle corto de poco rebote
