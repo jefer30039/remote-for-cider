@@ -178,6 +178,8 @@ internal fun MorphMenu(
     val safe = androidx.compose.foundation.layout.WindowInsets.safeDrawing
     val insets = safe.getTop(density) to safe.getBottom(density)
     val edge = with(density) { 10.dp.roundToPx() }
+    val cardTop = with(density) { 14.dp.roundToPx() }
+    val cardBottom = with(density) { 22.dp.roundToPx() }
 
     Popup(
         popupPositionProvider = TopLeftOfWindow,
@@ -188,7 +190,10 @@ internal fun MorphMenu(
             Modifier.fillMaxSize().onGloballyPositioned {
                 root = it.positionOnScreen()
                 val x = root.x.roundToInt(); val y = root.y.roundToInt()
-                morph.screen = IntRect(x + edge, y + insets.first + edge, x + it.size.width - edge, y + it.size.height - insets.second - edge)
+                // Con tarjeta (capturas de iOS): arriba, ~14 dp bajo la barra de estado; abajo, ~22 dp sobre la de gestos.
+                val top = if (header != null) cardTop else edge
+                val bottom = if (header != null) cardBottom else edge
+                morph.screen = IntRect(x + edge, y + insets.first + top, x + it.size.width - edge, y + it.size.height - insets.second - bottom)
             }.drawWithContent { drawContent(); if (!drawn) drawn = true },
         ) {
             // Tocar fuera cierra (igual que elegir una fila). Los menús de botón no oscurecen nada (iOS); el de
@@ -203,7 +208,7 @@ internal fun MorphMenu(
                 val gapPx = with(density) { HeaderGap.roundToPx() }
                 Box(
                     Modifier
-                        .onSizeChanged { val h = it.height + gapPx; if (morph.head != h) morph.head = h }
+                        .onSizeChanged { val h = it.height + gapPx; if (morph.head != h) morph.head = h; if (morph.headW != it.width) morph.headW = it.width }
                         // Siempre encima del panel tal como está en este fotograma: sale de la fila con él y vuelve a ella.
                         .offset {
                             val r = morph.rect(anchor, this, lite)
@@ -316,8 +321,8 @@ internal fun MorphMenu(
     }
 }
 
-/** Separación entre la tarjeta de la canción y el panel. */
-private val HeaderGap = 10.dp
+/** Separación entre la tarjeta de la canción y el panel (21 pt en las capturas de iOS). */
+private val HeaderGap = 21.dp
 
 private object TopLeftOfWindow : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset.Zero
@@ -355,6 +360,8 @@ private class MorphState {
      * de la fila si cabe; sin caída. Nulo en los menús de botón.
      */
     var row by mutableStateOf<Rect?>(null)
+    /** Ancho de la tarjeta (px): en modo tarjeta lo centrado es la tarjeta y el panel se alinea a su izquierda. */
+    var headW by mutableIntStateOf(0)
 
     /** Las filas atienden toques: solo con el menú abierto o casi. */
     val interactive: Boolean get() = opening && g.value > 0.6f
@@ -432,7 +439,10 @@ private class MorphState {
         val pw = panel.width; val ph = panel.height
         val s = screen
         row?.let { r ->
-            val left = if (s.width > 0) ((s.left + s.right) / 2f - pw / 2f).roundToInt() else (r.center.x - pw / 2f).roundToInt()
+            // Capturas del usuario (2026-12-04): la tarjeta va centrada a lo ancho y el panel empieza en su borde izquierdo.
+            val w = if (headW > 0) headW else pw
+            var left = if (s.width > 0) ((s.left + s.right) / 2f - w / 2f).roundToInt() else (r.center.x - w / 2f).roundToInt()
+            if (s.width > 0) left = left.coerceIn(s.left, maxOf(s.left, s.right - maxOf(pw, w)))
             val total = ph + head
             var top = r.top.roundToInt()
             if (s.height > 0) { if (top + total > s.bottom) top = s.bottom - total; top = maxOf(s.top, top) }

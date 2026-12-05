@@ -125,7 +125,8 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
     val header: (@Composable () -> Unit)? = preview?.let { p ->
         { SongPreviewCard(p, albumName = p.album ?: links?.album?.name) }
     }
-    GlassMenu(expanded, onDismiss, header = header) {
+    // Con tarjeta, el ancho de los menús contextuales de iOS (250 pt en las capturas).
+    GlassMenu(expanded, onDismiss, width = if (header != null) 250.dp else 292.dp, header = header) {
         if (picking) {
             PlaylistPicker(playlists, onBack = { picking = false }, onNew = { onDismiss(); creating = true }) { playlist ->
                 run {
