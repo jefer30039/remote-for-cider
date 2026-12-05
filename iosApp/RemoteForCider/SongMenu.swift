@@ -50,7 +50,7 @@ private struct SongMenuModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         Group {
-            if !enabled {
+            if !enabled || RowLab.variant == 7 {
                 content
             } else if artwork != nil || artist != nil {
                 content.contextMenu {

@@ -15,6 +15,9 @@ on:
         description: Generar el .ipa (shared en release, ~15 min más). Sin él, shared va en debug, que basta para el simulador.
         type: boolean
         default: false
+      flow:
+        description: Solo este recorrido de DemoFlows (p. ej. testSongGestures); se saltan las capturas y los demás recorridos.
+        default: ''
 
 permissions:
   contents: read
@@ -221,6 +224,7 @@ jobs:
 
       # Primero las capturas (artefacto pequeño, listo enseguida) y luego los recorridos con vídeo.
       - name: Simulator screenshots (demo Cider)
+        if: ${{ !inputs.flow }}
         env:
           DEMO_FIXTURES_KEY: ${{ secrets.DEMO_FIXTURES_KEY }}
           DEMO_PART: capturas
@@ -247,6 +251,7 @@ jobs:
         env:
           DEMO_FIXTURES_KEY: ${{ secrets.DEMO_FIXTURES_KEY }}
           DEMO_PART: recorridos
+          DEMO_FLOW: ${{ inputs.flow }}
         run: |
           if [ -z "$DEMO_FIXTURES_KEY" ]; then exit 0; fi
           iosApp/ci/demo.sh build/dd-sim/Build/Products/Debug-iphonesimulator/RemoteForCider.app build/demo \

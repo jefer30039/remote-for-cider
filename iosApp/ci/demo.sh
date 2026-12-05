@@ -7,6 +7,7 @@ set -euo pipefail
 APP=$1
 OUT=$2
 XCTESTRUN=${3:-}
+# DEMO_FLOW=testX: de los recorridos, solo ese.
 # DEMO_PART=capturas (solo las capturas y vídeos de arranque), recorridos (solo DemoFlows) o todo.
 PART=${DEMO_PART:-todo}
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -243,7 +244,7 @@ if [ -n "$XCTESTRUN" ] && [ "$PART" != capturas ]; then
   RECORDER=$!
   xcrun simctl terminate "$UDID" "$BID" 2>/dev/null || true
   TEST_RUNNER_DEMO_OUT="$(cd "$OUT" && pwd)" xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$UDID" \
-    -only-testing:RemoteForCiderUITests/DemoFlows > "$OUT/recorridos.xcodebuild.log" 2>&1 \
+    -only-testing:"RemoteForCiderUITests/DemoFlows${DEMO_FLOW:+/$DEMO_FLOW}" > "$OUT/recorridos.xcodebuild.log" 2>&1 \
     || echo "Algún recorrido falló (ver recorridos.xcodebuild.log)"
   grep -E "Test Case .*(passed|failed)" "$OUT/recorridos.xcodebuild.log" || true
   touch "$FLOW/done"
