@@ -463,6 +463,17 @@ struct SheetPiece: ViewModifier, Animatable {
 /// Lo que tarda la carátula en llegar desde la miniatura del miniplayer a su sitio en la hoja a escala.
 private let flyEnd = 0.55
 
+/// `false` = recorrido de Apple Music: la carátula o el vídeo van desde el primer fotograma en su sitio de
+/// la hoja a escala, pegados arriba a la izquierda de la tarjeta y con el texto del miniplayer encima (la
+/// miniatura desaparece). Medido en el vídeo del usuario del 2026-12-05 (Apple y la nuestra seguidas).
+/// `true` = la carátula sale de la miniatura (variante B, como Android).
+private let artFromThumbnail = false
+
+/// Avance del vuelo desde la miniatura (1 = ya en su sitio de la hoja).
+private func flight(_ shape: Double) -> CGFloat {
+    artFromThumbnail ? CGFloat(min(max(shape / flyEnd, 0), 1)) : 1
+}
+
 /// La carátula fija: sale de la miniatura del miniplayer (`from`, mismo sitio, tamaño y esquinas) y en el
 /// primer 55 % del recorrido llega a su sitio en la hoja a escala (`to`, en coordenadas de la hoja: la
 /// tarjeta grande o la carátula pequeña de la cabecera de la letra, encogida a `pause` en pausa); desde ahí
@@ -499,7 +510,7 @@ struct ArtFly: ViewModifier, Animatable {
                             y: g.origin.y + (to.midY - side / 2) * g.scale,
                             width: side * g.scale, height: side * g.scale)
         let start = from == .zero ? target : from
-        let a = CGFloat(min(max(shape / flyEnd, 0), 1))
+        let a = flight(shape)
         let rect = CGRect(x: start.minX + (target.minX - start.minX) * a,
                           y: start.minY + (target.minY - start.minY) * a,
                           width: start.width + (target.width - start.width) * a,
@@ -542,7 +553,7 @@ struct HeroFly: ViewModifier, Animatable {
         let start = from == .zero
             ? CGRect(x: g.origin.x, y: g.origin.y + squareTop * g.scale, width: w * g.scale, height: w * g.scale)
             : from
-        let a = CGFloat(min(max(shape / flyEnd, 0), 1))
+        let a = flight(shape)
         let s0 = start.width / max(w, 1)
         let k = max(s0 + (g.scale - s0) * a, 0.001)
         let ease = a * a * (3 - 2 * a)
