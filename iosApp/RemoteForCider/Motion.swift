@@ -25,8 +25,9 @@ enum Motion {
     /// 0,88 · 0,85 · 0,81 · 0,70 · 0,58 · 0,51 · 0,43 · 0,39 · 0,29: muelle crítico de respuesta 0,4 desde
     /// quieto.
     static let sheetOpenSpring = Spring(response: 0.31, dampingRatio: 1)
-    static let sheetCloseSpring = Spring(response: 0.35, dampingRatio: 0.9)
-    static let sheetCloseSize = Animation.spring(response: 0.4, dampingFraction: 1)
+    static let sheetCloseResponse = 0.35
+    static let sheetCloseDamping = 0.9
+    static let sheetCloseSizeResponse = 0.4
     static let sheetSettleSpring = Spring(response: 0.4, dampingRatio: 0.86)
 
     /// Avisos flotantes (biblioteca/favoritos, actualización): entran con un muelle corto de poco rebote

@@ -1,5 +1,6 @@
 import OSLog
 import SwiftUI
+import UIKit
 
 /// Registro de la transición (`log show --predicate 'category == "hoja"'`).
 let sheetLog = Logger(subsystem: "io.github.jefer30039.remoteforcider", category: "hoja")
@@ -148,32 +149,39 @@ final class PlayerSheet {
         closing = true
         collapsing = shape > 0.9
         settled = false
-        // Borde de arriba = miniTop · (1 − progress) + drag: con los dos en el mismo muelle va en línea
-        // recta de donde está al miniplayer, y la velocidad normalizada es la del dedo sobre lo que falta.
+        // Borde de arriba = miniTop · (1 − progress) + drag. Se mueve fotograma a fotograma con muelles
+        // calculados aquí (no con `withAnimation`): con dos `withAnimation` seguidos sobre los mismos
+        // modificadores SwiftUI no respetaba las curvas (el tamaño caía antes que la posición, al revés que en
+        // Apple Music; visto en el registro del simulador y en el vídeo del usuario).
         let minY = Self.miniTop(miniFrame)
-        let top = minY * (1 - CGFloat(progress)) + drag
-        let left = minY - top
-        let v = left > 4 ? min(max(Double(velocity / left), 0), 40) : 0
-        var pending = 2
-        let done = {
-            pending -= 1
-            guard pending == 0 else { return }
-            sheetLog.notice("cerrar: fin")
-            self.closing = false
-            self.collapsing = false
-            if self.progress == 0 {
+        let p0 = progress, d0 = drag, k0 = shape
+        let left = minY * CGFloat(p0) - d0  // lo que le falta al borde de arriba hasta el miniplayer
+        let v0 = left > 4 ? min(max(Double(velocity / left), 0), 40) : 0
+        ticker.run { [weak self] t in
+            guard let self else { return true }
+            let f = SheetSpring.remaining(t, response: Motion.sheetCloseResponse, damping: Motion.sheetCloseDamping, velocity: v0)
+            let g = SheetSpring.remaining(t, response: Motion.sheetCloseSizeResponse, damping: 1, velocity: 0)
+            let finished = t > 0.2 && abs(f) < 0.002 && g < 0.002
+            self.withoutAnimation {
+                self.progress = finished ? 0 : p0 * f
+                self.drag = finished ? 0 : d0 * CGFloat(f)
+                self.shape = finished ? 0 : k0 * g
+            }
+            if finished {
+                sheetLog.notice("cerrar: fin")
+                self.closing = false
+                self.collapsing = false
                 self.withoutAnimation {
                     self.coversMini = false
                     self.presented = false
                 }
             }
+            return finished
         }
-        withAnimation(Motion.sheetCloseSize) { shape = 0 } completion: { done() }
-        withAnimation(.interpolatingSpring(Motion.sheetCloseSpring, initialVelocity: v)) {
-            progress = 0
-            drag = 0
-        } completion: { done() }
     }
+
+    /// Mueve la hoja en cada fotograma de la pantalla (cierre).
+    @ObservationIgnored private let ticker = FrameTicker()
 
     /// Borde de arriba del miniplayer (el mismo valor que usa `SheetLayout` si aún no se ha medido).
     static func miniTop(_ mini: CGRect) -> CGFloat {
@@ -581,5 +589,46 @@ struct CropShape: Shape {
     func path(in rect: CGRect) -> Path {
         Path(roundedRect: CGRect(x: rect.minX, y: top, width: rect.width, height: max(bottom - top, 0)),
              cornerRadius: radius, style: .continuous)
+    }
+}
+
+/// Muelle amortiguado calculado a mano: fracción que falta por recorrer a los `t` s (1 → 0; negativa si se
+/// pasa). `velocity`: velocidad inicial hacia el destino, en recorridos por segundo.
+enum SheetSpring {
+    static func remaining(_ t: Double, response: Double, damping z: Double, velocity v0: Double) -> Double {
+        let w = 2 * Double.pi / response
+        if z >= 1 { return (1 + (w - v0) * t) * exp(-w * t) }
+        let wd = w * (1 - z * z).squareRoot()
+        return exp(-z * w * t) * (cos(wd * t) + (z * w - v0) / wd * sin(wd * t))
+    }
+}
+
+/// Llama a un bloque en cada fotograma de la pantalla con el tiempo desde que empezó, hasta que devuelve
+/// `true`.
+final class FrameTicker: NSObject {
+    private var link: CADisplayLink?
+    private var start: CFTimeInterval = 0
+    private var step: ((Double) -> Bool)?
+
+    func run(_ step: @escaping (Double) -> Bool) {
+        stop()
+        self.step = step
+        start = CACurrentMediaTime()
+        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+        step = nil
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        // Se calcula para cuando el fotograma salga a pantalla, no para cuando se prepara.
+        let t = max(link.targetTimestamp - start, 0)
+        if step?(t) ?? true { stop() }
     }
 }
