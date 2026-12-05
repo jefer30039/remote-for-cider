@@ -151,6 +151,7 @@ struct CollectionView: View {
                     header(width: geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing, top: geo.safeAreaInsets.top, tall: tall, bg: bg, secondary: secondary)
                     trackList(secondary: secondary)
                     footer(secondary: secondary)
+                    completeAlbumRow()
                     if let shelves = extras?.shelves, !shelves.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(shelves.enumerated()), id: \.offset) { i, shelf in
@@ -303,17 +304,6 @@ struct CollectionView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
                 .padding(.bottom, 22)
-
-            if let fullId = fullAlbumId {
-                Button {
-                    openRoute(.collection(CollectionRoute(kind: "albums", id: fullId, title: route.title, subtitle: route.subtitle, artwork: route.artwork)))
-                } label: {
-                    Label("Show Complete Album", systemImage: "square.stack")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .padding(.bottom, 10)
-            }
         }
     }
 
@@ -459,6 +449,33 @@ struct CollectionView: View {
             .padding(.horizontal, 20)
             .padding(.top, 24)
             .padding(.bottom, 24)
+        }
+    }
+
+    /// "Ver álbum completo", bajo el pie y antes de las estanterías, como Apple Music (captura del usuario
+    /// en su iPhone 11, 2026-12-04; antes iba en la cabecera, con icono y en seminegrita): línea fina de
+    /// margen a margen y el texto a 17 pt en blanco, sin icono. Medido a 2 px/pt: de la línea a lo alto de
+    /// las mayúsculas, 20,5 pt; de la línea base al final de la sección, 30 pt (fila de 62,5 pt); del
+    /// pie a la línea, 29,5 pt desde su última línea base. Se toca en toda la fila.
+    @ViewBuilder
+    private func completeAlbumRow() -> some View {
+        if let fullId = fullAlbumId {
+            Button {
+                openRoute(.collection(CollectionRoute(kind: "albums", id: fullId, title: route.title, subtitle: route.subtitle, artwork: route.artwork)))
+            } label: {
+                Text("Show Complete Album")
+                    .font(.system(size: 17))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 16)
+                    .padding(.bottom, 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5) }
+            .padding(.horizontal, 20)
+            .padding(.top, 1)
+            .accessibilityIdentifier("completeAlbum")
         }
     }
 
