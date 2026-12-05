@@ -9,9 +9,9 @@ let sheetLog = Logger(subsystem: "io.github.jefer30039.remoteforcider", category
 ///
 /// La hoja es un `fullScreenCover` que aparece y desaparece **sin animación del sistema**: la
 /// transición la hace la propia hoja con `progress` (0 = miniplayer, 1 = abierta). **El miniplayer
-/// entero se convierte en el reproductor**: una tarjeta crece del rectángulo del miniplayer
-/// (`miniFrame`, en coordenadas de la ventana) a la pantalla y lleva dentro la hoja completa a escala
-/// (`SheetCard`). Deslizar hacia abajo baja la hoja entera con el dedo (`drag`: a tamaño completo, nada se
+/// entero se convierte en el reproductor**: la cápsula de vidrio crece del rectángulo del miniplayer
+/// (`miniFrame`, en coordenadas de la ventana) a la pantalla (`SheetCardGlass`) y, dentro de ella, la
+/// hoja completa crece desde la miniatura (`miniArt`) como una tarjeta redondeada (`SheetCard`). Deslizar hacia abajo baja la hoja entera con el dedo (`drag`: a tamaño completo, nada se
 /// funde ni encoge) y, al soltar, se encoge hasta el miniplayer desde donde quedó. El zoom del sistema
 /// (`navigationTransition(.zoom)`) no sirve aquí: desde el accesorio de la barra de pestañas salía
 /// descentrado, al cerrar no volvía al miniplayer y no deja abrir siguiendo al dedo.
@@ -218,36 +218,64 @@ final class BarDrag {
     }
 }
 
-/// Dónde está la tarjeta en un punto de la transición.
-///
-/// Sus cuatro bordes van linealmente del miniplayer (`mini`) a la pantalla entera, bajada lo que marque
-/// el dedo (`drag`). La hoja se dibuja dentro a escala uniforme **alto de la tarjeta / alto de la
-/// pantalla**, pegada arriba a la izquierda: como la tarjeta es más ancha que la hoja a esa escala, a la
-/// derecha queda una franja de tarjeta sin contenido que se cierra al llegar a 1 (medido en Apple Music).
+/// Dónde está la cápsula de vidrio en un punto de la transición: sus cuatro bordes van linealmente del
+/// miniplayer (`mini`) a la pantalla entera, bajada lo que marque el dedo (`drag`).
 struct SheetCardGeometry {
     let rect: CGRect
-    let scale: CGFloat
     let corner: CGFloat
 
     init(progress: Double, drag: Double, mini: CGRect, size: CGSize) {
         // El muelle de cerrar se pasa un poco del miniplayer: se deja, es el rebote de Apple.
         let p = CGFloat(min(max(progress, -0.08), 1.02))
-        let start = mini == .zero
-            ? CGRect(x: size.width * 0.2, y: size.height - 110, width: size.width * 0.6, height: 50)
-            : mini
-        let end = CGRect(x: 0, y: CGFloat(drag), width: size.width, height: size.height)
-        let x0 = start.minX + (end.minX - start.minX) * p
-        let y0 = start.minY + (end.minY - start.minY) * p
-        let x1 = start.maxX + (end.maxX - start.maxX) * p
-        let y1 = start.maxY + (end.maxY - start.maxY) * p
-        rect = CGRect(x: x0, y: y0, width: max(x1 - x0, 1), height: max(y1 - y0, 1))
-        scale = max(rect.height / max(size.height, 1), 0.01)
+        let start = mini == .zero ? Self.fallback(size) : mini
+        rect = Self.mix(start, CGRect(x: 0, y: CGFloat(drag), width: size.width, height: size.height), p)
         // Esquinas: las de la cápsula → las de la pantalla; abierta del todo, ninguna (las pone el
         // teléfono), salvo mientras baja con el dedo.
+        corner = Self.corner(from: start.height / 2, p: p, drag: CGFloat(drag))
+    }
+
+    static func fallback(_ size: CGSize) -> CGRect {
+        CGRect(x: size.width * 0.2, y: size.height - 110, width: size.width * 0.6, height: 50)
+    }
+
+    static func mix(_ a: CGRect, _ b: CGRect, _ p: CGFloat) -> CGRect {
+        let x0 = a.minX + (b.minX - a.minX) * p
+        let y0 = a.minY + (b.minY - a.minY) * p
+        let x1 = a.maxX + (b.maxX - a.maxX) * p
+        let y1 = a.maxY + (b.maxY - a.maxY) * p
+        return CGRect(x: x0, y: y0, width: max(x1 - x0, 1), height: max(y1 - y0, 1))
+    }
+
+    static func corner(from start: CGFloat, p: CGFloat, drag: CGFloat) -> CGFloat {
         let q = min(max(p, 0), 1)
-        let flying = start.height / 2 + (NowPlayingView.M.screenCorner - start.height / 2) * q
+        let screen = NowPlayingView.M.screenCorner
+        let flying = start + (screen - start) * q
         let open = CGFloat(SheetPhase.smooth(Double(q), 0.85, 1))
-        corner = max(flying * (1 - open), min(CGFloat(drag) * 0.8, NowPlayingView.M.screenCorner))
+        return max(flying * (1 - open), min(drag * 0.8, screen))
+    }
+}
+
+/// Dónde está la hoja (la tarjeta del reproductor) dentro de la cápsula: sus bordes van linealmente de
+/// **la miniatura del miniplayer** a la pantalla entera. Se dibuja a escala **ancho de la tarjeta / ancho
+/// de la pantalla**, pegada arriba, y la tarjeta la recorta por abajo con sus esquinas redondeadas: al
+/// principio es casi cuadrada (lo de arriba de la hoja, como una miniatura) y va ganando alto. Medido en
+/// Apple Music (fotogramas 91 y 92 del vídeo del usuario: bordes a 66/246 × 510/872 pt y a 45/301 × 348/880).
+struct SheetContentGeometry {
+    let rect: CGRect
+    let scale: CGFloat
+    let corner: CGFloat
+
+    init(progress: Double, drag: Double, art: CGRect, mini: CGRect, size: CGSize) {
+        let p = CGFloat(min(max(progress, -0.08), 1.02))
+        var start = art
+        if start == .zero {
+            let m = mini == .zero ? SheetCardGeometry.fallback(size) : mini
+            start = CGRect(x: m.minX + 16, y: m.midY - 15, width: 30, height: 30)
+        }
+        rect = SheetCardGeometry.mix(start, CGRect(x: 0, y: CGFloat(drag), width: size.width, height: size.height), p)
+        scale = max(rect.width / max(size.width, 1), 0.01)
+        // Esquinas: las de la miniatura (6 pt) → las de la pantalla.
+        corner = SheetCardGeometry.corner(from: 6, p: p, drag: CGFloat(drag))
     }
 }
 
@@ -259,11 +287,13 @@ enum SheetPhase {
     }
 }
 
-/// La hoja entera dentro de la tarjeta: a escala, pegada arriba a la izquierda y recortada por ella. Solo
-/// cambian el recorte y la transformación (la hoja se dibuja a su tamaño de siempre).
+/// La hoja entera como tarjeta que crece desde la miniatura del miniplayer: a escala, pegada arriba y
+/// recortada con esquinas redondeadas. Solo cambian el recorte y la transformación (la hoja se dibuja a su
+/// tamaño de siempre).
 struct SheetCard: ViewModifier, Animatable {
     var progress: Double
     var drag: Double
+    let art: CGRect
     let mini: CGRect
     let size: CGSize
 
@@ -281,12 +311,11 @@ struct SheetCard: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         let _ = Self.logFrame(progress)
-        let g = SheetCardGeometry(progress: progress, drag: drag, mini: mini, size: size)
+        let g = SheetContentGeometry(progress: progress, drag: drag, art: art, mini: mini, size: size)
         content
-            .frame(width: g.rect.width / g.scale, height: g.rect.height / g.scale, alignment: .topLeading)
+            // Lo que cabe en la tarjeta a esa escala: todo el ancho y, de alto, lo de arriba.
+            .frame(width: size.width, height: min(g.rect.height / g.scale, size.height), alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: g.corner / g.scale, style: .continuous))
-            // En el miniplayer no se ve: aparece en el primer tramo, sobre el vidrio de la tarjeta.
-            .opacity(SheetPhase.smooth(progress, 0, 0.1))
             .scaleEffect(g.scale, anchor: .topLeading)
             .offset(x: g.rect.minX, y: g.rect.minY)
             .frame(width: size.width, height: size.height, alignment: .topLeading)

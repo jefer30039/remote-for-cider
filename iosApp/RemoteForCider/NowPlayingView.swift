@@ -65,8 +65,9 @@ struct NowPlayingView: View {
             // alineada con la barra de progreso; 28 pt bajo la barra de estado; la cabecera mide 120 pt.
             let header = CGRect(x: edge, y: insets.top + 28, width: 74, height: 74)
             let art = compact ? header : card
-            // La hoja entera va dentro de una tarjeta que crece desde el miniplayer (`SheetCard`); cada pieza
-            // se funde en su tramo del recorrido. Al abrir, el fondo llega tarde (antes se ve el vidrio del
+            // La hoja entera es una tarjeta que crece desde la miniatura del miniplayer (`SheetCard`), dentro
+            // de la cápsula de vidrio que crece desde el miniplayer (`SheetCardGlass`); cada pieza se funde
+            // en su tramo del recorrido. Al abrir, el fondo llega tarde (antes se ve el vidrio del
             // miniplayer) y los controles entran a media altura; al cerrar desde abierta, los controles se
             // van enseguida y el fondo aguanta casi hasta el final (medido en Apple Music).
             let size = CGSize(width: w, height: h)
@@ -237,7 +238,7 @@ struct NowPlayingView: View {
                 .transition(.opacity) }
                 }
                 .frame(width: w, height: h, alignment: .topLeading)
-                .modifier(SheetCard(progress: sheet.progress, drag: sheet.drag, mini: sheet.miniFrame, size: size))
+                .modifier(SheetCard(progress: sheet.progress, drag: sheet.drag, art: sheet.miniArt, mini: sheet.miniFrame, size: size))
 
                 // El texto y el botón del miniplayer siguen arriba de la tarjeta al principio (y vuelven
                 // enseguida al cerrar), con los colores del miniplayer de verdad.
