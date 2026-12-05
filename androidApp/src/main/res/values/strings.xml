@@ -324,6 +324,12 @@
     <string name="trouble_do_api">If it\'s open, turn on its API (WebSockets) in Cider\'s connectivity settings.</string>
     <string name="trouble_do_search">Search again.</string>
     <string name="pairing_unreachable_at">Couldn\'t reach Cider at %1$s</string>
+    <string name="news_168_hold_title">Song Preview</string>
+    <string name="news_168_hold_body">Touch and hold a song to see a card with its artwork, artist and album above the menu, like Apple Music on iPhone.</string>
+    <string name="news_168_swipe_title">Swipe to Queue</string>
+    <string name="news_168_swipe_body">Swipe a song to the right to choose Play Next or Play Last, or swipe all the way to play it last. With an empty queue, it plays next.</string>
+    <string name="news_168_sheet_title">More from the Player</string>
+    <string name="news_168_sheet_body">The … menu in the player now has Go to Album, Go to Artist and Share.</string>
     <string name="news_166_welcome_title">Connection Help</string>
     <string name="news_166_welcome_body">If the app can\'t reach Cider, it tells you what\'s wrong and how to fix it. Tap the mini player when it\'s offline, or ⋮ › Check Connection.</string>
     <string name="news_166_radio_title">Live Radio</string>

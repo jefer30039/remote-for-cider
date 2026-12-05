@@ -37,6 +37,9 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.WavingHand
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.SwipeRight
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -75,6 +78,11 @@ data class NewsItem(val icon: ImageVector, @StringRes val title: Int, @StringRes
 object WhatsNew {
     /** Novedades por versión (`versionName`), la más nueva primero. */
     private val releases: List<Pair<String, List<NewsItem>>> = listOf(
+        "1.6.8" to listOf(
+            NewsItem(Icons.Filled.TouchApp, R.string.news_168_hold_title, R.string.news_168_hold_body),
+            NewsItem(Icons.Filled.SwipeRight, R.string.news_168_swipe_title, R.string.news_168_swipe_body),
+            NewsItem(Icons.Filled.MoreHoriz, R.string.news_168_sheet_title, R.string.news_168_sheet_body),
+        ),
         "1.6.6" to listOf(
             NewsItem(Icons.Filled.WifiFind, R.string.news_166_welcome_title, R.string.news_166_welcome_body),
             NewsItem(Icons.Filled.Radio, R.string.news_166_radio_title, R.string.news_166_radio_body),
