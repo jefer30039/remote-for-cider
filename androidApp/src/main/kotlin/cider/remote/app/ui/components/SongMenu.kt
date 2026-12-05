@@ -224,7 +224,10 @@ fun GlassMenu(
     // cada fotograma de desplazamiento costaría.
     if (expanded || anchor.active) Box(
         Modifier.onGloballyPositioned { c ->
-            c.parentLayoutCoordinates?.takeIf { it.isAttached }?.let { p ->
+            // Con tarjeta (mantener pulsada una canción) el ancla es la fila entera: la caja del menú va dentro de
+            // una esquina de la fila (o de su carátula), así que es el abuelo.
+            val holder = if (header != null) c.parentLayoutCoordinates?.parentLayoutCoordinates else c.parentLayoutCoordinates
+            holder?.takeIf { it.isAttached }?.let { p ->
                 val at = p.positionOnScreen()
                 anchor.bounds = androidx.compose.ui.geometry.Rect(at.x, at.y, at.x + p.size.width, at.y + p.size.height)
             }

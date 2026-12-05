@@ -141,6 +141,8 @@ internal fun MorphMenu(
         if (expanded) {
             shown = true
             if (!drawn) androidx.compose.runtime.snapshotFlow { drawn }.first { it }
+            // Con tarjeta: no se anima hasta saber su alto (si no, el panel se coloca sin ella y salta).
+            if (header != null) androidx.compose.runtime.snapshotFlow { morph.head }.first { it > 0 }
             anchor.active = true
             if (!lite && anchor.replica != null) anchor.replaced = true
             morph.run(open = true, lite = lite)
@@ -155,6 +157,7 @@ internal fun MorphMenu(
     }
     DisposableEffect(Unit) { onDispose { anchor.active = false; anchor.replaced = false } }
     if (!shown) return
+    morph.row = if (header != null) anchor.bounds else null
 
     val glass = LocalGlassBackdrop.current
     // Mientras se ve, el vidrio del menú se rehace ~30 veces por segundo para seguir lo que se mueve detrás (vídeos a
@@ -201,14 +204,16 @@ internal fun MorphMenu(
                 Box(
                     Modifier
                         .onSizeChanged { val h = it.height + gapPx; if (morph.head != h) morph.head = h }
+                        // Siempre encima del panel tal como está en este fotograma: sale de la fila con él y vuelve a ella.
                         .offset {
-                            val t = morph.panelTarget(anchor, this)
-                            IntOffset(t.left - root.x.roundToInt(), t.top - morph.head - root.y.roundToInt())
+                            val r = morph.rect(anchor, this, lite)
+                            IntOffset(r.left - root.x.roundToInt(), r.top - morph.head - root.y.roundToInt())
                         }
                         .graphicsLayer {
-                            val k = morph.contentAlpha(lite)
-                            alpha = k
-                            scaleX = 0.92f + 0.08f * k; scaleY = scaleX
+                            if (lite) { alpha = morph.grown(); return@graphicsLayer }
+                            val k = morph.g.value.coerceIn(0f, 1.2f)
+                            alpha = (k / 0.25f).coerceIn(0f, 1f) * if (morph.head == 0) 0f else 1f
+                            scaleX = 0.75f + 0.25f * k; scaleY = scaleX
                             transformOrigin = TransformOrigin(0f, 1f)
                         },
                 ) { header() }
@@ -344,6 +349,12 @@ private class MorphState {
     var screen by mutableStateOf(IntRect.Zero)
     /** Alto de la tarjeta de encima del panel más su separación (px); 0 sin tarjeta. */
     var head by mutableIntStateOf(0)
+    /**
+     * Modo tarjeta (mantener pulsada una canción, Apple Music en iOS 27): la fila de la que sale, en píxeles de
+     * pantalla. El bloque tarjeta + panel nace en la fila y acaba centrado a lo ancho, con la tarjeta a la altura
+     * de la fila si cabe; sin caída. Nulo en los menús de botón.
+     */
+    var row by mutableStateOf<Rect?>(null)
 
     /** Las filas atienden toques: solo con el menú abierto o casi. */
     val interactive: Boolean get() = opening && g.value > 0.6f
@@ -381,6 +392,7 @@ private class MorphState {
 
     /** Caída en el sentido de apertura (px, hacia abajo): pulso de dos muelles que acaba en 0. */
     private fun drift(den: Density): Float = with(den) {
+        if (row != null) return 0f
         val hDp = panel.height.toDp().value
         if (opening) {
             // 36 dp con 4 filas, 23 con 2 (iOS); más altos, igual que 4.
@@ -398,6 +410,12 @@ private class MorphState {
      * nace de una gota pequeña en su centro.
      */
     private fun origin(anchor: MenuMorphAnchor, den: Density): Rect = with(den) {
+        row?.let { r ->
+            // El panel nace pequeño justo debajo de donde empieza la tarjeta (sobre la fila, a 16 dp de su borde),
+            // así la tarjeta, que va siempre pegada encima del panel, sale de la fila.
+            val x = r.left + 16.dp.toPx(); val y = r.top + head
+            return Rect(x, y, x + panel.width * 0.45f, y + panel.height * 0.2f)
+        }
         val b = anchor.bounds
         val big = 72.dp.toPx()
         if (b.width >= 8f && b.height >= 8f && b.width <= big * 1.6f && b.height <= big) return b
@@ -413,6 +431,14 @@ private class MorphState {
     private fun target(o: Rect): IntRect {
         val pw = panel.width; val ph = panel.height
         val s = screen
+        row?.let { r ->
+            val left = if (s.width > 0) ((s.left + s.right) / 2f - pw / 2f).roundToInt() else (r.center.x - pw / 2f).roundToInt()
+            val total = ph + head
+            var top = r.top.roundToInt()
+            if (s.height > 0) { if (top + total > s.bottom) top = s.bottom - total; top = maxOf(s.top, top) }
+            top += head
+            return IntRect(left, top, left + pw, top + ph)
+        }
         var left = (o.center.x - pw / 2f).roundToInt()
         if (s.width > 0) {
             if (left + pw > s.right) left = o.right.roundToInt() - pw
