@@ -228,7 +228,7 @@ struct SongsList: View {
                 // Solo en el botón de la fila: puesto al final lo heredaba también el "…".
                 .accessibilityIdentifier("songRow")
                 .overlay(alignment: .trailing) { SongMoreButton(type: "library-songs", id: s.id, name: s.name) }
-                .songMenu(type: "library-songs", id: s.id, name: s.name)
+                .songMenu(type: "library-songs", id: s.id, name: s.name, artist: s.artistName, artwork: s.artwork)
                 .queueSwipe(type: "library-songs", id: s.id, store: store)
                 .onAppear { pager.near(i, store.api) }
             }

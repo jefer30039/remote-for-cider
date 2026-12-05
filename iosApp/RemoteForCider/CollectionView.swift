@@ -344,7 +344,7 @@ struct CollectionView: View {
         if let tracks {
             LazyVStack(spacing: 0) {
                 // Línea fina de margen a margen sobre la primera canción, como Apple Music.
-                Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5)
+                Rectangle().fill(.white.opacity(0.15)).frame(height: 0.5)
                     .padding(.horizontal, 20)
                 let discs = route.isPlaylist ? 1 : (tracks.map(\.disc).max() ?? 1)
                 // Por posición: una playlist puede llevar la misma canción dos veces (ids repetidos).
@@ -404,11 +404,14 @@ struct CollectionView: View {
                         if t.available { SongMoreButton(type: t.type, id: t.id, name: t.title, tint: secondary) }
                     }
                     .overlay(alignment: .bottom) {
-                        Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5)
-                            .padding(.leading, route.isPlaylist ? 60 : 31)
+                        // Entre canciones empieza bajo el título; la última va de margen a margen (Apple Music).
+                        Rectangle().fill(.white.opacity(0.15)).frame(height: 0.5)
+                            .padding(.leading, i == tracks.count - 1 ? 0 : (route.isPlaylist ? 60 : 31))
                     }
                     .padding(.horizontal, 20)
-                    .songMenu(type: t.type, id: t.id, name: t.title, enabled: t.available)
+                    .queueSwipeRow(type: t.type, id: t.id, enabled: t.available)
+                    .songMenu(type: t.type, id: t.id, name: t.title, artist: t.artist ?? route.subtitle,
+                              album: route.isPlaylist ? nil : route.title, artwork: t.artwork ?? route.artwork, enabled: t.available)
                 }
             }
         } else if let failure {
@@ -447,7 +450,7 @@ struct CollectionView: View {
             .foregroundStyle(secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
-            .padding(.top, 24)
+            .padding(.top, 18)
             .padding(.bottom, 24)
         }
     }
@@ -472,7 +475,7 @@ struct CollectionView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5) }
+            .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.15)).frame(height: 0.5) }
             .padding(.horizontal, 20)
             .padding(.top, 1)
             .accessibilityIdentifier("completeAlbum")

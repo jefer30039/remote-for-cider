@@ -344,7 +344,8 @@ struct ArtistView: View {
                     if i < shown.count - 1 { Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 60) }
                 }
                 .padding(.horizontal, 20)
-                .songMenu(type: song.type, id: song.id, name: song.name)
+                .queueSwipeRow(type: song.type, id: song.id)
+                .songMenu(type: song.type, id: song.id, name: song.name, artist: song.subtitle, artwork: song.artwork)
             }
         }
         .padding(.top, 10)

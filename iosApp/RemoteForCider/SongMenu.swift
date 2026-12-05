@@ -16,19 +16,21 @@ enum SongLinksCache {
 }
 
 extension View {
-    /// Menú de canción de Apple Music (mantener pulsado): reproducir a continuación o al final,
-    /// añadir a una playlist, ir al álbum o al artista y compartir el enlace.
-    func songMenu(type: String, id: String, name: String, enabled: Bool = true) -> some View {
-        modifier(SongMenuModifier(type: type, id: id, name: name, enabled: enabled))
+    /// Menú de canción de Apple Music (mantener pulsado): arriba la tarjeta de la canción (carátula,
+    /// título, artista y álbum, si se dan) y debajo las opciones (`SongMenuItems`).
+    func songMenu(type: String, id: String, name: String, artist: String? = nil, album: String? = nil,
+                  artwork: Shared.Artwork? = nil, enabled: Bool = true) -> some View {
+        modifier(SongMenuModifier(type: type, id: id, name: name, artist: artist, album: album, artwork: artwork, enabled: enabled))
     }
 
-    /// Deslizar a la derecha: a continuación (morado) o al final (naranja), como Apple Music.
+    /// Deslizar a la derecha dentro de un `List`: al final (naranja, la primera: es la que se ejecuta al
+    /// deslizar del todo) y a continuación (morado), como Apple Music. Fuera de un `List`, `queueSwipeRow`.
     func queueSwipe(type: String, id: String, store: RemoteStore) -> some View {
         swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button { store.playNext(type: type, id: id) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
-                .tint(.purple)
             Button { store.playLast(type: type, id: id) } label: { Label("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") }
-                .tint(.orange)
+                .tint(.playLast)
+            Button { store.playNext(type: type, id: id) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
+                .tint(.playNext)
         }
     }
 }
@@ -37,17 +39,65 @@ private struct SongMenuModifier: ViewModifier {
     let type: String
     let id: String
     let name: String
+    let artist: String?
+    let album: String?
+    let artwork: Shared.Artwork?
     let enabled: Bool
     @State private var addingToPlaylist = false
 
     func body(content: Content) -> some View {
-        content
-            .contextMenu {
-                if enabled { SongMenuItems(type: type, id: id, addToPlaylist: { addingToPlaylist = true }) }
+        Group {
+            if !enabled {
+                content
+            } else if artwork != nil || artist != nil {
+                content.contextMenu {
+                    SongMenuItems(type: type, id: id, addToPlaylist: { addingToPlaylist = true })
+                } preview: {
+                    SongPreviewCard(name: name, artist: artist, album: album, artwork: artwork)
+                }
+            } else {
+                content.contextMenu {
+                    SongMenuItems(type: type, id: id, addToPlaylist: { addingToPlaylist = true })
+                }
             }
-            .sheet(isPresented: $addingToPlaylist) {
-                PlaylistPicker(items: [PlayRequest(type: type, id: id)], title: name)
+        }
+        .sheet(isPresented: $addingToPlaylist) {
+            PlaylistPicker(items: [PlayRequest(type: type, id: id)], title: name)
+        }
+    }
+}
+
+/// Tarjeta que sale sobre el menú al mantener pulsada una canción, como Apple Music (vídeo del usuario,
+/// iPhone 11): carátula de 92 pt con 15 pt de margen, título en seminegrita de 17 y artista y álbum debajo
+/// en gris; el ancho se ajusta al texto.
+struct SongPreviewCard: View {
+    let name: String
+    let artist: String?
+    let album: String?
+    let artwork: Shared.Artwork?
+
+    var body: some View {
+        HStack(spacing: 15) {
+            CoverImage(artwork: artwork, pixels: 300, corner: 8)
+                .frame(width: 92, height: 92)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                if let artist, !artist.isEmpty {
+                    Text(artist).font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if let album, !album.isEmpty {
+                    Text(album).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
+            .frame(maxWidth: 190, alignment: .leading)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.trailing, 4)
+        }
+        .padding(15)
+        .background(Color(uiColor: .secondarySystemBackground))
     }
 }
 
@@ -82,26 +132,45 @@ struct SongMoreButton: View {
     }
 }
 
-/// Opciones del menú de canción (Apple Music): reproducir, a continuación, al final; añadir a una
-/// playlist; ir al álbum o al artista; compartir.
+/// Opciones del menú de canción, en el orden de Apple Music (vídeo del usuario, iOS 27): arriba una fila
+/// de botones (allí Descargar · Favorita · Compartir; aquí biblioteca y favorita con el permiso de cuenta,
+/// o reproducir sin él, y compartir), luego añadir a una playlist, la cola, ir al álbum o al artista y
+/// sugerir menos. Lo que Cider no permite (descargar, fijar, emisora, créditos) no está.
 struct SongMenuItems: View {
     @Environment(RemoteStore.self) private var store
     @Environment(\.openRoute) private var openRoute
     let type: String
     let id: String
     let addToPlaylist: () -> Void
+    private let account = Account.shared
 
     var body: some View {
-        Section {
-            Button("Play", systemImage: "play") { store.play(type: type, id: id) }
-            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { store.playNext(type: type, id: id) }
-            Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { store.playLast(type: type, id: id) }
+        let rating = account.granted ? account.rating(type: type, id: id) : nil
+        ControlGroup {
+            if account.granted {
+                if Account.isCatalog(type: type, id: id) {
+                    Button("Add to Library", systemImage: "plus.circle.fill") { account.addToLibrary(store.api, type: type, id: id) }
+                }
+                if rating == .favorite {
+                    Button("Remove from Favorites", systemImage: "star.slash.fill") { account.setRating(store.api, type: type, id: id, .unrated) }
+                } else {
+                    Button("Favorite", systemImage: "star.fill") { account.setRating(store.api, type: type, id: id, .favorite) }
+                }
+            } else {
+                Button("Play", systemImage: "play.fill") { store.play(type: type, id: id) }
+            }
+            Button("Share", systemImage: "square.and.arrow.up.fill") {
+                Task { if let url = await links()?.url.flatMap(URL.init(string:)) { share(url) } }
+            }
         }
+        .onAppear { if account.granted { account.loadRating(store.api, type: type, id: id) } }
         Section {
             Button("Add to a Playlist…", systemImage: "text.badge.plus", action: addToPlaylist)
         }
-        // Biblioteca, favorito y sugerir menos (con el permiso de cuenta).
-        AccountMenuItems(type: type, id: id)
+        Section {
+            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { store.playNext(type: type, id: id) }
+            Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { store.playLast(type: type, id: id) }
+        }
         Section {
             Button("Go to Album", systemImage: "square.stack") {
                 Task { if let r = await links()?.album?.route { openRoute(r) } }
@@ -109,8 +178,14 @@ struct SongMenuItems: View {
             Button("Go to Artist", systemImage: "music.microphone") {
                 Task { if let r = await links()?.artist?.route { openRoute(r) } }
             }
-            Button("Share Song…", systemImage: "square.and.arrow.up") {
-                Task { if let url = await links()?.url.flatMap(URL.init(string:)) { share(url) } }
+        }
+        if account.granted {
+            Section {
+                if rating == .suggestLess {
+                    Button("Undo Suggest Less", systemImage: "hand.thumbsdown.fill") { account.setRating(store.api, type: type, id: id, .unrated) }
+                } else {
+                    Button("Suggest Less", systemImage: "hand.thumbsdown") { account.setRating(store.api, type: type, id: id, .suggestLess) }
+                }
             }
         }
     }

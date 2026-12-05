@@ -350,7 +350,7 @@ private struct SongColumns: View {
                                     }
                             }
                             .buttonStyle(.plain)
-                            .songMenu(type: item.type, id: item.id, name: item.name)
+                            .songMenu(type: item.type, id: item.id, name: item.name, artist: item.subtitle, artwork: item.artwork)
                         }
                     }
                     .containerRelativeFrame(.horizontal) { length, _ in ShelfView.wideWidth(length) }

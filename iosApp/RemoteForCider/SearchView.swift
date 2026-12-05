@@ -236,7 +236,7 @@ struct SearchView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("searchResult")
-        .modifier(OptionalSongMenu(enabled: type.hasSuffix("songs"), type: type, id: id, name: name))
+        .modifier(OptionalSongMenu(enabled: type.hasSuffix("songs"), type: type, id: id, name: name, artist: subtitle, artwork: artwork))
     }
 }
 
@@ -245,9 +245,17 @@ private struct OptionalSongMenu: ViewModifier {
     let type: String
     let id: String
     let name: String
+    let artist: String?
+    let artwork: Shared.Artwork?
 
     func body(content: Content) -> some View {
-        if enabled { content.songMenu(type: type, id: id, name: name) } else { content }
+        if enabled {
+            content
+                .queueSwipeRow(type: type, id: id)
+                .songMenu(type: type, id: id, name: name, artist: artist, artwork: artwork)
+        } else {
+            content
+        }
     }
 }
 

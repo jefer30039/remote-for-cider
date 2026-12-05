@@ -588,6 +588,48 @@ final class DemoFlows: XCTestCase {
         ])
     }
 
+    /// Los dos gestos de una canción en un álbum: deslizar a la derecha (pastillas «al final» y «a
+    /// continuación», fila abierta) y mantener pulsado (tarjeta de la canción y menú).
+    func testSongGestures() {
+        record("30-recorrido-gestos-cancion")
+        let app = launch(["-demoTab", "library"])
+        let albums = app.buttons["library-albums"]
+        guard albums.waitForExistence(timeout: 10) else { return }
+        albums.tap()
+        sleep(3)
+        let tile = app.buttons.matching(identifier: "coverTile").firstMatch
+        guard tile.waitForExistence(timeout: 5) else { return }
+        tile.tap()
+        sleep(3)
+        let row = app.descendants(matching: .any).matching(identifier: "trackRow").firstMatch
+        guard row.waitForExistence(timeout: 5) else { return }
+        save("30a-album-antes")
+        // Deslizamiento corto y lento: la fila se queda abierta con las dos pastillas.
+        let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 120, dy: 0)), withVelocity: XCUIGestureVelocity(rawValue: 300), thenHoldForDuration: 0.4)
+        sleep(1)
+        save("30b-fila-abierta")
+        // Tocar «a continuación» (la segunda pastilla): se ejecuta y la fila se cierra.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: 110, dy: row.frame.midY)).tap()
+        sleep(2)
+        save("30c-tras-a-continuacion")
+        // Deslizamiento largo: la naranja lo ocupa todo y al soltar se añade al final.
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 260, dy: 0)), withVelocity: XCUIGestureVelocity(rawValue: 500), thenHoldForDuration: 0.2)
+        sleep(2)
+        save("30d-tras-deslizar-del-todo")
+        // Mantener pulsado: tarjeta de la canción y menú.
+        row.press(forDuration: 1.3)
+        sleep(2)
+        save("30e-mantener-pulsado")
+        outside(app).tap()
+        sleep(2)
+        // La lista se sigue desplazando empezando sobre una fila.
+        let low = row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        low.press(forDuration: 0.05, thenDragTo: low.withOffset(CGVector(dx: 0, dy: -240)), withVelocity: XCUIGestureVelocity(rawValue: 600), thenHoldForDuration: 0.3)
+        sleep(2)
+        save("30f-desplazada-desde-una-fila")
+    }
+
     /// La sombra de arriba de un álbum desplazado, antes y después de pasar por segundo plano y de cambiar
     /// de aspecto claro/oscuro: iOS rehacía el desenfoque y quedaba un bloque gris cortado en recto.
     func testShadeAfterBackground() {
