@@ -177,6 +177,8 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
     val state by remote.state.collectAsStateWithLifecycle()
     // Ver LocalOnlineEpoch: sube al pasar de sin conexión a conectado (no en la primera conexión).
     var onlineEpoch by remember(remote) { androidx.compose.runtime.mutableIntStateOf(0) }
+    // Si hay cola propia detrás de la canción (deslizar y menú de canción: "al final" solo con ella).
+    cider.remote.app.ui.components.OwnQueueWatcher(remote)
     LaunchedEffect(remote) {
         var wasOffline = false
         remote.state.collect { st ->

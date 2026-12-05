@@ -55,6 +55,46 @@ private val PillStart = 10.dp
 private val PillGap = 11.5.dp
 private val PlayLastColor = Color(0xFFF57E2D)
 private val PlayNextColor = Color(0xFF6465F8)
+/**
+ * Si hay algo **propio** detrás de la canción actual (encolado por el usuario o de la lista que suena). Las
+ * sugerencias de la reproducción automática (`source == "radio"`) no cuentan: con solo ellas Apple Music trata la
+ * cola como vacía (grabación del usuario, 2026-12-04). Sin cola propia, "al final" sería lo mismo que "a
+ * continuación": al deslizar solo sale la morada (que es la que se ejecuta deslizando del todo) y el menú de
+ * canción no enseña "al final" (regla del usuario: «si la cola está vacía la opción predeterminada es la morada»).
+ * Lo mantiene [OwnQueueWatcher]; se relee también tras añadir algo.
+ */
+object OwnQueue {
+    var hasItems by mutableStateOf(false)
+        private set
+
+    suspend fun refresh(remote: cider.remote.CiderRemote) {
+        val next = runCatching {
+            val pos = remote.api.queuePosition().position
+            remote.api.queue(offset = pos + 1, limit = 30).first.items
+        }.getOrNull() ?: return
+        hasItems = next.any { it.source != "radio" }
+    }
+
+    /** Tras añadir a la cola: Cider responde antes de que el elemento esté dentro. */
+    fun refreshSoon(scope: kotlinx.coroutines.CoroutineScope, remote: cider.remote.CiderRemote) {
+        scope.launch { kotlinx.coroutines.delay(900); refresh(remote) }
+    }
+}
+
+/** Lee la cola al conectar y cada vez que Cider avisa de un cambio de cola o de canción. */
+@Composable
+fun OwnQueueWatcher(remote: cider.remote.CiderRemote) {
+    androidx.compose.runtime.LaunchedEffect(remote) {
+        OwnQueue.refresh(remote)
+        remote.signals.collect {
+            if (it is cider.remote.RemoteSignal.QueueChanged || it is cider.remote.RemoteSignal.TrackChanged) {
+                kotlinx.coroutines.delay(300)
+                OwnQueue.refresh(remote)
+            }
+        }
+    }
+}
+
 /** Pasado el reposo, la fila sigue al dedo a la mitad (Apple, ~1/4; con 1/4 habría que empezar en el borde, donde Android tiene el gesto de atrás). */
 private const val Resistance = 0.5f
 
@@ -71,7 +111,7 @@ fun SwipeQueueActions(
     onPlayNext: () -> Unit,
     onPlayLast: () -> Unit,
     modifier: Modifier = Modifier,
-    hasQueue: () -> Boolean = { true },
+    hasQueue: () -> Boolean = { OwnQueue.hasItems },
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current

@@ -121,6 +121,7 @@ import cider.remote.app.ui.components.ListRow
 import cider.remote.app.ui.components.Monogram
 import cider.remote.app.ui.components.PillButton
 import cider.remote.app.ui.components.SwipeQueueActions
+import cider.remote.app.ui.components.OwnQueue
 import cider.remote.app.ui.components.combinedClickableCompat
 import cider.remote.app.ui.formatTime
 import cider.remote.model.AmItem
@@ -562,10 +563,9 @@ fun QueueSwipe(remote: CiderRemote, type: String, id: String, enabled: Boolean =
     if (!enabled) { content(); return }
     val scope = rememberCoroutineScope()
     SwipeQueueActions(
-        onPlayNext = { scope.launch { runCatching { remote.api.queueAddNext(type, id) } } },
-        onPlayLast = { scope.launch { runCatching { remote.api.queueAddLater(type, id) } } },
-        // Sin nada detrás de la canción actual, "al final" sería lo mismo que "a continuación": solo la morada.
-        hasQueue = { remote.state.value.let { it.queueTotal > it.queuePosition + 1 } },
+        onPlayNext = { scope.launch { runCatching { remote.api.queueAddNext(type, id) } }; OwnQueue.refreshSoon(scope, remote) },
+        onPlayLast = { scope.launch { runCatching { remote.api.queueAddLater(type, id) } }; OwnQueue.refreshSoon(scope, remote) },
+        // Sin cola propia detrás de la canción actual solo sale la morada (ver OwnQueue).
         content = content,
     )
 }

@@ -177,8 +177,11 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
             }
         }
         HorizontalDivider(color = Apple.colors.separator)
-        MenuRow(MenuIcons.PlayNext, stringResource(R.string.action_play_next)) { run { remote.api.queueAddNext(type, id) } }
-        MenuRow(MenuIcons.PlayLast, stringResource(R.string.action_play_last)) { run { remote.api.queueAddLater(type, id) } }
+        MenuRow(MenuIcons.PlayNext, stringResource(R.string.action_play_next)) { run { remote.api.queueAddNext(type, id) }; OwnQueue.refreshSoon(scope, remote) }
+        // Sin cola propia, "al final" sería lo mismo que "a continuación" (como iOS): no se enseña.
+        if (OwnQueue.hasItems) MenuRow(MenuIcons.PlayLast, stringResource(R.string.action_play_last)) {
+            run { remote.api.queueAddLater(type, id) }; OwnQueue.refreshSoon(scope, remote)
+        }
         val album = links?.album
         val artist = links?.artist
         if (album != null || artist != null) HorizontalDivider(color = Apple.colors.separator)
