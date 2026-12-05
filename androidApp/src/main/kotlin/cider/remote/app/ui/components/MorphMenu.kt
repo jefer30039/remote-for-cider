@@ -175,6 +175,9 @@ internal fun MorphMenu(
     }
     if (!shown) return
     morph.row = if (header != null) anchor.bounds else null
+    // En tablet las filas ocupan todo el ancho: la tarjeta sale donde estaba el dedo, no en el centro (pedido del usuario).
+    val wide = cider.remote.app.ui.LocalWindowLayout.current.expanded
+    morph.touchX = if (header != null && wide) LastTouch.x.takeUnless { it.isNaN() } else null
 
     val glass = LocalGlassBackdrop.current
     // Mientras se ve, el vidrio del menú se rehace ~30 veces por segundo para seguir lo que se mueve detrás (vídeos a
@@ -379,6 +382,8 @@ private class MorphState {
     var row by mutableStateOf<Rect?>(null)
     /** Ancho de la tarjeta (px): en modo tarjeta lo centrado es la tarjeta y el panel se alinea a su izquierda. */
     var headW by mutableIntStateOf(0)
+    /** En tablet, la x (px de pantalla) del dedo que mantuvo pulsada la fila: la tarjeta se centra ahí y no en la pantalla. */
+    var touchX by mutableStateOf<Float?>(null)
 
     /** Las filas atienden toques: solo con el menú abierto o casi. */
     val interactive: Boolean get() = opening && g.value > 0.6f
@@ -437,7 +442,9 @@ private class MorphState {
         row?.let { r ->
             // El panel nace pequeño justo debajo de donde empieza la tarjeta (sobre la fila, a 16 dp de su borde),
             // así la tarjeta, que va siempre pegada encima del panel, sale de la fila.
-            val x = r.left + 16.dp.toPx(); val y = r.top + head
+            val x = touchX?.let { (it - panel.width * 0.225f).coerceIn(r.left, maxOf(r.left, r.right - panel.width * 0.45f)) }
+                ?: (r.left + 16.dp.toPx())
+            val y = r.top + head
             return Rect(x, y, x + panel.width * 0.45f, y + panel.height * 0.2f)
         }
         val b = anchor.bounds
@@ -458,7 +465,8 @@ private class MorphState {
         row?.let { r ->
             // Capturas del usuario (2026-12-04): la tarjeta va centrada a lo ancho y el panel empieza en su borde izquierdo.
             val w = if (headW > 0) headW else pw
-            var left = if (s.width > 0) ((s.left + s.right) / 2f - w / 2f).roundToInt() else (r.center.x - w / 2f).roundToInt()
+            val cx = touchX ?: if (s.width > 0) (s.left + s.right) / 2f else r.center.x
+            var left = (cx - w / 2f).roundToInt()
             if (s.width > 0) left = left.coerceIn(s.left, maxOf(s.left, s.right - maxOf(pw, w)))
             val total = ph + head
             var top = r.top.roundToInt()
@@ -552,4 +560,9 @@ private class MorphState {
         return if (opening) 10f * (1f - smooth(0.93f, 1f, g.value))
         else 8f * smooth(0f, 50f, elapsed)
     }
+}
+
+/** Dónde empezó el último toque en la ventana principal (px de pantalla); lo anota `MainActivity.dispatchTouchEvent`. */
+object LastTouch {
+    var x: Float = Float.NaN
 }

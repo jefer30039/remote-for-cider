@@ -51,6 +51,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Dónde empezó el último toque (en tablet, la tarjeta de mantener pulsado sale a esa altura a lo ancho).
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) cider.remote.app.ui.components.LastTouch.x = ev.rawX
+        return super.dispatchTouchEvent(ev)
+    }
+
     // Un enlace de Apple Music con la app ya abierta (launchMode singleTask).
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
