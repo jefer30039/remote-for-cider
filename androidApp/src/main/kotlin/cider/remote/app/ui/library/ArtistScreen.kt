@@ -338,7 +338,9 @@ private fun TopSongs(remote: CiderRemote, title: String?, songs: List<HomeItem>,
                         onLongClick = { preview = true; menu = true },
                     )
                 }
-                Box(Modifier.align(Alignment.TopEnd)) {
+                // Sobre el ⋯ de la fila (último de ListRow, a margen − 8 dp del borde, 40 dp): el menú nace de él, como en
+                        // iOS; con la tarjeta, la fila entera (ver GlassMenu).
+                        Box(Modifier.align(Alignment.CenterEnd).padding(end = LocalWindowLayout.current.margin - 8.dp).size(40.dp)) {
                     PlayMenu(remote, menu, { menu = false }, song.type, song.id, preview = if (preview) cider.remote.app.ui.components.SongPreview(song.name, song.subtitle, null, song.artwork) else null)
                 }
             }

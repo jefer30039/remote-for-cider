@@ -431,8 +431,8 @@ private class MorphState {
     }
 
     /**
-     * Dónde queda el panel abierto. Crece hacia donde hay sitio: hacia abajo desde el borde superior del botón o,
-     * si no cabe, hacia arriba desde el inferior; a lo ancho, centrado en el botón salvo que se salga de la
+     * Dónde queda el panel abierto. Hacia abajo desde el borde superior del botón o, si no cabe, subido lo justo
+     * para caber; a lo ancho, centrado en el botón salvo que se salga de la
      * pantalla, y entonces alineado con el lado del botón que da a ese borde (el ⋮ de cabecera: bordes derechos).
      */
     private fun target(o: Rect): IntRect {
@@ -455,12 +455,12 @@ private class MorphState {
             else if (left < s.left) left = o.left.roundToInt()
             left = left.coerceIn(s.left, maxOf(s.left, s.right - pw))
         }
-        // Con tarjeta encima, cuenta el bloque entero (tarjeta + panel) y el panel queda debajo de ella.
-        val total = ph + head
-        var top = o.top.roundToInt() - head
-        if (s.height > 0 && top + total > s.bottom) top = o.bottom.roundToInt() - total
+        // Hacia abajo desde el borde superior del botón; si no cabe, sube lo justo (iOS: el menú del ⋯ de una fila
+        // baja se queda encima de la barra con el botón dentro de él; antes se daba la vuelta y crecía hacia arriba
+        // desde el borde inferior del botón).
+        var top = o.top.roundToInt()
+        if (s.height > 0 && top + ph > s.bottom) top = s.bottom - ph
         if (s.height > 0) top = maxOf(s.top, top)
-        top += head
         return IntRect(left, top, left + pw, top + ph)
     }
 

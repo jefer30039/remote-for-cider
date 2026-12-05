@@ -1152,7 +1152,9 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
                             onClick = if (t.available) ({ play(false, startAt = i) }) else null,
                             onLongClick = if (t.available) ({ rowPreview = true; rowMenu = true }) else null,
                         ) }
-                        Box(Modifier.align(Alignment.TopEnd)) {
+                        // Sobre el ⋯ de la fila (último de ListRow, a margen − 8 dp del borde, 40 dp): el menú nace de él, como en
+                        // iOS; con la tarjeta, la fila entera (ver GlassMenu).
+                        Box(Modifier.align(Alignment.CenterEnd).padding(end = LocalWindowLayout.current.margin - 8.dp).size(40.dp)) {
                             PlayMenu(
                                 remote, rowMenu, { rowMenu = false }, t.type, t.id,
                                 preview = if (rowPreview) cider.remote.app.ui.components.SongPreview(
