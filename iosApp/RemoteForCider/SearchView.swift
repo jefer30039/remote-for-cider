@@ -205,11 +205,11 @@ struct SearchView: View {
         let route: Route? = artist ? .artist(id: id, name: name, catalog: !type.hasPrefix("library"))
             : (type.hasSuffix("albums") || type.hasSuffix("playlists"))
             ? .collection(CollectionRoute(kind: type, id: id, title: name, subtitle: owner, artwork: artwork)) : nil
-        return Button {
+        return TapRow(action: {
             if let remember { RecentSearches.add(remember, subtitle: subtitle, owner: owner); recents = RecentSearches.load() }
             focused = false
             if let route { openRoute(route) } else { store.play(type: type, id: id) }
-        } label: {
+        }) {
             HStack(spacing: 12) {
                 Group {
                     if artist && artwork?.url == nil { Monogram(name: name) }
@@ -232,9 +232,7 @@ struct SearchView: View {
             }
             .frame(height: 64)
             .padding(.horizontal, 20)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .accessibilityIdentifier("searchResult")
         .modifier(OptionalSongMenu(enabled: type.hasSuffix("songs"), type: type, id: id, name: name, artist: subtitle, artwork: artwork))
     }

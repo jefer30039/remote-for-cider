@@ -630,6 +630,8 @@ final class DemoFlows: XCTestCase {
         row.press(forDuration: 1.3)
         sleep(2)
         save("30e-mantener-pulsado")
+        let menu = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'continuaci' OR label CONTAINS[c] 'Play Next'")).firstMatch.exists
+        write("30-menu.txt", menu ? "mantener pulsado: sale el menú" : "mantener pulsado: NO sale el menú")
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
         sleep(2)
         // La lista se sigue desplazando empezando sobre una fila.
@@ -637,32 +639,6 @@ final class DemoFlows: XCTestCase {
         low.press(forDuration: 0.05, thenDragTo: low.withOffset(CGVector(dx: 0, dy: -240)), withVelocity: XCUIGestureVelocity(rawValue: 600), thenHoldForDuration: 0.3)
         sleep(2)
         save("30f-desplazada-desde-una-fila")
-    }
-
-    /// Temporal: mantener pulsada la primera canción de un álbum con cada variante de la fila (`RowLab`),
-    /// para saber qué pieza impide que salga el menú.
-    func testRowMenuVariants() {
-        var lines: [String] = []
-        for v in 0...7 {
-            let app = launch(["-demoTab", "library", "-demoRowVariant", "\(v)"] + (v == 5 ? ["-demoNoZoomPatch", "YES"] : []))
-            let albums = app.buttons["library-albums"]
-            guard albums.waitForExistence(timeout: 10) else { lines.append("variante \(v): sin biblioteca"); continue }
-            albums.tap()
-            sleep(3)
-            let tile = app.buttons.matching(identifier: "coverTile").firstMatch
-            guard tile.waitForExistence(timeout: 5) else { lines.append("variante \(v): sin álbumes"); continue }
-            tile.tap()
-            sleep(3)
-            let row = app.descendants(matching: .any).matching(identifier: "trackRow").firstMatch
-            guard row.waitForExistence(timeout: 5) else { lines.append("variante \(v): sin fila"); continue }
-            row.press(forDuration: 1.3)
-            sleep(2)
-            let found = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'continuaci' OR label CONTAINS[c] 'Play Next'")).firstMatch.exists
-            save("31-variante-\(v)")
-            lines.append("variante \(v): \(found ? "menú" : "NADA")")
-            app.terminate()
-        }
-        write("31-variantes.txt", lines.joined(separator: "\n"))
     }
 
     /// La sombra de arriba de un álbum desplazado, antes y después de pasar por segundo plano y de cambiar

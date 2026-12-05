@@ -128,7 +128,7 @@ struct TabStack<Root: View>: View {
                     destination(route)
                         .navigationTransition(.zoom(sourceID: route, in: zoom))
                         // Experimento: desenfoque de la página de atrás durante el zoom (ZoomBlur.swift).
-                        .background { if !RowLab.noZoomPatch { ZoomBlur(swipeDown: closesSwipingDown(route)).frame(width: 0, height: 0).accessibilityHidden(true) } }
+                        .background(ZoomBlur(swipeDown: closesSwipingDown(route)).frame(width: 0, height: 0).accessibilityHidden(true))
                 }
         }
         .environment(\.zoomNamespace, zoom)

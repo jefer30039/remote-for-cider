@@ -338,18 +338,17 @@ private struct SongColumns: View {
                 ForEach(Array(columns.enumerated()), id: \.offset) { c, column in
                     VStack(spacing: 0) {
                         ForEach(Array(column.enumerated()), id: \.offset) { r, item in
-                            Button {
+                            TapRow(action: {
                                 let all = items.filter { $0.type.hasSuffix("songs") }.map { PlayRequest(type: $0.type, id: $0.id) }
                                 let index = all.firstIndex { $0.id == item.id } ?? 0
                                 store.play(all, from: index)
-                            } label: {
+                            }) {
                                 SongRow(title: item.name, subtitle: item.subtitle, artwork: item.artwork, explicit: item.explicit)
                                     .frame(height: 56)
                                     .overlay(alignment: .bottom) {
                                         if r < column.count - 1 { Divider().padding(.leading, 60) }
                                     }
                             }
-                            .buttonStyle(.plain)
                             .songMenu(type: item.type, id: item.id, name: item.name, artist: item.subtitle, artwork: item.artwork)
                         }
                     }

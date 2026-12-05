@@ -318,9 +318,9 @@ struct ArtistView: View {
             .accessibilityHint(showAllTop ? Text("Show Less") : Text("See All"))
             .padding(.horizontal, 20)
             ForEach(Array(shown.enumerated()), id: \.offset) { i, song in
-                Button {
+                TapRow(action: {
                     store.play(page.topSongs.map { PlayRequest(type: $0.type, id: $0.id) }, from: i)
-                } label: {
+                }) {
                     HStack(spacing: 12) {
                         CoverImage(artwork: song.artwork, pixels: 150, corner: 4)
                             .frame(width: 48, height: 48)
@@ -336,9 +336,8 @@ struct ArtistView: View {
                         Spacer(minLength: 36)
                     }
                     .frame(height: 56)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .accessibilityIdentifier("topSongRow")
                 .overlay(alignment: .trailing) { SongMoreButton(type: song.type, id: song.id, name: song.name, tint: secondary) }
                 .overlay(alignment: .bottom) {
                     if i < shown.count - 1 { Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 60) }

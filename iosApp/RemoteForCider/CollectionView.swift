@@ -360,7 +360,8 @@ struct CollectionView: View {
                             .padding(.bottom, 6)
                             .accessibilityAddTraits(.isHeader)
                     }
-                    RowTap(bare: RowLab.variant == 3, action: { play(from: i) }) {
+                    // Sin `Button`: con él no sale el menú de mantener pulsado (ver `TapRow`).
+                    TapRow(enabled: t.available, action: { play(from: i) }) {
                         if route.isPlaylist {
                             // Medidas de Apple Music: miniatura de 48 pt, fila de 56, título de 16 y artista de 13.
                             HStack(spacing: 12) {
@@ -394,14 +395,12 @@ struct CollectionView: View {
                             .frame(height: 52)
                         }
                     }
-                    // Solo en el botón de la fila: puesto al final lo heredaba también el "…".
+                    // Solo en la fila: puesto al final lo heredaba también el "…".
                     .accessibilityIdentifier("trackRow")
-                    .disabled(!t.available)
                     .opacity(t.available ? 1 : 0.4)
                     // Fuera del botón de la fila: dentro de su etiqueta el menú no recibiría el toque.
-                    .modifier(RowLabInnerMenu(on: RowLab.variant == 7, type: t.type, id: t.id, name: t.title))
                     .overlay(alignment: .trailing) {
-                        if t.available, RowLab.variant != 2, RowLab.variant != 3 { SongMoreButton(type: t.type, id: t.id, name: t.title, tint: secondary) }
+                        if t.available { SongMoreButton(type: t.type, id: t.id, name: t.title, tint: secondary) }
                     }
                     .overlay(alignment: .bottom) {
                         // Entre canciones empieza bajo el título; la última va de margen a margen (Apple Music).
@@ -409,10 +408,9 @@ struct CollectionView: View {
                             .padding(.leading, i == tracks.count - 1 ? 0 : (route.isPlaylist ? 60 : 31))
                     }
                     .padding(.horizontal, 20)
-                    .queueSwipeRow(type: t.type, id: t.id, enabled: t.available && RowLab.swipes)
-                    .songMenu(type: t.type, id: t.id, name: t.title, artist: RowLab.variant == 4 ? nil : (t.artist ?? route.subtitle),
-                              album: route.isPlaylist ? nil : route.title, artwork: RowLab.variant == 4 ? nil : (t.artwork ?? route.artwork),
-                              enabled: t.available && RowLab.variant < 6)
+                    .queueSwipeRow(type: t.type, id: t.id, enabled: t.available)
+                    .songMenu(type: t.type, id: t.id, name: t.title, artist: t.artist ?? route.subtitle,
+                              album: route.isPlaylist ? nil : route.title, artwork: t.artwork ?? route.artwork, enabled: t.available)
                 }
             }
         } else if let failure {
@@ -779,47 +777,5 @@ struct LoopingVideo: View {
 
     private func sync() {
         video?.wanted = visible && sheet?.settled != true
-    }
-}
-
-
-// MARK: - Variantes de prueba de la fila (temporal: por qué no sale el menú al mantener pulsado)
-
-/// `-demoRowVariant N` (recorrido `testRowMenuVariants`): 0 la fila normal; 1 sin deslizar; 2 además sin
-/// «…»; 3 además sin botón (toque simple); 4 sin deslizar y con el menú sin tarjeta (como la 0.5.1);
-/// 5 la normal sin el parche del zoom (`-demoNoZoomPatch YES`); 6 menú de UIKit puesto en la lista;
-/// 7 sin deslizar y con el menú directamente en el botón.
-enum RowLab {
-    static let variant = UserDefaults.standard.integer(forKey: "demoRowVariant")
-    static let noZoomPatch = UserDefaults.standard.bool(forKey: "demoNoZoomPatch")
-    static var swipes: Bool { variant == 0 || variant == 5 || variant == 6 }
-}
-
-struct RowTap<Label: View>: View {
-    let bare: Bool
-    let action: () -> Void
-    @ViewBuilder let label: Label
-
-    var body: some View {
-        if bare {
-            label.contentShape(Rectangle()).onTapGesture(perform: action)
-        } else {
-            Button(action: action) { label }.buttonStyle(.plain)
-        }
-    }
-}
-
-struct RowLabInnerMenu: ViewModifier {
-    let on: Bool
-    let type: String
-    let id: String
-    let name: String
-
-    func body(content: Content) -> some View {
-        if on {
-            content.contextMenu { SongMenuItems(type: type, id: id, addToPlaylist: {}) }
-        } else {
-            content
-        }
     }
 }

@@ -38,6 +38,25 @@ extension View {
     }
 }
 
+/// Fila pulsable sin `Button`, para las filas de canción de un `ScrollView` (álbum, playlist, artista,
+/// búsqueda, estanterías): con un `Button`, mantener pulsado no saca el menú contextual de la fila ni
+/// reproduce nada (iOS 27, simulador y iPhone; comprobado variante a variante en el CI 47491273407: sin
+/// deslizar, sin «…», sin tarjeta o con el menú puesto en el propio botón tampoco salía; sin botón, sí).
+/// Dentro de un `List` no hace falta: ahí el menú es el de la celda.
+struct TapRow<Label: View>: View {
+    var enabled = true
+    let action: () -> Void
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        label
+            .contentShape(Rectangle())
+            .onTapGesture { if enabled { action() } }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+    }
+}
+
 private struct SongMenuModifier: ViewModifier {
     let type: String
     let id: String
@@ -50,7 +69,7 @@ private struct SongMenuModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         Group {
-            if !enabled || RowLab.variant == 7 {
+            if !enabled {
                 content
             } else if artwork != nil || artist != nil {
                 content.contextMenu {

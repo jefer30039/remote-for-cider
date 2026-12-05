@@ -243,7 +243,6 @@ final class RowSwipePan: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
         pan.maximumNumberOfTouches = 1
         pan.delegate = pan
         scroll.addGestureRecognizer(pan)
-        if RowLab.variant == 6 { scroll.addInteraction(UIContextMenuInteraction(delegate: RowLabUIKitMenu.shared)) }
         objc_setAssociatedObject(scroll, &key, pan, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         swipeLog.notice("DESLIZA arrastre puesto en \(NSStringFromClass(type(of: scroll)), privacy: .public)")
         return pan
@@ -292,20 +291,6 @@ final class RowSwipePan: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
             active = nil
         default:
             break
-        }
-    }
-}
-
-
-/// Temporal (variante 6 de `RowLab`): un menú contextual de UIKit puesto en la lista, para saber si en la
-/// página de álbum funcionan los menús de mantener pulsado fuera de SwiftUI.
-final class RowLabUIKitMenu: NSObject, UIContextMenuInteractionDelegate {
-    static let shared = RowLabUIKitMenu()
-
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        swipeLog.notice("MENU-UIKIT pedido en \(Int(location.x)),\(Int(location.y))")
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
-            UIMenu(children: [UIAction(title: "Prueba Play Next") { _ in }])
         }
     }
 }
