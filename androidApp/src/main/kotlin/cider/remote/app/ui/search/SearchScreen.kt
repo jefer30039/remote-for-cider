@@ -258,7 +258,9 @@ private fun ResultRow(remote: CiderRemote, item: AmItem, onOpen: (Route) -> Unit
             },
             onLongClick = if (circle) null else ({ onTap(); menu = true }),
         ) }
-        if (!circle) Box(Modifier.align(Alignment.TopEnd)) { PlayMenu(remote, menu, { menu = false }, item.type, item.id) }
+        if (!circle) Box(Modifier.align(Alignment.TopEnd)) {
+            PlayMenu(remote, menu, { menu = false }, item.type, item.id, preview = cider.remote.app.ui.components.SongPreview(a?.name.orEmpty(), a?.artistName, null, a?.artwork))
+        }
     }
 }
 

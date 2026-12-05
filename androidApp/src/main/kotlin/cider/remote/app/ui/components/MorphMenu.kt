@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -125,6 +127,7 @@ internal fun MorphMenu(
     onDismiss: () -> Unit,
     anchor: MenuMorphAnchor,
     width: Dp,
+    header: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val lite = cider.remote.app.ui.Appearance.lite
@@ -185,8 +188,31 @@ internal fun MorphMenu(
                 morph.screen = IntRect(x + edge, y + insets.first + edge, x + it.size.width - edge, y + it.size.height - insets.second - edge)
             }.drawWithContent { drawContent(); if (!drawn) drawn = true },
         ) {
-            // Tocar fuera cierra (igual que elegir una fila); sin velo ni desenfoque: iOS no oscurece nada.
-            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } })
+            // Tocar fuera cierra (igual que elegir una fila). Los menús de botón no oscurecen nada (iOS); el de
+            // mantener pulsado una canción ([header]) sí oscurece la página, como Apple Music.
+            Box(
+                Modifier.fillMaxSize()
+                    .then(if (header != null) Modifier.drawBehind { drawRect(Color.Black.copy(alpha = 0.35f * morph.grown())) } else Modifier)
+                    .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+            )
+            // Tarjeta de la canción encima del panel abierto, alineada a su izquierda (Apple Music en iOS 27).
+            if (header != null) {
+                val gapPx = with(density) { HeaderGap.roundToPx() }
+                Box(
+                    Modifier
+                        .onSizeChanged { val h = it.height + gapPx; if (morph.head != h) morph.head = h }
+                        .offset {
+                            val t = morph.panelTarget(anchor, this)
+                            IntOffset(t.left - root.x.roundToInt(), t.top - morph.head - root.y.roundToInt())
+                        }
+                        .graphicsLayer {
+                            val k = morph.contentAlpha(lite)
+                            alpha = k
+                            scaleX = 0.92f + 0.08f * k; scaleY = scaleX
+                            transformOrigin = TransformOrigin(0f, 1f)
+                        },
+                ) { header() }
+            }
 
             val corner = with(density) { GlassMenuCorner.toPx() }
             val layer: GraphicsLayerScope.() -> Unit = {
@@ -285,6 +311,9 @@ internal fun MorphMenu(
     }
 }
 
+/** Separación entre la tarjeta de la canción y el panel. */
+private val HeaderGap = 10.dp
+
 private object TopLeftOfWindow : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset.Zero
 }
@@ -313,6 +342,8 @@ private class MorphState {
     var panel by mutableStateOf(IntSize.Zero)
     /** Dónde cabe el panel, en píxeles de pantalla (la ventana sin barras del sistema ni margen). */
     var screen by mutableStateOf(IntRect.Zero)
+    /** Alto de la tarjeta de encima del panel más su separación (px); 0 sin tarjeta. */
+    var head by mutableIntStateOf(0)
 
     /** Las filas atienden toques: solo con el menú abierto o casi. */
     val interactive: Boolean get() = opening && g.value > 0.6f
@@ -388,10 +419,17 @@ private class MorphState {
             else if (left < s.left) left = o.left.roundToInt()
             left = left.coerceIn(s.left, maxOf(s.left, s.right - pw))
         }
-        var top = o.top.roundToInt()
-        if (s.height > 0 && top + ph > s.bottom) top = maxOf(s.top, o.bottom.roundToInt() - ph)
+        // Con tarjeta encima, cuenta el bloque entero (tarjeta + panel) y el panel queda debajo de ella.
+        val total = ph + head
+        var top = o.top.roundToInt() - head
+        if (s.height > 0 && top + total > s.bottom) top = o.bottom.roundToInt() - total
+        if (s.height > 0) top = maxOf(s.top, top)
+        top += head
         return IntRect(left, top, left + pw, top + ph)
     }
+
+    /** Dónde queda el panel abierto (sin la caída), para colocar la tarjeta de encima. */
+    fun panelTarget(anchor: MenuMorphAnchor, den: Density): IntRect = target(origin(anchor, den))
 
     /**
      * El vidrio en este fotograma, en píxeles de pantalla: del rectángulo del botón al del panel, en línea recta,

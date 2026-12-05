@@ -514,7 +514,7 @@ private fun SongRow(remote: CiderRemote, item: HomeItem, divider: Boolean, onCli
                 model = item.artwork?.sized(150), contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.size(48.dp).clip(RoundedCornerShape(4.dp)).background(Apple.colors.fill),
             )
-            PlayMenu(remote, menu, { menu = false }, item.type, item.id)
+            PlayMenu(remote, menu, { menu = false }, item.type, item.id, preview = cider.remote.app.ui.components.SongPreview(item.name, item.subtitle, null, item.artwork))
         }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(item.name, style = Apple.type.subhead, color = Apple.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)

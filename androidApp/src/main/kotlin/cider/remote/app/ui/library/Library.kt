@@ -564,6 +564,8 @@ fun QueueSwipe(remote: CiderRemote, type: String, id: String, enabled: Boolean =
     SwipeQueueActions(
         onPlayNext = { scope.launch { runCatching { remote.api.queueAddNext(type, id) } } },
         onPlayLast = { scope.launch { runCatching { remote.api.queueAddLater(type, id) } } },
+        // Sin nada detrás de la canción actual, "al final" sería lo mismo que "a continuación": solo la morada.
+        hasQueue = { remote.state.value.let { it.queueTotal > it.queuePosition + 1 } },
         content = content,
     )
 }
@@ -576,9 +578,12 @@ fun QueueSwipe(remote: CiderRemote, type: String, id: String, enabled: Boolean =
 val RenamedPlaylists = androidx.compose.runtime.mutableStateMapOf<String, String>()
 
 @Composable
-fun PlayMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type: String, id: String, name: String = "") {
+fun PlayMenu(
+    remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type: String, id: String, name: String = "",
+    preview: cider.remote.app.ui.components.SongPreview? = null,
+) {
     // Las canciones tienen el menú completo de iOS; álbumes y playlists, el corto.
-    if (type.endsWith("songs")) { SongMenu(remote, expanded, onDismiss, type, id); return }
+    if (type.endsWith("songs")) { SongMenu(remote, expanded, onDismiss, type, id, preview); return }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     fun run(block: suspend () -> Unit) { onDismiss(); scope.launch { runCatching { block() } } }
@@ -1113,6 +1118,8 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
                 else -> items(list.size) { i ->
                     val t = list[i]
                     var rowMenu by remember { mutableStateOf(false) }
+                    // Pulsación larga: el menú lleva encima la tarjeta de la canción (Apple Music en iOS 27); el … no.
+                    var rowPreview by remember { mutableStateOf(false) }
                     // No disponibles (Apple Music): atenuadas, sin toque, deslizamiento ni menú.
                     Box(Modifier.offset(y = listOverlap).then(if (t.available) Modifier else Modifier.alpha(0.4f))) {
                         QueueSwipe(remote, t.type, t.id, enabled = t.available) { ListRow(
@@ -1139,13 +1146,20 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
                                         Text(formatTime(it / 1000.0), style = Apple.type.subhead.copy(fontSize = Apple.type.footnote.fontSize),
                                             color = secondary, modifier = Modifier.padding(end = 12.dp))
                                     }
-                                    MoreButton(more) { if (t.available) rowMenu = true }
+                                    MoreButton(more) { if (t.available) { rowPreview = false; rowMenu = true } }
                                 }
                             },
                             onClick = if (t.available) ({ play(false, startAt = i) }) else null,
-                            onLongClick = if (t.available) ({ rowMenu = true }) else null,
+                            onLongClick = if (t.available) ({ rowPreview = true; rowMenu = true }) else null,
                         ) }
-                        Box(Modifier.align(Alignment.TopEnd)) { PlayMenu(remote, rowMenu, { rowMenu = false }, t.type, t.id) }
+                        Box(Modifier.align(Alignment.TopEnd)) {
+                            PlayMenu(
+                                remote, rowMenu, { rowMenu = false }, t.type, t.id,
+                                preview = if (rowPreview) cider.remote.app.ui.components.SongPreview(
+                                    t.title, t.artist ?: route.subtitle, if (route.isPlaylist) null else route.title, t.artwork ?: route.artwork,
+                                ) else null,
+                            )
+                        }
                     }
                 }
             }
@@ -1167,17 +1181,19 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
                 route.kind == "library-albums" && !list.isNullOrEmpty() && (cover?.trackCount ?: Int.MAX_VALUE) > list.size
             }
             if (completeAlbum != null) fullWidth {
-                Column(Modifier.offset(y = listOverlap).padding(top = 20.dp)) {
-                    Box(Modifier.padding(horizontal = Margin).fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.14f)))
+                // Apple Music en iOS (captura del usuario, "Fever (Deluxe Edition)", 2026-12-04): una sola línea encima
+                // (blanco al 15 %, de margen a margen), texto de 17 normal sin flecha; 20,5 dp de la línea a lo alto
+                // de las mayúsculas y 30 de la línea base al final de la sección.
+                Column(Modifier.offset(y = listOverlap).padding(top = 22.dp)) {
+                    Box(Modifier.padding(horizontal = Margin).fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.15f)))
                     Text(
                         stringResource(R.string.action_show_complete_album), style = Apple.type.body, color = Color.White,
                         modifier = Modifier.fillMaxWidth()
                             .combinedClickableCompat(onClick = {
                                 openRoute(Route.Collection("albums", completeAlbum, route.title, route.subtitle, route.artwork))
                             })
-                            .padding(horizontal = Margin, vertical = 14.dp),
+                            .padding(start = Margin, end = Margin, top = 16.dp, bottom = 24.dp),
                     )
-                    Box(Modifier.padding(horizontal = Margin).fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.14f)))
                 }
             }
             // Estanterías del álbum (Apple Music para iOS): sobre un fondo algo más oscuro que la página

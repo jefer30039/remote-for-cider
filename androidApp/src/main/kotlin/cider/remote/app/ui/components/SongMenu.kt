@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.shadow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -94,7 +96,7 @@ fun rememberSongLinks(remote: CiderRemote, id: String?, expanded: Boolean): Song
  * "sugerir menos" ([AccountRows]). Crear emisora y créditos no aparecen.
  */
 @Composable
-fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type: String, id: String) {
+fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type: String, id: String, preview: SongPreview? = null) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val open = LocalOpenRoute.current
@@ -120,7 +122,10 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
     LaunchedEffect(expanded) { if (!expanded) picking = false }
     fun run(block: suspend () -> Unit) { onDismiss(); scope.launch { runCatching { block() } } }
 
-    GlassMenu(expanded, onDismiss) {
+    val header: (@Composable () -> Unit)? = preview?.let { p ->
+        { SongPreviewCard(p, albumName = p.album ?: links?.album?.name) }
+    }
+    GlassMenu(expanded, onDismiss, header = header) {
         if (picking) {
             PlaylistPicker(playlists, onBack = { picking = false }, onNew = { onDismiss(); creating = true }) { playlist ->
                 run {
@@ -133,10 +138,35 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
             }
             return@GlassMenu
         }
+        // Orden de Apple Music en iOS 27 (grabación del usuario, 2026-12-04), con lo que Cider permite (como iOS):
+        // fila de arriba Biblioteca · Favorita · Compartir (con el permiso de cuenta; sin él, Reproducir ·
+        // Compartir), luego Añadir a una playlist, A continuación / Al final, Ir al álbum / al artista y Sugerir menos.
+        val account = AccountGate.access == cider.remote.AccountAccess.Granted
+        val rating by produceState<cider.remote.Rating?>(null, expanded, id, account) {
+            if (expanded && account) value = runCatching { remote.api.account.rating(type, id) }.getOrNull()
+        }
+        fun act(done: Int, block: suspend () -> Unit) {
+            onDismiss()
+            scope.launch {
+                val ok = runCatching { block() }.isSuccess
+                Toast.makeText(context, if (ok) done else R.string.account_failed, Toast.LENGTH_SHORT).show()
+            }
+        }
+        val url = links?.url
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp)) {
-            QuickAction(MenuIcons.Play, stringResource(R.string.action_play)) { run { remote.api.playItem(type, id) } }
-            QuickAction(MenuIcons.PlayNext, stringResource(R.string.action_play_next)) { run { remote.api.queueAddNext(type, id) } }
-            val url = links?.url
+            if (account) {
+                if (!type.startsWith("library-")) QuickAction(MenuIcons.AddToLibrary, stringResource(R.string.account_add_library)) {
+                    act(R.string.account_added_library) { remote.api.account.addToLibrary(type, id) }
+                }
+                val favorite = rating == cider.remote.Rating.Favorite
+                QuickAction(if (favorite) MenuIcons.StarOff else MenuIcons.Star, stringResource(if (favorite) R.string.account_unfavorite else R.string.account_favorite)) {
+                    act(if (favorite) R.string.account_unfavorited else R.string.account_favorited) {
+                        remote.api.account.setRating(type, id, if (favorite) null else cider.remote.Rating.Favorite)
+                    }
+                }
+            } else {
+                QuickAction(MenuIcons.Play, stringResource(R.string.action_play)) { run { remote.api.playItem(type, id) } }
+            }
             if (url != null) QuickAction(MenuIcons.Share, stringResource(R.string.action_share)) { onDismiss(); shareLink(context, url) }
         }
         HorizontalDivider(color = Apple.colors.separator)
@@ -146,13 +176,23 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
                 playlists = runCatching { remote.api.playlists(limit = 100).items.filter { it.canEdit } }.getOrDefault(emptyList())
             }
         }
+        HorizontalDivider(color = Apple.colors.separator)
+        MenuRow(MenuIcons.PlayNext, stringResource(R.string.action_play_next)) { run { remote.api.queueAddNext(type, id) } }
         MenuRow(MenuIcons.PlayLast, stringResource(R.string.action_play_last)) { run { remote.api.queueAddLater(type, id) } }
-        AccountRows(remote, expanded, type, id, onDismiss)
         val album = links?.album
         val artist = links?.artist
         if (album != null || artist != null) HorizontalDivider(color = Apple.colors.separator)
         album?.let { MenuRow(MenuIcons.Album, stringResource(R.string.action_go_to_album), it.name) { onDismiss(); it.toRoute()?.let(open) } }
         artist?.let { MenuRow(MenuIcons.Artist, stringResource(R.string.action_go_to_artist), it.name) { onDismiss(); it.toRoute()?.let(open) } }
+        if (account) {
+            HorizontalDivider(color = Apple.colors.separator)
+            val less = rating == cider.remote.Rating.SuggestLess
+            MenuRow(MenuIcons.ThumbsDown, stringResource(if (less) R.string.account_undo_suggest_less else R.string.account_suggest_less)) {
+                act(if (less) R.string.account_unsuggested_less else R.string.account_suggested_less) {
+                    remote.api.account.setRating(type, id, if (less) null else cider.remote.Rating.SuggestLess)
+                }
+            }
+        }
     }
 }
 
@@ -172,9 +212,10 @@ fun GlassMenu(
     onDismiss: () -> Unit,
     width: Dp = 292.dp,
     @Suppress("UNUSED_PARAMETER") offset: androidx.compose.ui.unit.DpOffset = androidx.compose.ui.unit.DpOffset(0.dp, 0.dp),
+    header: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    LocalMenuMorph.current?.let { MorphMenu(expanded, onDismiss, it, width, content); return }
+    LocalMenuMorph.current?.let { MorphMenu(expanded, onDismiss, it, width, header, content); return }
     val anchor = remember { MenuMorphAnchor() }
     // Solo se sigue la posición con el menú a la vista: hay un menú por fila en las listas y medirlos todos en
     // cada fotograma de desplazamiento costaría.
@@ -186,10 +227,10 @@ fun GlassMenu(
             }
         },
     )
-    MorphMenu(expanded, onDismiss, anchor, width, content)
+    MorphMenu(expanded, onDismiss, anchor, width, header, content)
 }
 
-/** Acción rápida: círculo con icono y etiqueta debajo (fila de arriba del menú de iOS). */
+/** Acción rápida: icono y etiqueta debajo (fila de arriba del menú de iOS 27). */
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.QuickAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     Column(
@@ -197,9 +238,8 @@ private fun androidx.compose.foundation.layout.RowScope.QuickAction(icon: ImageV
             .semantics { contentDescription = label; role = Role.Button }.padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(Apple.colors.fill), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = Apple.colors.label, modifier = Modifier.size(20.dp))
-        }
+        // iOS 27: icono suelto (sin círculo) con el texto debajo.
+        Icon(icon, null, tint = Apple.colors.label, modifier = Modifier.padding(top = 4.dp).size(22.dp))
         Text(label, style = Apple.type.caption, color = Apple.colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
     }
 }
@@ -286,4 +326,35 @@ fun PlaylistNameDialog(title: String, initial: String, confirm: String, onDismis
 fun shareLink(context: Context, url: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
     context.startActivity(Intent.createChooser(send, null))
+}
+
+/** Lo que enseña la tarjeta de encima del menú al mantener pulsada una canción. */
+data class SongPreview(val title: String, val artist: String?, val album: String?, val artwork: cider.remote.model.Artwork?)
+
+/**
+ * Tarjeta de la canción al mantenerla pulsada (Apple Music en iOS 27, capturas del usuario del 2026-12-04):
+ * carátula de 92 dp con esquinas de 14 a 16 dp de los bordes, 17 dp hasta el texto y 13 al borde derecho; título
+ * de 17 en seminegrita, artista de 15 y álbum de 13 en gris; ancho según el texto. Sigue el tema del sistema, no
+ * el de la página: blanca en claro, (25, 24, 27) en oscuro.
+ */
+@Composable
+private fun SongPreviewCard(p: SongPreview, albumName: String?) {
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val bg = if (dark) Color(0xFF19181B) else Color.White
+    val fg = if (dark) Color.White else Color.Black
+    val gray = Color(0xFF868686)
+    val maxW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 40).dp
+    Row(
+        Modifier.widthIn(max = maxW).shadow(18.dp, RoundedCornerShape(26.dp), ambientColor = Color.Black.copy(0.3f), spotColor = Color.Black.copy(0.3f))
+            .clip(RoundedCornerShape(26.dp)).background(bg)
+            .padding(start = 16.dp, top = 16.dp, bottom = 15.dp, end = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ArtworkImage(p.artwork, 92.dp, shape = RoundedCornerShape(14.dp), px = 300)
+        Column(Modifier.padding(start = 17.dp)) {
+            Text(p.title, style = Apple.type.headline, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            p.artist?.let { Text(it, style = Apple.type.subhead, color = gray, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            albumName?.let { Text(it, style = Apple.type.footnote, color = gray, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+    }
 }

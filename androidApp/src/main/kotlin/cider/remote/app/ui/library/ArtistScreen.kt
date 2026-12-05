@@ -323,6 +323,7 @@ private fun TopSongs(remote: CiderRemote, title: String?, songs: List<HomeItem>,
         }
         shown.forEachIndexed { i, song ->
             var menu by remember(song.id) { mutableStateOf(false) }
+            var preview by remember(song.id) { mutableStateOf(false) }
             Box {
                 QueueSwipe(remote, song.type, song.id) {
                     ListRow(
@@ -332,12 +333,14 @@ private fun TopSongs(remote: CiderRemote, title: String?, songs: List<HomeItem>,
                         leadingWidth = 60.dp,
                         minHeight = 60.dp,
                         showDivider = i < shown.lastIndex,
-                        trailing = { MoreButton(Apple.colors.secondaryLabel) { menu = true } },
+                        trailing = { MoreButton(Apple.colors.secondaryLabel) { preview = false; menu = true } },
                         onClick = { onPlay(i) },
-                        onLongClick = { menu = true },
+                        onLongClick = { preview = true; menu = true },
                     )
                 }
-                Box(Modifier.align(Alignment.TopEnd)) { PlayMenu(remote, menu, { menu = false }, song.type, song.id) }
+                Box(Modifier.align(Alignment.TopEnd)) {
+                    PlayMenu(remote, menu, { menu = false }, song.type, song.id, preview = if (preview) cider.remote.app.ui.components.SongPreview(song.name, song.subtitle, null, song.artwork) else null)
+                }
             }
         }
     }
