@@ -4,15 +4,17 @@ import SwiftUI
 /// Registro de la transición (`log show --predicate 'category == "hoja"'`).
 let sheetLog = Logger(subsystem: "io.github.jefer30039.remoteforcider", category: "hoja")
 
-/// Estado de la hoja de reproducción y de su transición desde el miniplayer (como Apple Music).
+/// Estado de la hoja de reproducción y de su transición desde el miniplayer, copiada de Apple Music en
+/// iOS 27 (medidas en `~/cider-remote-encargos/animacion-reproductor-apple-music-ios/LEEME.md`).
 ///
 /// La hoja es un `fullScreenCover` que aparece y desaparece **sin animación del sistema**: la
-/// transición la hace la propia hoja con `progress` (0 = miniplayer, 1 = abierta). La carátula
-/// vuela desde la miniatura del miniplayer (`miniArt`, en coordenadas de la ventana) y el resto
-/// sube desde la altura del miniplayer fundiéndose. Deslizar hacia abajo baja la hoja entera con el
-/// dedo (`drag`, como una hoja de iOS: nada se funde ni encoge) y, al soltar, se recoge en el
-/// miniplayer desde donde quedó. El zoom del sistema (`navigationTransition(.zoom)`) no sirve aquí: desde el accesorio
-/// de la barra de pestañas salía descentrado y al cerrar no volvía al miniplayer.
+/// transición la hace la propia hoja con `progress` (0 = miniplayer, 1 = abierta). **El miniplayer
+/// entero se convierte en el reproductor**: una tarjeta crece del rectángulo del miniplayer
+/// (`miniFrame`, en coordenadas de la ventana) a la pantalla y lleva dentro la hoja completa a escala
+/// (`SheetCard`). Deslizar hacia abajo baja la hoja entera con el dedo (`drag`: a tamaño completo, nada se
+/// funde ni encoge) y, al soltar, se encoge hasta el miniplayer desde donde quedó. El zoom del sistema
+/// (`navigationTransition(.zoom)`) no sirve aquí: desde el accesorio de la barra de pestañas salía
+/// descentrado, al cerrar no volvía al miniplayer y no deja abrir siguiendo al dedo.
 @MainActor
 @Observable
 final class PlayerSheet {
@@ -21,6 +23,10 @@ final class PlayerSheet {
     var progress: Double
     /// Miniatura del miniplayer en coordenadas de la ventana.
     var miniArt: CGRect = .zero
+    /// La cápsula del miniplayer en coordenadas de la ventana: de ahí sale la tarjeta y ahí vuelve.
+    var miniFrame: CGRect = .zero
+    /// El miniplayer va dentro de la barra minimizada (sin botón de siguiente).
+    var miniInline = false
     /// Cuánto ha bajado la hoja con el dedo (pt).
     var drag: CGFloat = 0
     /// La hoja ya está dibujada y su carátula tapa la miniatura: el miniplayer puede esconder la suya.
@@ -32,6 +38,10 @@ final class PlayerSheet {
     private(set) var settled: Bool
     /// Cerrándose (hasta que acaba la animación): no se atienden más cierres ni gestos.
     private(set) var closing = false
+    /// Cerrándose desde abierta del todo: los controles se van enseguida y el fondo aguanta casi hasta el
+    /// final (al revés que al abrir). Un cierre desde medio camino (se soltó el miniplayer antes de
+    /// abrir) usa los umbrales de abrir, para que nada cambie de golpe.
+    private(set) var collapsing = false
     /// La última vez que la hoja siguió al dedo.
     @ObservationIgnored private var lastFollow = Date.distantPast
     /// La hoja baja con el dedo o acaba de hacerlo: el botón sobre el que empezó el gesto no debe actuar al
@@ -51,7 +61,10 @@ final class PlayerSheet {
     private(set) var pulling = false
 
     /// Lo que hay que subir el dedo desde el miniplayer para abrirla del todo.
-    var pullDistance: CGFloat { miniArt == .zero ? 600 : max(miniArt.minY - 9, 200) }
+    var pullDistance: CGFloat {
+        if miniFrame != .zero { return max(miniFrame.minY, 200) }
+        return miniArt == .zero ? 600 : max(miniArt.minY - 9, 200)
+    }
 
     /// El miniplayer se arrastra hacia arriba: la hoja aparece en 0 (sin animar) y sigue al dedo.
     func pull(_ translation: CGFloat) {
@@ -108,6 +121,7 @@ final class PlayerSheet {
         guard presented, !closing else { return }
         sheetLog.notice("cerrar desde \(self.progress, privacy: .public)")
         closing = true
+        collapsing = progress > 0.9
         settled = false
         withAnimation(animation) {
             progress = 0
@@ -115,6 +129,7 @@ final class PlayerSheet {
         } completion: {
             sheetLog.notice("cerrar: fin")
             self.closing = false
+            self.collapsing = false
             if self.progress == 0 {
                 self.withoutAnimation {
                     self.coversMini = false
@@ -203,30 +218,58 @@ final class BarDrag {
     }
 }
 
-/// La carátula en vuelo: de `from` (miniatura del miniplayer) a `to` (su sitio en la hoja, encogida
-/// a `scale` en pausa). Borde superior y tamaño van lineales con el progreso y el centro horizontal se
-/// adelanta (1 − (1 − p)²), así la trayectoria es curva. Se dibuja a tamaño final y se escala (barato).
-struct ArtFlight: ViewModifier, Animatable {
-    var progress: Double
-    var scale: Double
-    /// La hoja bajada con el dedo: la carátula baja con ella.
-    var drag: Double = 0
-    let from: CGRect
-    /// Destino: la tarjeta grande o la carátula pequeña de la cabecera de la letra. También se anima
-    /// (la carátula vuela de una a otra al cambiar de modo).
-    var to: CGRect
-    let fromCorner: CGFloat
-    var toCorner: CGFloat
+/// Dónde está la tarjeta en un punto de la transición.
+///
+/// Sus cuatro bordes van linealmente del miniplayer (`mini`) a la pantalla entera, bajada lo que marque
+/// el dedo (`drag`). La hoja se dibuja dentro a escala uniforme **alto de la tarjeta / alto de la
+/// pantalla**, pegada arriba a la izquierda: como la tarjeta es más ancha que la hoja a esa escala, a la
+/// derecha queda una franja de tarjeta sin contenido que se cierra al llegar a 1 (medido en Apple Music).
+struct SheetCardGeometry {
+    let rect: CGRect
+    let scale: CGFloat
+    let corner: CGFloat
 
-    var animatableData: AnimatablePair<AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, CGFloat>>, CGRect.AnimatableData> {
-        get { AnimatablePair(AnimatablePair(AnimatablePair(progress, scale), AnimatablePair(drag, toCorner)), to.animatableData) }
-        set {
-            progress = newValue.first.first.first
-            scale = newValue.first.first.second
-            drag = newValue.first.second.first
-            toCorner = newValue.first.second.second
-            to.animatableData = newValue.second
-        }
+    init(progress: Double, drag: Double, mini: CGRect, size: CGSize) {
+        // El muelle de cerrar se pasa un poco del miniplayer: se deja, es el rebote de Apple.
+        let p = CGFloat(min(max(progress, -0.08), 1.02))
+        let start = mini == .zero
+            ? CGRect(x: size.width * 0.2, y: size.height - 110, width: size.width * 0.6, height: 50)
+            : mini
+        let end = CGRect(x: 0, y: CGFloat(drag), width: size.width, height: size.height)
+        let x0 = start.minX + (end.minX - start.minX) * p
+        let y0 = start.minY + (end.minY - start.minY) * p
+        let x1 = start.maxX + (end.maxX - start.maxX) * p
+        let y1 = start.maxY + (end.maxY - start.maxY) * p
+        rect = CGRect(x: x0, y: y0, width: max(x1 - x0, 1), height: max(y1 - y0, 1))
+        scale = max(rect.height / max(size.height, 1), 0.01)
+        // Esquinas: las de la cápsula → las de la pantalla; abierta del todo, ninguna (las pone el
+        // teléfono), salvo mientras baja con el dedo.
+        let q = min(max(p, 0), 1)
+        let flying = start.height / 2 + (NowPlayingView.M.screenCorner - start.height / 2) * q
+        let open = CGFloat(SheetPhase.smooth(Double(q), 0.85, 1))
+        corner = max(flying * (1 - open), min(CGFloat(drag) * 0.8, NowPlayingView.M.screenCorner))
+    }
+}
+
+enum SheetPhase {
+    /// 0 hasta `a`, 1 desde `b`, suave entre los dos.
+    static func smooth(_ p: Double, _ a: Double, _ b: Double) -> Double {
+        let t = min(max((p - a) / max(b - a, 0.0001), 0), 1)
+        return t * t * (3 - 2 * t)
+    }
+}
+
+/// La hoja entera dentro de la tarjeta: a escala, pegada arriba a la izquierda y recortada por ella. Solo
+/// cambian el recorte y la transformación (la hoja se dibuja a su tamaño de siempre).
+struct SheetCard: ViewModifier, Animatable {
+    var progress: Double
+    var drag: Double
+    let mini: CGRect
+    let size: CGSize
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(progress, drag) }
+        set { progress = newValue.first; drag = newValue.second }
     }
 
     /// `-demoLogFrames YES`: anota cada fotograma de la transición (para ver en CI si va fluida).
@@ -237,34 +280,26 @@ struct ArtFlight: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        let p = min(max(progress, 0), 1)
-        let _ = Self.logFrame(p)
-        let side = to.width * scale
-        let big = CGRect(x: to.midX - side / 2, y: to.midY - side / 2 + drag, width: side, height: side)
-        let start = from == .zero ? CGRect(x: 24, y: to.maxY + 300, width: 30, height: 30) : from
-        let w = start.width + (big.width - start.width) * p
-        let top = start.minY + (big.minY - start.minY) * p
-        let ahead = 1 - (1 - p) * (1 - p)
-        let cx = start.midX + (big.midX - start.midX) * ahead
-        let k = max(w / to.width, 0.001)
-        let corner = fromCorner + (toCorner - fromCorner) * p
+        let _ = Self.logFrame(progress)
+        let g = SheetCardGeometry(progress: progress, drag: drag, mini: mini, size: size)
         content
-            .frame(width: to.width, height: to.width)
-            .clipShape(RoundedRectangle(cornerRadius: corner / k, style: .continuous))
-            .shadow(color: .black.opacity(0.3 * p), radius: 22 / k, y: 10 / k)
-            .scaleEffect(k)
-            .position(x: cx, y: top + w / 2)
+            .frame(width: g.rect.width / g.scale, height: g.rect.height / g.scale, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: g.corner / g.scale, style: .continuous))
+            // En el miniplayer no se ve: aparece en el primer tramo, sobre el vidrio de la tarjeta.
+            .opacity(SheetPhase.smooth(progress, 0, 0.1))
+            .scaleEffect(g.scale, anchor: .topLeading)
+            .offset(x: g.rect.minX, y: g.rect.minY)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 }
 
-/// El resto de la hoja: sube desde la altura del miniplayer y aparece fundiéndose (nada hasta el
-/// 20 % del recorrido, del todo al 80 %).
-struct SheetFade: ViewModifier, Animatable {
+/// El fondo de la tarjeta mientras vuela: el vidrio del miniplayer, que crece con ella. La hoja lo tapa
+/// según se va volviendo opaca; abierta del todo ya no está.
+struct SheetCardGlass: ViewModifier, Animatable {
     var progress: Double
     var drag: Double
-    let distance: CGFloat
-    var from: Double = 0.2
-    var to: Double = 0.8
+    let mini: CGRect
+    let size: CGSize
 
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(progress, drag) }
@@ -272,10 +307,86 @@ struct SheetFade: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        let p = min(max(progress, 0), 1)
-        let t = min(max((p - from) / (to - from), 0), 1)
+        let g = SheetCardGeometry(progress: progress, drag: drag, mini: mini, size: size)
+        let shown = min(SheetPhase.smooth(progress, 0, 0.08), 1 - SheetPhase.smooth(progress, 0.92, 1))
         content
-            .opacity(t * t * (3 - 2 * t))
-            .offset(y: (1 - p) * distance + drag)
+            .frame(width: g.rect.width, height: g.rect.height)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: max(g.corner, 0.1), style: .continuous))
+            .opacity(shown)
+            .offset(x: g.rect.minX, y: g.rect.minY)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .allowsHitTesting(false)
+    }
+}
+
+/// El texto y el botón del miniplayer, arriba de la tarjeta mientras vuela: a su tamaño (sin escalar) y
+/// repartidos al ancho de la tarjeta. Visible de 0 a `from` y desvanecido en `to`.
+struct SheetMiniEcho: ViewModifier, Animatable {
+    var progress: Double
+    var drag: Double
+    let mini: CGRect
+    let size: CGSize
+    var from: Double
+    var to: Double
+
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(progress, drag) }
+        set { progress = newValue.first; drag = newValue.second }
+    }
+
+    func body(content: Content) -> some View {
+        let g = SheetCardGeometry(progress: progress, drag: drag, mini: mini, size: size)
+        content
+            .frame(width: g.rect.width, height: mini == .zero ? 50 : mini.height)
+            .opacity(1 - SheetPhase.smooth(progress, from, to))
+            .offset(x: g.rect.minX, y: g.rect.minY)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .allowsHitTesting(false)
+    }
+}
+
+/// Una pieza de la hoja que aparece fundiéndose entre `from` y `to` del recorrido (no se mueve: va con
+/// la tarjeta).
+struct SheetPiece: ViewModifier, Animatable {
+    var progress: Double
+    var from: Double
+    var to: Double
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.opacity(SheetPhase.smooth(progress, from, to))
+    }
+}
+
+/// La carátula fija en su sitio de la hoja (`to`: la tarjeta grande o la carátula pequeña de la cabecera
+/// de la letra), encogida a `scale` en pausa. Al cambiar de modo vuela de un sitio al otro. Se dibuja a
+/// tamaño final y se escala (barato).
+struct ArtPlace: ViewModifier, Animatable {
+    var scale: Double
+    var to: CGRect
+    var corner: CGFloat
+
+    var animatableData: AnimatablePair<AnimatablePair<Double, CGFloat>, CGRect.AnimatableData> {
+        get { AnimatablePair(AnimatablePair(scale, corner), to.animatableData) }
+        set {
+            scale = newValue.first.first
+            corner = newValue.first.second
+            to.animatableData = newValue.second
+        }
+    }
+
+    func body(content: Content) -> some View {
+        let side = max(to.width * scale, 1)
+        let k = max(side / max(to.width, 1), 0.001)
+        content
+            .frame(width: to.width, height: to.width)
+            .clipShape(RoundedRectangle(cornerRadius: corner / k, style: .continuous))
+            .shadow(color: .black.opacity(0.3), radius: 22 / k, y: 10 / k)
+            .scaleEffect(k)
+            .position(x: to.midX, y: to.midY)
     }
 }

@@ -14,6 +14,61 @@ struct MiniPlayer: View {
 
     var body: some View {
         let track = store.player?.track
+        MiniPlayerFace(inline: placement == .inline, onArt: { sheet.miniArt = $0 })
+            // Con la hoja puesta, lo dibuja ella encima de su tarjeta (sale de aquí y aquí vuelve).
+            .opacity(sheet.coversMini ? 0 : 1)
+            // La cápsula entera: de ese rectángulo sale la tarjeta de la hoja.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sheet.miniFrame = $0 }
+            .onChange(of: placement == .inline, initial: true) { _, inline in sheet.miniInline = inline }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                // Sin conexión, tocarlo abre el diagnóstico (y además busca el PC en la red), como Android.
+                if store.unreachable {
+                    store.searchNow()
+                    ConnectionDoctor.shared.open = true
+                } else if track != nil {
+                    open()
+                }
+            }
+            // Deslizarlo hacia arriba abre la hoja siguiendo al dedo (como Android); al soltar decide la
+            // posición proyectada: un gesto corto y rápido la abre, uno lento y corto la devuelve.
+            .gesture(
+                DragGesture(minimumDistance: 10, coordinateSpace: .global)
+                    .updating($pullingUp) { _, state, _ in state = true }
+                    .onChanged { v in
+                        guard track != nil, !store.unreachable else { return }
+                        if !sheet.pulling {
+                            guard v.translation.height < 0, abs(v.translation.height) > abs(v.translation.width) else { return }
+                        }
+                        sheet.pull(v.translation.height)
+                    }
+                    .onEnded { v in
+                        sheet.release(open: -v.predictedEndTranslation.height > sheet.pullDistance * 0.15)
+                    }
+            )
+            // Si el sistema corta el gesto (al poner la hoja, por ejemplo) no llega `onEnded`: se abre del todo.
+            .onChange(of: pullingUp) { _, on in
+                if !on, sheet.pulling { sheet.release(open: true) }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("miniPlayer")
+    }
+}
+
+/// Lo que se ve dentro del miniplayer. Lo dibujan el miniplayer y, mientras la hoja vuela, la propia hoja
+/// arriba de su tarjeta (`echo`: sin miniatura —en su lugar ya está la carátula de la hoja a escala— y
+/// sin responder a toques).
+struct MiniPlayerFace: View {
+    @Environment(RemoteStore.self) private var store
+    /// Dentro de la barra minimizada: sin botón de siguiente.
+    let inline: Bool
+    var echo = false
+    /// La miniatura, en coordenadas de la ventana.
+    var onArt: ((CGRect) -> Void)? = nil
+
+    var body: some View {
+        let track = store.player?.track
         let playing = store.player?.isPlaying ?? false
         let enabled = track != nil && store.link == .online
         // Sin enlace: mientras hay algo que esperar (conectando o buscando el PC) va la rueda en el cuadro
@@ -21,11 +76,11 @@ struct MiniPlayer: View {
         let offline = store.link != .online
         let waiting = offline && (!store.unreachable || store.searching)
         HStack(spacing: 10) {
-            CoverImage(artwork: track?.artwork, pixels: 120, corner: Self.artCorner)
+            CoverImage(artwork: track?.artwork, pixels: 120, corner: MiniPlayer.artCorner)
                 .opacity(offline ? 0 : 1)
                 .background {
                     if offline {
-                        RoundedRectangle(cornerRadius: Self.artCorner, style: .continuous)
+                        RoundedRectangle(cornerRadius: MiniPlayer.artCorner, style: .continuous)
                             .fill(Color(.tertiarySystemFill))
                             .overlay {
                                 if waiting {
@@ -39,9 +94,8 @@ struct MiniPlayer: View {
                     }
                 }
                 .frame(width: 30, height: 30)
-                // De aquí sale volando la carátula de la hoja (y aquí vuelve): mientras está la hoja, no se ve.
-                .opacity(sheet.coversMini ? 0 : 1)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sheet.miniArt = $0 }
+                .opacity(echo ? 0 : 1)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onArt?($0) }
             VStack(alignment: .leading, spacing: 0) {
                 Text(track?.name ?? status)
                     .font(.footnote.weight(.semibold))
@@ -53,7 +107,7 @@ struct MiniPlayer: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                } else if placement != .inline, track == nil, store.unreachable {
+                } else if !inline, track == nil, store.unreachable {
                     Text(store.searching ? LocalizedStringKey("Looking for the computer on the network…") : LocalizedStringKey("Tap to see what's wrong"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -68,7 +122,7 @@ struct MiniPlayer: View {
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 34, height: 34)
             }
-            if placement != .inline {
+            if !inline {
                 Button { store.next() } label: {
                     Image(systemName: "forward.fill")
                         .font(.system(size: 18))
@@ -83,39 +137,9 @@ struct MiniPlayer: View {
         // Sangrías medidas en Apple Music (Pro Max): carátula a 16 pt del borde de la cápsula y el glifo
         // de "siguiente" a 23 pt del otro.
         .padding(.leading, 16)
-        .padding(.trailing, placement == .inline ? 8 : 18)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            // Sin conexión, tocarlo abre el diagnóstico (y además busca el PC en la red), como Android.
-            if store.unreachable {
-                store.searchNow()
-                ConnectionDoctor.shared.open = true
-            } else if track != nil {
-                open()
-            }
-        }
-        // Deslizarlo hacia arriba abre la hoja siguiendo al dedo (como Android); al soltar decide la
-        // posición proyectada: un gesto corto y rápido la abre, uno lento y corto la devuelve.
-        .gesture(
-            DragGesture(minimumDistance: 10, coordinateSpace: .global)
-                .updating($pullingUp) { _, state, _ in state = true }
-                .onChanged { v in
-                    guard track != nil, !store.unreachable else { return }
-                    if !sheet.pulling {
-                        guard v.translation.height < 0, abs(v.translation.height) > abs(v.translation.width) else { return }
-                    }
-                    sheet.pull(v.translation.height)
-                }
-                .onEnded { v in
-                    sheet.release(open: -v.predictedEndTranslation.height > sheet.pullDistance * 0.15)
-                }
-        )
-        // Si el sistema corta el gesto (al poner la hoja, por ejemplo) no llega `onEnded`: se abre del todo.
-        .onChange(of: pullingUp) { _, on in
-            if !on, sheet.pulling { sheet.release(open: true) }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("miniPlayer")
+        .padding(.trailing, inline ? 8 : 18)
+        .allowsHitTesting(!echo)
+        .accessibilityHidden(echo)
     }
 
     private var status: String {

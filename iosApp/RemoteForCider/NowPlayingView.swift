@@ -65,47 +65,45 @@ struct NowPlayingView: View {
             // alineada con la barra de progreso; 28 pt bajo la barra de estado; la cabecera mide 120 pt.
             let header = CGRect(x: edge, y: insets.top + 28, width: 74, height: 74)
             let art = compact ? header : card
-            // La hoja sube desde el borde superior del miniplayer.
-            let distance = sheet.miniArt == .zero ? h * 0.85 : max(sheet.miniArt.minY - 9, 0)
+            // La hoja entera va dentro de una tarjeta que crece desde el miniplayer (`SheetCard`); cada pieza
+            // se funde en su tramo del recorrido. Al abrir, el fondo llega tarde (antes se ve el vidrio del
+            // miniplayer) y los controles entran a media altura; al cerrar desde abierta, los controles se
+            // van enseguida y el fondo aguanta casi hasta el final (medido en Apple Music).
+            let size = CGSize(width: w, height: h)
+            let folding = sheet.collapsing
+            let controlsIn: (Double, Double) = folding ? (0.85, 1) : (0.45, 0.85)
+            let backdropIn: (Double, Double) = folding ? (0.05, 0.35) : (0.55, 0.9)
+            let echoOut: (Double, Double) = folding ? (0.85, 1) : (0.35, 0.7)
+            let systemScheme = SongPreviewCard.systemScheme()
             // Donde arrastrar mueve la letra y no cierra la hoja: bajo la cabecera, hasta donde llega la letra.
             let lyricsBottom: CGFloat = hideControls ? h - 40 : h - m.progress - 34
             let lyricsArea: CGRect? = lyrics ? CGRect(x: 0, y: insets.top + 120, width: w, height: max(lyricsBottom - insets.top - 120, 0)) : nil
             ZStack(alignment: .topLeading) {
-                // La página de debajo se oscurece mientras la hoja sube.
+                // La página de debajo se oscurece poco mientras la tarjeta crece (Apple: negro al ~0,22 · p).
                 // Al bajarla con el dedo se aclara: se ve la página a la que se vuelve.
-                Color.black.opacity(0.9 * min(max(sheet.progress, 0), 1) * (1 - 0.6 * min(max(sheet.drag / h, 0), 1)))
+                Color.black.opacity(0.22 * min(max(sheet.progress, 0), 1) * (1 - 0.6 * min(max(sheet.drag / h, 0), 1)))
                     .allowsHitTesting(false)
 
-                // Esquinas de la pantalla mientras sube o baja con el dedo; abierta, sin esquinas.
-                let corner = max(M.screenCorner * (1 - min(max(sheet.progress, 0), 1)), min(sheet.drag * 0.8, M.screenCorner))
+                // La tarjeta empieza siendo el vidrio del miniplayer, con el aspecto del sistema (la hoja
+                // es siempre oscura, el miniplayer no).
+                Color.clear
+                    .modifier(SheetCardGlass(progress: sheet.progress, drag: sheet.drag, mini: sheet.miniFrame, size: size))
+                    .environment(\.colorScheme, systemScheme)
+
+                ZStack(alignment: .topLeading) {
                 if hero == nil {
                     ColorField(artwork: track?.artwork)
                         .frame(width: w, height: h)
-                        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-                        .modifier(SheetFade(progress: sheet.progress, drag: sheet.drag, distance: distance, from: 0, to: 0.5))
+                        .modifier(SheetPiece(progress: sheet.progress, from: backdropIn.0, to: backdropIn.1))
                         .transition(.opacity)
                 }
                 if let hero {
-                    // Con portada animada, el vídeo es la carátula: vuela entero desde la miniatura.
-                    let squareTop = CGFloat(hero.squareTop ?? 1.0 / 6) * w
-                    ZStack(alignment: .topLeading) {
-                        // El vídeo deja de verse nítido donde empieza la fila del título (en pantallas
-                        // cortas el título cae dentro del vídeo 3:4; en las demás no cambia nada).
-                        HeroArtwork(hero: hero, size: CGSize(width: w, height: h), fadeEnd: titleY - 14)
-                        ZStack {
-                            CoverImage(artwork: track?.artwork, pixels: 120, corner: 0)
-                            CoverImage(artwork: track?.artwork, pixels: 1200, corner: 0, placeholder: false)
-                        }
-                        .frame(width: w, height: w)
-                        .offset(y: squareTop)
-                        .modifier(HeroCoverFade(progress: sheet.progress))
-                    }
-                    .modifier(HeroFlight(
-                        progress: sheet.progress, drag: sheet.drag, from: sheet.miniArt,
-                        size: CGSize(width: w, height: h), squareTop: squareTop, fromCorner: MiniPlayer.artCorner
-                    ))
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
+                    // Con portada animada, el vídeo es el fondo de la hoja y va opaco desde el principio.
+                    // Deja de verse nítido donde empieza la fila del título (en pantallas cortas el título
+                    // cae dentro del vídeo 3:4; en las demás no cambia nada).
+                    HeroArtwork(hero: hero, size: size, fadeEnd: titleY - 14)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
                 }
 
                 if lyrics {
@@ -121,7 +119,7 @@ struct NowPlayingView: View {
                                                    .init(color: .clear, location: 1)],
                                            startPoint: .top, endPoint: .bottom)
                         }
-                        .modifier(SheetFade(progress: sheet.progress, drag: sheet.drag, distance: distance))
+                        .modifier(SheetPiece(progress: sheet.progress, from: controlsIn.0, to: controlsIn.1))
                         .transition(.opacity)
                 }
 
@@ -137,7 +135,7 @@ struct NowPlayingView: View {
                                                    .init(color: .clear, location: 1)],
                                            startPoint: .top, endPoint: .bottom)
                         }
-                        .modifier(SheetFade(progress: sheet.progress, drag: sheet.drag, distance: distance))
+                        .modifier(SheetPiece(progress: sheet.progress, from: controlsIn.0, to: controlsIn.1))
                         .transition(.opacity)
                 }
 
@@ -176,7 +174,7 @@ struct NowPlayingView: View {
                     // Con la cola el cierre no va en la hoja entera (la lista se desplaza): va aquí y en
                     // los controles de abajo. En los demás modos lo lleva la hoja.
                     .simultaneousGesture(closeDrag(height: h), including: mode == .queue ? .all : .subviews)
-                    .modifier(SheetFade(progress: sheet.progress, drag: sheet.drag, distance: distance))
+                    .modifier(SheetPiece(progress: sheet.progress, from: controlsIn.0, to: controlsIn.1))
                     .transition(.opacity)
                 }
 
@@ -225,21 +223,29 @@ struct NowPlayingView: View {
                 }
                 .frame(width: w, height: h)
                 .simultaneousGesture(closeDrag(height: h), including: mode == .queue ? .all : .subviews)
-                .modifier(SheetFade(progress: sheet.progress, drag: sheet.drag, distance: distance))
+                .modifier(SheetPiece(progress: sheet.progress, from: controlsIn.0, to: controlsIn.1))
 
-                // La carátula vuela desde la miniatura del miniplayer; en pausa se encoge a 0,78 con
-                // un muelle (iOS). Debajo, la de 120 px del miniplayer mientras carga la grande.
+                // La carátula, en su sitio de la hoja (va con la tarjeta, ya no vuela sola); en pausa se
+                // encoge a 0,78 con un muelle (iOS). Debajo, la de 120 px del miniplayer mientras carga la grande.
                 if hero == nil { ZStack {
                     CoverImage(artwork: track?.artwork, pixels: 120, corner: 0)
                     CoverImage(artwork: track?.artwork, pixels: 1200, corner: 0, placeholder: false)
                 }
-                .modifier(ArtFlight(
-                    progress: sheet.progress, scale: playing || compact ? 1 : 0.78, drag: sheet.drag,
-                    from: sheet.miniArt, to: art, fromCorner: MiniPlayer.artCorner, toCorner: compact ? 6 : 10
-                ))
+                .modifier(ArtPlace(scale: playing || compact ? 1 : 0.78, to: art, corner: compact ? 6 : 10))
                 .animation(.spring(response: 0.5, dampingFraction: 0.72), value: playing)
                 .allowsHitTesting(false)
                 .transition(.opacity) }
+                }
+                .frame(width: w, height: h, alignment: .topLeading)
+                .modifier(SheetCard(progress: sheet.progress, drag: sheet.drag, mini: sheet.miniFrame, size: size))
+
+                // El texto y el botón del miniplayer siguen arriba de la tarjeta al principio (y vuelven
+                // enseguida al cerrar), con los colores del miniplayer de verdad.
+                MiniPlayerFace(inline: sheet.miniInline, echo: true)
+                    .foregroundStyle(Color.primary)
+                    .environment(\.colorScheme, systemScheme)
+                    .modifier(SheetMiniEcho(progress: sheet.progress, drag: sheet.drag, mini: sheet.miniFrame, size: size,
+                                            from: echoOut.0, to: echoOut.1))
             }
             // Solo al cambiar la portada animada (otra canción). Atado a la portada y no a `hero`, que
             // también depende del modo: si no, al pasar a letra o cola esta curva sustituía al muelle
