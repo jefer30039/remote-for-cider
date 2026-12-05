@@ -16,9 +16,18 @@ enum Motion {
     /// fotograma por la sesión de Android en el vídeo del usuario): el borde de arriba se pasa ~8 pt del
     /// miniplayer y vuelve; el tamaño baja sin rebote y más tarde, así la cápsula llega aún grande y se
     /// encoge mientras rebota. Con una sola curva quedaba rígido.
-    static let sheetClose = Animation.spring(response: 0.3, dampingFraction: 0.8)
-    static let sheetCloseSize = Animation.spring(response: 0.31, dampingFraction: 1)
-    static let sheetSettle = Animation.spring(response: 0.4, dampingFraction: 0.86)
+    ///
+    /// Segunda medida (2026-12-05, vídeo del usuario con Apple Music y la nuestra seguidas, miniplayer ancho
+    /// con la barra sin minimizar): tras soltar, el borde de arriba sigue con la velocidad del dedo
+    /// (~6000 pt/s) y llega al miniplayer sin pasarse apenas (370 → 470, 530, 596, 640, 680, 710, 734, 744,
+    /// 758, 762, 770 pt a 60 fps): encaja con respuesta 0,35 y amortiguamiento 0,9 conservando la velocidad
+    /// (error 4 pt; con 0,3/0,8 se pasaba 10 pt). El tamaño (ancho del vídeo dentro de la tarjeta) baja
+    /// 0,88 · 0,85 · 0,81 · 0,70 · 0,58 · 0,51 · 0,43 · 0,39 · 0,29: muelle crítico de respuesta 0,4 desde
+    /// quieto.
+    static let sheetOpenSpring = Spring(response: 0.31, dampingRatio: 1)
+    static let sheetCloseSpring = Spring(response: 0.35, dampingRatio: 0.9)
+    static let sheetCloseSize = Animation.spring(response: 0.4, dampingFraction: 1)
+    static let sheetSettleSpring = Spring(response: 0.4, dampingRatio: 0.86)
 
     /// Avisos flotantes (biblioteca/favoritos, actualización): entran con un muelle corto de poco rebote
     /// (rigidez 300, amortiguación 0,8: el del aviso de actualización) y salen fundidos.

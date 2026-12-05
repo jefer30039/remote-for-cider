@@ -44,7 +44,8 @@ struct MiniPlayer: View {
                         sheet.pull(v.translation.height)
                     }
                     .onEnded { v in
-                        sheet.release(open: -v.predictedEndTranslation.height > sheet.pullDistance * 0.15)
+                        sheet.release(open: -v.predictedEndTranslation.height > sheet.pullDistance * 0.15,
+                                      velocity: v.velocity.height)
                     }
             )
             // Si el sistema corta el gesto (al poner la hoja, por ejemplo) no llega `onEnded`: se abre del todo.

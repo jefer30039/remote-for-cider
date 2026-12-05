@@ -343,9 +343,9 @@ struct NowPlayingView: View {
                 guard mine else { return }
                 let projected = max(v.predictedEndTranslation.height, v.translation.height)
                 if projected > h * 0.3 {
-                    sheet.close()
+                    sheet.close(velocity: v.velocity.height)
                 } else {
-                    sheet.settle()
+                    sheet.settle(velocity: v.velocity.height)
                 }
             }
     }

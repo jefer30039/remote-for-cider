@@ -90,12 +90,17 @@ final class PlayerSheet {
     }
 
     /// Se soltó el dedo (o el sistema canceló el gesto): se abre del todo o se recoge en el miniplayer.
-    func release(open: Bool) {
+    /// `velocity`: la del dedo al soltar (pt/s, positiva hacia abajo); la hoja la conserva, sin pararse.
+    func release(open: Bool, velocity: CGFloat = 0) {
         guard pulling else { return }
         pulling = false
         sheetLog.notice("soltar en \(self.progress, privacy: .public) abrir=\(open, privacy: .public)")
-        guard open else { return close() }
-        withAnimation(Motion.sheetOpen) {
+        // `progress` recorre la distancia de arrastre por unidad; la tarjeta, el alto hasta el miniplayer.
+        let rate = -Double(velocity / max(pullDistance, 1))
+        guard open else { return close(velocity: velocity * Self.miniTop(miniFrame) / max(pullDistance, 1)) }
+        let remaining = 1 - progress
+        let v = remaining > 0.02 ? min(max(rate / remaining, 0), 40) : 0
+        withAnimation(.interpolatingSpring(Motion.sheetOpenSpring, initialVelocity: v)) {
             progress = 1
             shape = 1
         } completion: {
@@ -133,17 +138,26 @@ final class PlayerSheet {
 
     /// Un segundo cierre mientras dura el primero no hace nada: su `withAnimation` no cambiaría ningún
     /// valor, el `completion` saltaría enseguida y quitaría la hoja a mitad del vuelo.
-    func close(animation: Animation = Motion.sheetClose) {
+    ///
+    /// `velocity`: la del dedo al soltar (pt/s, positiva hacia abajo). El borde de arriba sale con esa
+    /// velocidad, sin pararse: antes el muelle arrancaba quieto y la tarjeta frenaba en seco al soltar y
+    /// luego volvía a acelerar (el «rebote» que vio el usuario comparando con Apple Music).
+    func close(velocity: CGFloat = 0) {
         guard presented, !closing else { return }
-        sheetLog.notice("cerrar desde \(self.progress, privacy: .public)")
+        sheetLog.notice("cerrar desde \(self.progress, privacy: .public) arrastre \(self.drag, privacy: .public) v \(velocity, privacy: .public)")
         closing = true
         collapsing = shape > 0.9
         settled = false
-        withAnimation(Motion.sheetCloseSize) { shape = 0 }
-        withAnimation(animation) {
-            progress = 0
-            drag = 0
-        } completion: {
+        // Borde de arriba = miniTop · (1 − progress) + drag: con los dos en el mismo muelle va en línea
+        // recta de donde está al miniplayer, y la velocidad normalizada es la del dedo sobre lo que falta.
+        let minY = Self.miniTop(miniFrame)
+        let top = minY * (1 - CGFloat(progress)) + drag
+        let left = minY - top
+        let v = left > 4 ? min(max(Double(velocity / left), 0), 40) : 0
+        var pending = 2
+        let done = {
+            pending -= 1
+            guard pending == 0 else { return }
             sheetLog.notice("cerrar: fin")
             self.closing = false
             self.collapsing = false
@@ -154,12 +168,24 @@ final class PlayerSheet {
                 }
             }
         }
+        withAnimation(Motion.sheetCloseSize) { shape = 0 } completion: { done() }
+        withAnimation(.interpolatingSpring(Motion.sheetCloseSpring, initialVelocity: v)) {
+            progress = 0
+            drag = 0
+        } completion: { done() }
+    }
+
+    /// Borde de arriba del miniplayer (el mismo valor que usa `SheetLayout` si aún no se ha medido).
+    static func miniTop(_ mini: CGRect) -> CGFloat {
+        if mini != .zero { return mini.minY }
+        return (UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }.first ?? 896) - 110
     }
 
     /// Vuelve a abrirse del todo (gesto que no llega a cerrar, o cancelado por el sistema).
-    func settle() {
+    func settle(velocity: CGFloat = 0) {
         guard presented, !closing else { return }
-        withAnimation(Motion.sheetSettle) {
+        let v = drag > 4 ? min(max(Double(-velocity / drag), 0), 40) : 0
+        withAnimation(.interpolatingSpring(Motion.sheetSettleSpring, initialVelocity: v)) {
             progress = 1
             shape = 1
             drag = 0
@@ -260,7 +286,9 @@ struct SheetLayout {
             : mini
         let p = CGFloat(min(max(progress, -0.3), 1.05))
         let k = CGFloat(min(max(shape, 0), 1))
-        let top = start.minY + (CGFloat(drag) - start.minY) * p
+        // El arrastre se suma (no se escala con `progress`): al cerrar los dos van al mismo muelle y el borde
+        // va en línea recta, sin frenar al soltar.
+        let top = start.minY * (1 - p) + CGFloat(drag)
         let width = start.width + (size.width - start.width) * k
         let height = start.height + (size.height - start.height) * k
         card = CGRect(x: start.minX * (1 - k), y: top, width: max(width, 1), height: max(height, 1))
