@@ -4,6 +4,10 @@ import androidx.compose.material.icons.filled.Add
 import cider.remote.app.ui.liquid.LiquidBottomTab
 import cider.remote.app.ui.liquid.LiquidBottomTabs
 import cider.remote.app.ui.liquid.CompactBarHeight
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -981,6 +985,9 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             // `minimize`: no hay recomposición por fotograma.
             // Pastilla: círculo de la altura del miniplayer (iOS 26), alineada abajo con él.
             val pillShift = CompactBarHeight + BarGap
+            // Apple Music en iOS 27 (captura del usuario del 2026-12-05): minimizada, la lupa se queda a la derecha como
+            // tercer círculo de vidrio y el miniplayer se estrecha también por ese lado. En Buscar no hace falta.
+            val searchCircle = tab != Tab.Search
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .padding(start = SideMargin, end = SideMargin, bottom = barBottom)
@@ -996,7 +1003,7 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                     modifier = Modifier.height(MiniHeight).layout { measurable, constraints ->
                         val p = minimize.value.coerceIn(0f, 1f)
                         val shift = (pillShift.toPx() * p).roundToInt()
-                        val width = (constraints.maxWidth - shift).coerceAtLeast(0)
+                        val width = (constraints.maxWidth - shift - if (searchCircle) shift else 0).coerceAtLeast(0)
                         val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
                         val down = ((TabBarHeight + BarGap).toPx() * p).roundToInt()
                         layout(constraints.maxWidth, placeable.height) { placeable.place(shift, down) }
@@ -1014,6 +1021,11 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                         compact = compact, minimize = { minimize.value }, onExpand = { compactState.value = false },
                     )
                 }
+                if (searchCircle) SearchCircle(
+                    pageBackdrop, label = { barLabel.value }, container = { barVeil.value }, minimize = { minimize.value },
+                    onClick = if (compact) ({ select(Tab.Search) }) else null,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                )
             }
         }
 
@@ -1271,6 +1283,52 @@ private fun TabBar(
                 )
             }
         }
+    }
+}
+
+/**
+ * Lupa de la barra minimizada (Apple Music en iOS 27): círculo de vidrio del alto del miniplayer, con el mismo vidrio
+ * que la barra, a la derecha del miniplayer. Aparece mientras la barra se encoge (fundido y un poco de escala) y solo
+ * responde con la barra ya minimizada: desplegada, ahí está la pestaña Buscar de la barra.
+ */
+@Composable
+private fun SearchCircle(
+    backdrop: Backdrop,
+    label: () -> Color,
+    container: () -> Color,
+    minimize: () -> Float,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val lite = Appearance.lite
+    val description = stringResource(R.string.tab_search)
+    Box(
+        modifier.size(CompactBarHeight)
+            .graphicsLayer {
+                val k = ((minimize() - 0.3f) / 0.7f).coerceIn(0f, 1f)
+                alpha = k
+                val s = 0.7f + 0.3f * k
+                scaleX = s; scaleY = s
+            }
+            .then(
+                if (lite) Modifier.shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.4f))
+                    .clip(CircleShape).background(Apple.colors.miniPlayer).border(0.5.dp, Apple.colors.circleBorder, CircleShape)
+                else Modifier.drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { com.kyant.shapes.Capsule() },
+                    effects = {
+                        vibrancy()
+                        blur(8f.dp.toPx())
+                        lens(24f.dp.toPx(), 24f.dp.toPx())
+                    },
+                    onDrawSurface = { drawRect(container()) },
+                ),
+            )
+            .then(if (onClick != null) Modifier.clip(CircleShape).combinedClickableCompat(onClick = onClick) else Modifier)
+            .semantics { contentDescription = description; role = Role.Button },
+        contentAlignment = Alignment.Center,
+    ) {
+        TintedIcon(AppleIcons.TabSearch, 24.dp, label)
     }
 }
 
