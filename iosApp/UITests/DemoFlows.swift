@@ -617,6 +617,15 @@ final class DemoFlows: XCTestCase {
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 260, dy: 0)), withVelocity: XCUIGestureVelocity(rawValue: 500), thenHoldForDuration: 0.2)
         sleep(2)
         save("30d-tras-deslizar-del-todo")
+        // Si el deslizamiento lo tomó el sistema como «volver», la página ya no está: se anota y se reabre.
+        if !row.waitForExistence(timeout: 2) {
+            write("30-gestos.txt", "deslizar del todo cerró la página (lo tomó el gesto de volver)")
+            tile.tap()
+            sleep(3)
+        } else {
+            write("30-gestos.txt", "la página sigue abierta tras deslizar del todo")
+        }
+        guard row.waitForExistence(timeout: 5) else { return }
         // Mantener pulsado: tarjeta de la canción y menú.
         row.press(forDuration: 1.3)
         sleep(2)

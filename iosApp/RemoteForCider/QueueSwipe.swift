@@ -1,3 +1,5 @@
+import ObjectiveC
+import os
 import SwiftUI
 import UIKit
 
@@ -39,8 +41,8 @@ extension View {
 /// - **Con la cola vacía solo sale la morada** («a continuación»), que pasa a ser la de deslizar del todo;
 ///   el reposo abierto queda en 80 pt (`RemoteStore.hasUpNext`).
 ///
-/// El arrastre es un `UIPanGestureRecognizer` (`RowPan`) que solo empieza si el movimiento es horizontal:
-/// con un `DragGesture` de SwiftUI la lista se desplazaba a la vez.
+/// El arrastre es un `UIPanGestureRecognizer` puesto en la lista (`RowSwipePan`) que solo empieza si el
+/// movimiento es horizontal y sale de una de estas filas (`RowSwipeAnchor`).
 struct QueueSwipeRow: ViewModifier {
     @Environment(RemoteStore.self) private var store
     let type: String
@@ -80,7 +82,7 @@ struct QueueSwipeRow: ViewModifier {
                 if offset > 0 { pills }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .gesture(RowPan(leftAllowed: offset > 0, changed: drag, ended: release))
+            .background(RowSwipeAnchor(isOpen: offset > 0, changed: drag, ended: release))
             .onChange(of: focus.open) { _, now in
                 if now != me, offset > 0 { close() }
             }
@@ -175,51 +177,120 @@ struct QueueSwipeRow: ViewModifier {
     }
 }
 
-/// Arrastre horizontal de una fila. Solo empieza si el dedo va de lado (hacia la derecha, o hacia cualquier
-/// lado con la fila ya abierta) y no sale del borde izquierdo de la pantalla, que es del gesto de volver:
-/// así la lista sigue desplazándose en vertical y el cierre de la página no se entera.
-struct RowPan: UIGestureRecognizerRepresentable {
-    var leftAllowed: Bool
+/// Marca invisible de cada fila que se puede deslizar: ocupa su carril entero (también bajo las pastillas)
+/// y, al entrar en pantalla, se apunta en el arrastre de su lista (`RowSwipePan`).
+struct RowSwipeAnchor: UIViewRepresentable {
+    var isOpen: Bool
     var changed: (CGFloat) -> Void
     var ended: (CGFloat, CGFloat) -> Void
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+    func makeUIView(context: Context) -> RowSwipeProbe {
+        let view = RowSwipeProbe()
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        return view
+    }
 
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
+    func updateUIView(_ view: RowSwipeProbe, context: Context) {
+        view.isOpen = isOpen
+        view.changed = changed
+        view.ended = ended
+    }
+}
+
+final class RowSwipeProbe: UIView {
+    var isOpen = false
+    var changed: ((CGFloat) -> Void)?
+    var ended: ((CGFloat, CGFloat) -> Void)?
+    private weak var pan: RowSwipePan?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        pan?.remove(self)
+        pan = nil
+        guard window != nil else { return }
+        var view = superview
+        while let current = view, !(current is UIScrollView) { view = current.superview }
+        guard let scroll = view as? UIScrollView else {
+            swipeLog.notice("DESLIZA fila sin lista encima")
+            return
+        }
+        let found = RowSwipePan.installed(on: scroll)
+        found.add(self)
+        pan = found
+    }
+}
+
+let swipeLog = Logger(subsystem: "io.github.jefer30039.remoteforcider", category: "deslizar")
+
+/// Arrastre horizontal de las filas de una lista: **un** `UIPanGestureRecognizer` puesto en la lista (el
+/// `UIScrollView` que hay bajo el `ScrollView` de SwiftUI), como hacen las acciones de deslizamiento del
+/// sistema. Solo empieza si el dedo va de lado, sale de una fila apuntada y no del borde izquierdo de la
+/// pantalla (ese es del gesto de volver); los demás arrastres (el de la lista y los de cerrar la página)
+/// esperan a que este falle, que es enseguida si el movimiento es vertical.
+///
+/// Antes fue un `UIGestureRecognizerRepresentable` en cada fila con `.gesture`: en el simulador no llegaba
+/// a empezar y el deslizamiento a la derecha lo tomaba el sistema como «volver» (2026-12-04).
+final class RowSwipePan: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
+    private static var key: UInt8 = 0
+    private let rows = NSHashTable<RowSwipeProbe>.weakObjects()
+    private weak var active: RowSwipeProbe?
+
+    static func installed(on scroll: UIScrollView) -> RowSwipePan {
+        if let have = objc_getAssociatedObject(scroll, &key) as? RowSwipePan { return have }
+        let pan = RowSwipePan(target: nil, action: nil)
+        pan.addTarget(pan, action: #selector(moved))
         pan.maximumNumberOfTouches = 1
-        pan.delegate = context.coordinator
+        pan.delegate = pan
+        scroll.addGestureRecognizer(pan)
+        objc_setAssociatedObject(scroll, &key, pan, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        swipeLog.notice("DESLIZA arrastre puesto en \(NSStringFromClass(type(of: scroll)), privacy: .public)")
         return pan
     }
 
-    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        context.coordinator.leftAllowed = leftAllowed
+    func add(_ row: RowSwipeProbe) { rows.add(row) }
+    func remove(_ row: RowSwipeProbe) { rows.remove(row) }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        let v = velocity(in: nil)
+        let now = location(in: nil)
+        let moved = translation(in: nil)
+        let start = CGPoint(x: now.x - moved.x, y: now.y - moved.y)
+        var why = "vertical"
+        var row: RowSwipeProbe?
+        if abs(v.x) > abs(v.y) * 1.2 {
+            why = "borde"
+            if start.x > 30 {
+                row = rows.allObjects.first { $0.window != nil && $0.convert($0.bounds, to: nil).contains(start) }
+                why = row == nil ? "sin fila" : (v.x > 0 || row?.isOpen == true ? "sí" : "izquierda")
+            }
+        }
+        let begins = why == "sí"
+        active = begins ? row : nil
+        swipeLog.notice("DESLIZA empieza=\(why, privacy: .public) v=\(Int(v.x), privacy: .public),\(Int(v.y), privacy: .public) desde=\(Int(start.x), privacy: .public),\(Int(start.y), privacy: .public) filas=\(self.rows.count, privacy: .public)")
+        return begins
     }
 
-    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        let x = recognizer.translation(in: recognizer.view).x
-        switch recognizer.state {
+    /// El arrastre de la lista y los de cerrar la página esperan a que este falle. Nada más: un gesto que no
+    /// es de arrastre (el de mantener pulsado, los toques) no debe esperar, o no llegaría a empezar.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        other is UIPanGestureRecognizer || NSStringFromClass(type(of: other)).contains("Dismiss")
+    }
+
+    @objc private func moved() {
+        guard let row = active else { return }
+        let x = translation(in: nil).x
+        switch state {
         case .began, .changed:
-            changed(x)
+            row.changed?(x)
         case .ended:
-            ended(x, recognizer.velocity(in: recognizer.view).x)
+            row.ended?(x, velocity(in: nil).x)
+            active = nil
         case .cancelled, .failed:
-            ended(0, -1000)
+            row.ended?(0, -1000)
+            active = nil
         default:
             break
-        }
-    }
-
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        var leftAllowed = false
-
-        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
-            let v = pan.velocity(in: nil)
-            guard abs(v.x) > abs(v.y) * 1.2 else { return false }
-            let start = pan.location(in: nil).x - pan.translation(in: nil).x
-            guard start > 30 else { return false }
-            return v.x > 0 || leftAllowed
         }
     }
 }
