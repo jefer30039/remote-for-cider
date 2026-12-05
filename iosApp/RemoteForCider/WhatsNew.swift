@@ -13,6 +13,16 @@ enum WhatsNew {
 
     /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
     static let entries: [(version: String, items: [Item])] = [
+        ("0.5.2-beta.1", [
+            Item(symbol: "text.line.first.and.arrowtriangle.forward", title: "Swipe a Song",
+                 text: "Swipe a song to the right in an album, a playlist, an artist or Search to play it next or add it to the end of the queue."),
+            Item(symbol: "hand.tap", title: "Touch and Hold a Song",
+                 text: "Hold a song to see its card and a menu like the one in Apple Music: favorite, add to a playlist, play next, and go to the album or the artist."),
+            Item(symbol: "square.stack", title: "Complete Albums",
+                 text: "An album you only have part of gets a Show Complete Album row under its songs."),
+            Item(symbol: "lock", title: "Quieter Lock Screen",
+                 text: "With nothing playing in Cider, the lock screen no longer shows an empty player."),
+        ]),
         ("0.5.1-beta.1", [
             Item(symbol: "hand.draw", title: "Swipe the Player",
                  text: "Swipe the mini player up to open the player, and swipe down from anywhere on it to close it."),

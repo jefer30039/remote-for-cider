@@ -281,6 +281,16 @@
         }
       }
     },
+    "An album you only have part of gets a Show Complete Album row under its songs.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un álbum del que solo tienes una parte lleva la fila Ver álbum completo bajo sus canciones."
+          }
+        }
+      }
+    },
     "Anti-fatigue": {
       "localizations": {
         "es": {
@@ -757,6 +767,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vuelve y busca de nuevo."
+          }
+        }
+      }
+    },
+    "Complete Albums": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Álbumes completos"
           }
         }
       }
@@ -1257,6 +1277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ir al artista"
+          }
+        }
+      }
+    },
+    "Hold a song to see its card and a menu like the one in Apple Music: favorite, add to a playlist, play next, and go to the album or the artist.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén pulsada una canción para ver su tarjeta y un menú como el de Apple Music: favorita, añadir a una playlist, reproducir a continuación e ir al álbum o al artista."
           }
         }
       }
@@ -1921,6 +1951,16 @@
         }
       }
     },
+    "Quieter Lock Screen": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloqueo más limpio"
+          }
+        }
+      }
+    },
     "Radio": {
       "localizations": {
         "es": {
@@ -2381,6 +2421,26 @@
         }
       }
     },
+    "Swipe a Song": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desliza una canción"
+          }
+        }
+      }
+    },
+    "Swipe a song to the right in an album, a playlist, an artist or Search to play it next or add it to the end of the queue.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desliza una canción a la derecha en un álbum, una playlist, un artista o Buscar para reproducirla a continuación o añadirla al final de la cola."
+          }
+        }
+      }
+    },
     "Swipe the Player": {
       "localizations": {
         "es": {
@@ -2617,6 +2677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Top canciones"
+          }
+        }
+      }
+    },
+    "Touch and Hold a Song": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén pulsada una canción"
           }
         }
       }
@@ -2927,6 +2997,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Al emparejar, Cider te pedirá permiso en tu computadora."
+          }
+        }
+      }
+    },
+    "With nothing playing in Cider, the lock screen no longer shows an empty player.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si en Cider no suena nada, la pantalla de bloqueo ya no muestra un reproductor vacío."
           }
         }
       }
