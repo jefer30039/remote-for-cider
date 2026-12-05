@@ -36,6 +36,8 @@ extension View {
 /// - La fila se vuelve una tarjeta (blanco al 6 %) con el lado izquierdo redondeado, de alto completo.
 /// - Más allá del reposo la fila sigue al dedo con resistencia; pasada media pantalla la naranja lo ocupa
 ///   todo y, al soltar ahí, se ejecuta «al final». Soltar antes deja la fila abierta para tocar una acción.
+/// - **Con la cola vacía solo sale la morada** («a continuación»), que pasa a ser la de deslizar del todo;
+///   el reposo abierto queda en 80 pt (`RemoteStore.hasUpNext`).
 ///
 /// El arrastre es un `UIPanGestureRecognizer` (`RowPan`) que solo empieza si el movimiento es horizontal:
 /// con un `DragGesture` de SwiftUI la lista se desplazaba a la vez.
@@ -58,7 +60,9 @@ struct QueueSwipeRow: ViewModifier {
     private static let pill: CGFloat = 58.5
     private static let gap: CGFloat = 11.5
     private static let height: CGFloat = 43
-    private static let rest: CGFloat = edge + 2 * (pill + gap)
+    /// Con algo en la cola, las dos acciones; sin nada, solo «a continuación».
+    private var both: Bool { store.hasUpNext }
+    private var rest: CGFloat { Self.edge + (both ? 2 : 1) * (Self.pill + Self.gap) }
 
     func body(content: Content) -> some View {
         content
@@ -85,18 +89,20 @@ struct QueueSwipeRow: ViewModifier {
 
     private var pills: some View {
         let room = max(0, offset - Self.edge - Self.gap)
-        let each = max(0, (room - Self.gap) / 2)
+        let each = both ? max(0, (room - Self.gap) / 2) : room
         let first = full ? room : each
         return ZStack(alignment: .leading) {
             pillButton(.playNext, "text.line.first.and.arrowtriangle.forward", "Play Next", width: each) {
                 store.playNext(type: type, id: id)
                 close()
             }
-            .offset(x: each + Self.gap)
-            .opacity(full ? 0 : 1)
-            pillButton(.playLast, "text.line.last.and.arrowtriangle.forward", "Play Last", width: first) {
-                store.playLast(type: type, id: id)
-                close()
+            .offset(x: both ? each + Self.gap : 0)
+            .opacity(both && full ? 0 : 1)
+            if both {
+                pillButton(.playLast, "text.line.last.and.arrowtriangle.forward", "Play Last", width: first) {
+                    store.playLast(type: type, id: id)
+                    close()
+                }
             }
         }
         .padding(.leading, Self.edge)
@@ -124,14 +130,15 @@ struct QueueSwipeRow: ViewModifier {
     private func drag(_ translation: CGFloat) {
         if focus.open != me { focus.open = me }
         let raw = base + translation
-        let wantsFull = raw > max(Self.rest + 40, width * 0.5)
+        let rest = self.rest
+        let wantsFull = raw > max(rest + 40, width * 0.5)
         let target: CGFloat
-        if raw <= Self.rest {
+        if raw <= rest {
             target = max(0, raw)
         } else if wantsFull {
-            target = max(Self.rest, raw - 24)
+            target = max(rest, raw - 24)
         } else {
-            target = Self.rest + (raw - Self.rest) * 0.25
+            target = rest + (raw - rest) * 0.25
         }
         if wantsFull != full {
             withAnimation(.snappy(duration: 0.22)) {
@@ -145,14 +152,16 @@ struct QueueSwipeRow: ViewModifier {
 
     private func release(_ translation: CGFloat, _ velocity: CGFloat) {
         if full {
-            store.playLast(type: type, id: id)
+            // La primera acción: «al final» si hay cola; si no, «a continuación».
+            if both { store.playLast(type: type, id: id) } else { store.playNext(type: type, id: id) }
             close()
             return
         }
         let raw = base + translation
-        let open = velocity > 250 ? true : velocity < -250 ? false : raw > Self.rest * 0.5
-        base = open ? Self.rest : 0
-        withAnimation(.snappy(duration: 0.3)) { offset = open ? Self.rest : 0 }
+        let rest = self.rest
+        let open = velocity > 250 ? true : velocity < -250 ? false : raw > rest * 0.5
+        base = open ? rest : 0
+        withAnimation(.snappy(duration: 0.3)) { offset = open ? rest : 0 }
         if !open, focus.open == me { focus.open = nil }
     }
 

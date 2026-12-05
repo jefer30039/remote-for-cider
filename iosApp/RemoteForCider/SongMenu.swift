@@ -27,8 +27,11 @@ extension View {
     /// deslizar del todo) y a continuación (morado), como Apple Music. Fuera de un `List`, `queueSwipeRow`.
     func queueSwipe(type: String, id: String, store: RemoteStore) -> some View {
         swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button { store.playLast(type: type, id: id) } label: { Label("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") }
-                .tint(.playLast)
+            // Con la cola vacía solo «a continuación» (Apple Music).
+            if store.hasUpNext {
+                Button { store.playLast(type: type, id: id) } label: { Label("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") }
+                    .tint(.playLast)
+            }
             Button { store.playNext(type: type, id: id) } label: { Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") }
                 .tint(.playNext)
         }
@@ -181,7 +184,9 @@ struct SongMenuItems: View {
         }
         Section {
             Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { store.playNext(type: type, id: id) }
-            Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { store.playLast(type: type, id: id) }
+            if store.hasUpNext {
+                Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { store.playLast(type: type, id: id) }
+            }
         }
         Section {
             Button("Go to Album", systemImage: "square.stack") {

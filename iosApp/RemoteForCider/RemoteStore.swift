@@ -97,6 +97,11 @@ final class RemoteStore {
     private(set) var link: LinkStatus = .connecting
     /// Sube con cada aviso de cola o de canción nueva de Cider: la cola y las listas lo vigilan.
     private(set) var queueRevision = 0
+    /// Hay algo en la cola detrás de la canción actual que no sea de la reproducción automática. Sin nada,
+    /// una canción solo ofrece «a continuación» al deslizarla o en su menú, como Apple Music (ahí «al
+    /// final» sería lo mismo).
+    private(set) var hasUpNext = false
+    @ObservationIgnored private var upNextTask: Task<Void, Never>?
     /// Buscando el PC en la red (tras perder la conexión o a mano).
     private(set) var searching = false
     /// Sube cada vez que se recupera la conexión: las páginas que se quedaron en "No se pudo cargar"
@@ -182,7 +187,9 @@ final class RemoteStore {
             for await signal in session.remote.signals {
                 guard let self, self.session === session else { break }
                 switch onEnum(of: signal) {
-                case .queueChanged, .trackChanged: self.queueRevision += 1
+                case .queueChanged, .trackChanged:
+                    self.queueRevision += 1
+                    self.refreshUpNext()
                 // Como Android: si Cider ya no acepta el token, ningún mando funciona; se vuelve a emparejar.
                 case .unauthorized:
                     self.forget()
@@ -250,6 +257,8 @@ final class RemoteStore {
             // Solo al volver de una caída (no en la primera conexión: las páginas ya están cargando).
             if newLink == .online, case .offline = link { onlineEpoch += 1 }
             link = newLink
+            // Al conectar (una vez, no con cada estado): si hay cola propia.
+            if newLink == .online { refreshUpNext() }
         }
         if link == .online {
             unreachableTimer?.cancel()
@@ -391,11 +400,31 @@ final class RemoteStore {
 
     func playNext(type: String, id: String) {
         guard let api else { return }
-        Task { try? await api.queueAddNext(type: type, id: id) }
+        Task { [weak self] in
+            try? await api.queueAddNext(type: type, id: id)
+            self?.refreshUpNext()
+        }
     }
 
     func playLast(type: String, id: String) {
         guard let api else { return }
-        Task { try? await api.queueAddLater(type: type, id: id) }
+        Task { [weak self] in
+            try? await api.queueAddLater(type: type, id: id)
+            self?.refreshUpNext()
+        }
+    }
+
+    /// Relee si hay cola propia (`hasUpNext`): al conectar, con cada aviso de cola o de canción y tras
+    /// añadir algo desde aquí. Mira las 30 siguientes; las de la reproducción automática no cuentan.
+    private func refreshUpNext() {
+        guard let api else { return }
+        upNextTask?.cancel()
+        upNextTask = Task { [weak self] in
+            guard let start = try? await api.queuePosition().position + 1,
+                  let page = try? await api.queue(offset: start, limit: 30).first else { return }
+            let has = page.items.contains { $0.source != "radio" }
+            guard !Task.isCancelled, let self else { return }
+            if self.hasUpNext != has { self.hasUpNext = has }
+        }
     }
 }
