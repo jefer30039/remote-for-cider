@@ -25,9 +25,15 @@ enum Motion {
     /// 0,88 · 0,85 · 0,81 · 0,70 · 0,58 · 0,51 · 0,43 · 0,39 · 0,29: muelle crítico de respuesta 0,4 desde
     /// quieto.
     static let sheetOpenSpring = Spring(response: 0.31, dampingRatio: 1)
-    static let sheetCloseResponse = 0.35
-    static let sheetCloseDamping = 0.9
-    static let sheetCloseSizeResponse = 0.4
+    ///
+    /// Tercera medida (mismo vídeo, a resolución completa y con los tiempos reales de cada fotograma, siguiendo
+    /// el texto del miniplayer): el borde de arriba **sí se pasa** ~9 pt del miniplayer y vuelve despacio en
+    /// ~0,2 s. Encaja con respuesta 0,36 y amortiguamiento 0,82 conservando la velocidad del dedo (error 1,2 pt;
+    /// con 0,9 casi no se pasaba y el usuario lo notaba «muy rígido»). El tamaño llega con un muelle crítico de
+    /// ~0,32 (la cápsula aterriza aún alta y acaba de encogerse mientras rebota).
+    static let sheetCloseResponse = 0.36
+    static let sheetCloseDamping = 0.82
+    static let sheetCloseSizeResponse = 0.32
     static let sheetSettleSpring = Spring(response: 0.4, dampingRatio: 0.86)
 
     /// Avisos flotantes (biblioteca/favoritos, actualización): entran con un muelle corto de poco rebote

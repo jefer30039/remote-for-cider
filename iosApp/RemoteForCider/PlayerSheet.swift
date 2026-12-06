@@ -471,11 +471,11 @@ struct SheetPiece: ViewModifier, Animatable {
 /// Lo que tarda la carátula en llegar desde la miniatura del miniplayer a su sitio en la hoja a escala.
 private let flyEnd = 0.55
 
+/// `true` = la carátula sale de la miniatura y viaja sola a su sitio (variante B, como Android): la que eligió
+/// el usuario comparando las dos en su iPhone (2026-12-05, «definitivamente b es el correcto»).
 /// `false` = recorrido de Apple Music: la carátula o el vídeo van desde el primer fotograma en su sitio de
-/// la hoja a escala, pegados arriba a la izquierda de la tarjeta y con el texto del miniplayer encima (la
-/// miniatura desaparece). Medido en el vídeo del usuario del 2026-12-05 (Apple y la nuestra seguidas).
-/// `true` = la carátula sale de la miniatura (variante B, como Android).
-private let artFromThumbnail = false
+/// la hoja a escala, pegados arriba a la izquierda de la tarjeta y con el texto del miniplayer encima.
+private let artFromThumbnail = true
 
 /// Avance del vuelo desde la miniatura (1 = ya en su sitio de la hoja).
 private func flight(_ shape: Double) -> CGFloat {
