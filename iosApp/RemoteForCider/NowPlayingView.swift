@@ -73,7 +73,8 @@ struct NowPlayingView: View {
             let size = CGSize(width: w, height: h)
             let folding = sheet.collapsing
             let controlsIn: (Double, Double) = folding ? (0.85, 1) : (0.45, 0.85)
-            let backdropIn: (Double, Double) = folding ? (0.05, 0.35) : (0.55, 0.9)
+            // Al cerrar, el fondo se va con smoothstep(tamaño / 0,6), como Android.
+            let backdropIn: (Double, Double) = folding ? (0, 0.6) : (0.55, 0.9)
             let echoOut: (Double, Double) = folding ? (0.85, 1) : (0.35, 0.7)
             let systemScheme = SongPreviewCard.systemScheme()
             // Donde arrastrar mueve la letra y no cierra la hoja: bajo la cabecera, hasta donde llega la letra.

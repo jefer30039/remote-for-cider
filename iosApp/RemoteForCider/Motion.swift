@@ -31,9 +31,16 @@ enum Motion {
     /// ~0,2 s. Encaja con respuesta 0,36 y amortiguamiento 0,82 conservando la velocidad del dedo (error 1,2 pt;
     /// con 0,9 casi no se pasaba y el usuario lo notaba «muy rígido»). El tamaño llega con un muelle crítico de
     /// ~0,32 (la cápsula aterriza aún alta y acaba de encogerse mientras rebota).
-    static let sheetCloseResponse = 0.36
-    static let sheetCloseDamping = 0.82
-    static let sheetCloseSizeResponse = 0.32
+    ///
+    /// **Lo que se usa (copiado de Android, 2026-12-05, aprobado allí por el usuario «ya lo veo bien»):**
+    /// posición amortiguamiento 0,8 y rigidez 439 (respuesta 0,30: se pasa el 1,5 % del recorrido y el pico
+    /// llega a los 0,25 s); tamaño crítico de rigidez 400 (respuesta 0,314) desde quieto. Lo medido en Apple
+    /// (0,36/0,82) se pasaba menos y era más lento: el usuario lo notaba rígido.
+    static let sheetCloseResponse = 2 * Double.pi / 439.0.squareRoot()
+    static let sheetCloseDamping = 0.8
+    static let sheetCloseSizeResponse = 2 * Double.pi / 20.0
+    /// Velocidad del dedo al soltar, en recorridos por segundo: como mucho 4 (Android).
+    static let sheetCloseMaxVelocity = 4.0
     static let sheetSettleSpring = Spring(response: 0.4, dampingRatio: 0.86)
 
     /// Avisos flotantes (biblioteca/favoritos, actualización): entran con un muelle corto de poco rebote

@@ -156,12 +156,15 @@ final class PlayerSheet {
         let minY = Self.miniTop(miniFrame)
         let p0 = progress, d0 = drag, k0 = shape
         let left = minY * CGFloat(p0) - d0  // lo que le falta al borde de arriba hasta el miniplayer
-        let v0 = left > 4 ? min(max(Double(velocity / left), 0), 40) : 0
+        // Como Android: sobre lo que falta (con un mínimo del 20 % de la pantalla) y acotada a 4/s.
+        let screen = Self.miniTop(.zero) + 110
+        let v0 = left > 4 ? min(max(Double(velocity / max(left, screen * 0.2)), 0), Motion.sheetCloseMaxVelocity) : 0
         ticker.run { [weak self] t in
             guard let self else { return true }
             let f = SheetSpring.remaining(t, response: Motion.sheetCloseResponse, damping: Motion.sheetCloseDamping, velocity: v0)
             let g = SheetSpring.remaining(t, response: Motion.sheetCloseSizeResponse, damping: 1, velocity: 0)
-            let finished = t > 0.2 && abs(f) < 0.002 && g < 0.002
+            // Termina cuando acaban los dos muelles (con un umbral mayor el final era un salto).
+            let finished = t > 0.2 && abs(f) < 0.0005 && g < 0.0005
             self.withoutAnimation {
                 self.progress = finished ? 0 : p0 * f
                 self.drag = finished ? 0 : d0 * CGFloat(f)
@@ -410,7 +413,10 @@ struct SheetCardGlass: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         let g = SheetLayout(progress: progress, shape: shape, drag: drag, mini: mini, size: size, hero: false)
-        let shown = min(SheetPhase.smooth(shape, 0, 0.04), 1 - SheetPhase.smooth(shape, 0.94, 1))
+        // Visible hasta el final del cierre: durante el rebote el borde del vidrio tiene que verse (en Android
+        // al usuario le molestó que desapareciera justo ahí). Al quitar la hoja, el miniplayer de verdad tiene
+        // el mismo vidrio en el mismo sitio.
+        let shown = 1 - SheetPhase.smooth(shape, 0.94, 1)
         content
             .frame(width: g.card.width, height: g.card.height)
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: max(g.cardCorner, 0.1), style: .continuous))
@@ -517,7 +523,9 @@ struct ArtFly: ViewModifier, Animatable {
         let target = CGRect(x: g.origin.x + (to.midX - side / 2) * g.scale,
                             y: g.origin.y + (to.midY - side / 2) * g.scale,
                             width: side * g.scale, height: side * g.scale)
-        let start = from == .zero ? target : from
+        // Lo que la tarjeta se pasa del miniplayer al rebotar: la miniatura baja con ella.
+        let below = max(g.card.minY - (mini == .zero ? g.card.minY : mini.minY), 0)
+        let start = from == .zero ? target : from.offsetBy(dx: 0, dy: below)
         let a = flight(shape)
         let rect = CGRect(x: start.minX + (target.minX - start.minX) * a,
                           y: start.minY + (target.minY - start.minY) * a,
@@ -560,7 +568,7 @@ struct HeroFly: ViewModifier, Animatable {
         let w = size.width, h = size.height
         let start = from == .zero
             ? CGRect(x: g.origin.x, y: g.origin.y + squareTop * g.scale, width: w * g.scale, height: w * g.scale)
-            : from
+            : from.offsetBy(dx: 0, dy: max(g.card.minY - (mini == .zero ? g.card.minY : mini.minY), 0))
         let a = flight(shape)
         let s0 = start.width / max(w, 1)
         let k = max(s0 + (g.scale - s0) * a, 0.001)
