@@ -26,6 +26,9 @@ struct NowPlayingView: View {
     /// Con la letra y sonando, los controles se repliegan a los 4 s sin tocar nada (Apple Music).
     @State private var controlsHidden = false
     @State private var touches = 0
+    /// Mientras cambia de modo con portada animada, el fondo de colores queda debajo del vídeo: si no, a mitad
+    /// del fundido se veía la página de detrás (antes lo tapaba el velo negro casi opaco de la hoja).
+    @State private var fieldBase = false
     /// "Dolby Atmos", "Lossless" o "Hi-Res Lossless" según lo que Cider dice que suena.
     @State private var quality: String?
     /// Hay un dedo bajando la hoja. Si el sistema cancela el gesto (un aviso, una llamada) no llega
@@ -65,6 +68,11 @@ struct NowPlayingView: View {
             // alineada con la barra de progreso; 28 pt bajo la barra de estado; la cabecera mide 120 pt.
             let header = CGRect(x: edge, y: insets.top + 28, width: 74, height: 74)
             let art = compact ? header : card
+            // Con portada animada, la carátula fija espera invisible en el cuadrado del vídeo que coincide con
+            // ella; al pasar a letra/cola vuela de ahí a la cabecera mientras el vídeo se funde (y al volver, al
+            // revés), como en Android.
+            let videoCover = store.covers.current.flatMap { $0.image == nil ? nil : $0 }
+            let videoSquare = CGRect(x: 0, y: CGFloat(videoCover?.squareTop ?? 1.0 / 6) * w, width: w, height: w)
             // La tarjeta crece desde el miniplayer (`SheetLayout`): empieza siendo su vidrio, el fondo del
             // reproductor la llena y el contenido va dentro a escala; cada pieza se funde en su tramo del
             // recorrido (con `shape`, el tamaño). Al abrir, el fondo llega tarde (antes se ve el vidrio del
@@ -94,7 +102,7 @@ struct NowPlayingView: View {
                     .environment(\.colorScheme, systemScheme)
 
                 // El fondo del reproductor llena la tarjeta (no va a escala con el contenido).
-                if hero == nil {
+                if hero == nil || fieldBase {
                     ColorField(artwork: track?.artwork)
                         .modifier(SheetPiece(progress: sheet.shape, from: backdropIn.0, to: backdropIn.1))
                         .modifier(SheetBackdrop(progress: sheet.progress, shape: sheet.shape, drag: sheet.drag,
@@ -170,7 +178,7 @@ struct NowPlayingView: View {
                             Color.clear
                                 .frame(width: 74, height: 74)
                                 .contentShape(Rectangle())
-                                .onTapGesture { withAnimation(Self.modeChange) { mode = .artwork } }
+                                .onTapGesture { setMode(.artwork) }
                                 .accessibilityLabel("Show Artwork")
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(track?.name ?? " ")
@@ -257,16 +265,18 @@ struct NowPlayingView: View {
                 // primer 55 % del recorrido llega a su sitio en la hoja a escala (`ArtFly`; lo pidió el usuario
                 // en Android: Apple la cambia de golpe por la carátula diminuta de la hoja). En pausa se encoge
                 // a 0,78 con un muelle (iOS). Debajo, la de 120 px del miniplayer mientras carga la grande.
-                if hero == nil { ZStack {
+                ZStack {
                     CoverImage(artwork: track?.artwork, pixels: 120, corner: 0)
                     CoverImage(artwork: track?.artwork, pixels: 1200, corner: 0, placeholder: false)
                 }
                 .modifier(ArtFly(progress: sheet.progress, shape: sheet.shape, drag: sheet.drag,
-                                 pause: playing || compact ? 1 : 0.78, to: art, corner: compact ? 6 : 10,
+                                 pause: hero != nil || playing || compact ? 1 : 0.78,
+                                 to: hero != nil ? videoSquare : art,
+                                 corner: hero != nil ? 0 : compact ? 6 : 10,
                                  from: sheet.miniArt, mini: sheet.miniFrame, size: size))
+                .opacity(hero == nil ? 1 : 0)
                 .animation(.spring(response: 0.5, dampingFraction: 0.72), value: playing)
                 .allowsHitTesting(false)
-                .transition(.opacity) }
 
                 // El texto y el botón del miniplayer siguen arriba de la tarjeta al principio (y vuelven
                 // enseguida al cerrar), con los colores del miniplayer de verdad.
@@ -352,6 +362,25 @@ struct NowPlayingView: View {
             }
     }
 
+    /// Cambia entre carátula, letra y cola. Con portada animada, antes pone el fondo de colores debajo del vídeo
+    /// (sin animar, un fotograma antes) y lo quita cuando ha acabado el cambio.
+    private func setMode(_ new: Mode) {
+        let crossesVideo = store.covers.current?.image != nil && (mode == .artwork) != (new == .artwork)
+        guard crossesVideo else {
+            withAnimation(Self.modeChange) { mode = new }
+            return
+        }
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { fieldBase = true }
+        DispatchQueue.main.async {
+            withAnimation(Self.modeChange) { mode = new }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                withTransaction(t) { fieldBase = false }
+            }
+        }
+    }
+
     /// Acción de un botón de la hoja: no cuenta si la hoja acaba de bajar con el dedo.
     private func act(_ action: () -> Void) {
         if !sheet.justDragged { action() }
@@ -397,7 +426,7 @@ struct NowPlayingView: View {
     private func bottomRow(width: CGFloat, spacing: CGFloat) -> some View {
         ZStack {
             SheetIcon("quote.bubble", label: "Lyrics", active: mode == .lyrics) {
-                act { withAnimation(Self.modeChange) { mode = mode == .lyrics ? .artwork : .lyrics } }
+                act { setMode(mode == .lyrics ? .artwork : .lyrics) }
             }
             .offset(x: -spacing)
             .accessibilityIdentifier("lyricsButton")
@@ -409,7 +438,7 @@ struct NowPlayingView: View {
                     .contentShape(Rectangle())
             ))
             SheetIcon("list.bullet", label: "Up Next", active: mode == .queue) {
-                act { withAnimation(Self.modeChange) { mode = mode == .queue ? .artwork : .queue } }
+                act { setMode(mode == .queue ? .artwork : .queue) }
             }
             .overlay(alignment: .topTrailing) { queueBadge }
             .offset(x: spacing)
