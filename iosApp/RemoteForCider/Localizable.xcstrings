@@ -1,6 +1,86 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Player Grows from the Mini Player": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El reproductor crece desde el miniplayer"
+          }
+        }
+      }
+    },
+    "Open the player and the whole mini player grows into it, like in Apple Music, with the artwork flying from its thumbnail.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al abrir el reproductor, el miniplayer entero crece hasta ocupar la pantalla, como en Apple Music, con la carátula volando desde su miniatura."
+          }
+        }
+      }
+    },
+    "Bouncier Close": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cierre con rebote"
+          }
+        }
+      }
+    },
+    "Swipe the player down and it keeps the speed of your finger, landing back in the mini player with a small bounce.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al deslizar el reproductor hacia abajo conserva la velocidad del dedo y vuelve al miniplayer con un pequeño rebote."
+          }
+        }
+      }
+    },
+    "Queue Notices": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avisos de la cola"
+          }
+        }
+      }
+    },
+    "Playing a song next or last shows a short notice above the mini player.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al reproducir una canción a continuación o al final sale un aviso breve sobre el miniplayer."
+          }
+        }
+      }
+    },
+    "Lyrics with Animated Covers": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letra con portadas animadas"
+          }
+        }
+      }
+    },
+    "With an animated cover, the artwork now flies into the lyrics and queue header instead of fading out.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con portada animada, la carátula ahora vuela hasta la cabecera de la letra y la cola en vez de fundirse."
+          }
+        }
+      }
+    },
     "%@ is reachable, but nothing is listening on port %@.": {
       "localizations": {
         "es": {

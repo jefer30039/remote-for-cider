@@ -13,6 +13,16 @@ enum WhatsNew {
 
     /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
     static let entries: [(version: String, items: [Item])] = [
+        ("0.5.3-beta.1", [
+            Item(symbol: "arrow.up.left.and.arrow.down.right", title: "Player Grows from the Mini Player",
+                 text: "Open the player and the whole mini player grows into it, like in Apple Music, with the artwork flying from its thumbnail."),
+            Item(symbol: "hand.draw", title: "Bouncier Close",
+                 text: "Swipe the player down and it keeps the speed of your finger, landing back in the mini player with a small bounce."),
+            Item(symbol: "text.line.first.and.arrowtriangle.forward", title: "Queue Notices",
+                 text: "Playing a song next or last shows a short notice above the mini player."),
+            Item(symbol: "quote.bubble", title: "Lyrics with Animated Covers",
+                 text: "With an animated cover, the artwork now flies into the lyrics and queue header instead of fading out."),
+        ]),
         ("0.5.2-beta.1", [
             Item(symbol: "text.line.first.and.arrowtriangle.forward", title: "Swipe a Song",
                  text: "Swipe a song to the right in an album, a playlist, an artist or Search to play it next or add it to the end of the queue."),
