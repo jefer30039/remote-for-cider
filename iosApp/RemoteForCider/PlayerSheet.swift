@@ -417,13 +417,26 @@ struct SheetCardGlass: ViewModifier, Animatable {
         // al usuario le molestó que desapareciera justo ahí). Al quitar la hoja, el miniplayer de verdad tiene
         // el mismo vidrio en el mismo sitio.
         let shown = 1 - SheetPhase.smooth(shape, 0.94, 1)
-        content
-            .frame(width: g.card.width, height: g.card.height)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: max(g.cardCorner, 0.1), style: .continuous))
-            .opacity(shown)
-            .offset(x: g.card.minX, y: g.card.minY)
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
-            .allowsHitTesting(false)
+        // Vidrio transparente (`.clear`) mientras la tarjeta es grande, como el de Apple: con `.regular` la
+        // parte que sobra por debajo del miniplayer al rebotar tapaba la barra de pestañas muy esmerilada y, al
+        // subir su borde, la barra pasaba de borrosa a nítida de golpe (vídeo del usuario, 2026-12-05). Ya del
+        // tamaño del miniplayer se funde con el `.regular` del miniplayer de verdad, que la sustituye al acabar.
+        let near = 1 - SheetPhase.smooth(shape, 0, 0.05)
+        let rect = RoundedRectangle(cornerRadius: max(g.cardCorner, 0.1), style: .continuous)
+        ZStack {
+            content
+                .frame(width: g.card.width, height: g.card.height)
+                .glassEffect(.clear.tint(.black.opacity(0.18)), in: rect)
+                .opacity(1 - near)
+            content
+                .frame(width: g.card.width, height: g.card.height)
+                .glassEffect(.regular, in: rect)
+                .opacity(near)
+        }
+        .opacity(shown)
+        .offset(x: g.card.minX, y: g.card.minY)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .allowsHitTesting(false)
     }
 }
 
