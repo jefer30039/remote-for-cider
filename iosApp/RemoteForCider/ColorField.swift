@@ -124,19 +124,27 @@ struct ColorField: View {
                 let k = Self.downscale
                 let w = Double(geo.size.width) / k
                 let h = Double(geo.size.height) / k
+                // Un píxel de sobra por cada lado: al ampliar, el borde del dibujo pequeño se suaviza contra lo
+                // transparente y dejaba ~3 pt medio transparentes en el borde de la pantalla (se veía la página de
+                // detrás; lo vio el usuario con la hoja abierta del todo).
+                let pad = 1.0
                 ZStack {
                     color(0, mix).color
                     ForEach(0..<4, id: \.self) { i in
                         Self.blob(i, t: t, w: w, h: h, color: color((i + 1) % 4, mix).color)
+                            .offset(x: CGFloat(pad), y: CGFloat(pad))
                     }
                     LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .black.opacity(0.12), location: 1)],
                                    startPoint: .top, endPoint: .bottom)
                 }
-                .frame(width: CGFloat(w), height: CGFloat(h))
+                .frame(width: CGFloat(w + 2 * pad), height: CGFloat(h + 2 * pad))
                 .clipped()
                 .drawingGroup()
                 .scaleEffect(CGFloat(k), anchor: .topLeading)
+                .offset(x: CGFloat(-pad * k), y: CGFloat(-pad * k))
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                .background(color(0, mix).color)
+                .clipped()
             }
         }
         .task(id: url) {
