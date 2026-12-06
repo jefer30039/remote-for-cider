@@ -107,9 +107,16 @@ final class AirPlayMode {
             defer { busy = false }
             note("conectar (\(userAsked ? "botón" : "automático")); ruta: \(describeRoute())")
             if await pickPrivately() {
-                try? await Task.sleep(for: .milliseconds(1500))
-                refresh()
-                note("tras elegir sin selector → \(output) (\(onReceiver ? "en el receptor" : "NO en el receptor"))")
+                // AirPlay tarda en conectar (emparejar y abrir el flujo): en la primera prueba la ruta cambió 3 s
+                // después de elegir. Se espera hasta 7 s mirando la ruta antes de dar la elección por fallida.
+                var waited = 0.0
+                while waited < 7 {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    waited += 0.5
+                    refresh()
+                    if onReceiver { break }
+                }
+                note("tras elegir sin selector (\(waited) s) → \(output) (\(onReceiver ? "en el receptor" : "NO en el receptor"))")
                 if onReceiver { return }
             }
             if userAsked || !pickerShownThisSession {
