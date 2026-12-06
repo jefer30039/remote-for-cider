@@ -231,7 +231,13 @@ final class LockScreenPlayer {
         Self.audioQueue.async { [weak self] in
             do {
                 let session = AVAudioSession.sharedInstance()
-                try session.setCategory(.playback, mode: .default, options: [])
+                // Modo AirPlay (experimental): como las apps de música, para que el silencio salga por la ruta
+                // AirPlay compartida (la del receptor del puente). Esa política no admite opciones.
+                if AirPlayMode.isEnabled {
+                    try session.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
+                } else {
+                    try session.setCategory(.playback, mode: .default, options: [])
+                }
                 try session.setActive(true)
             } catch {
                 print("LockScreenPlayer: no se pudo activar la sesión de audio: \(error)")

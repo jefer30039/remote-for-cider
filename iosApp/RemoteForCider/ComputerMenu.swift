@@ -132,6 +132,7 @@ private struct ComputerSheet: View {
                         Text("Switches EasyEffects on the computer between the Bocina and Normal presets.")
                     }
                 }
+                AirPlayModeSection()
             }
             .navigationTitle("Computer")
             .navigationBarTitleDisplayMode(.inline)

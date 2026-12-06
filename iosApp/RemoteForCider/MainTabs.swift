@@ -8,6 +8,7 @@ enum AppTab: String {
 /// miniplayer va encima de ella (o dentro, minimizada) como accesorio.
 struct MainTabs: View {
     @Environment(RemoteStore.self) private var store
+    @Environment(\.scenePhase) private var scenePhase
     // `-demoTab library` / `-demoOpenPlayer YES`: para las capturas del simulador en CI.
     @State private var tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "demoTab") ?? "") ?? .home
     @State private var sheet = PlayerSheet(open: UserDefaults.standard.bool(forKey: "demoOpenPlayer"))
@@ -73,6 +74,16 @@ struct MainTabs: View {
         .overlay(alignment: .top) { UpdateBanner() }
         // Avisos breves (cola, favoritos, biblioteca), 26 pt por encima del miniplayer.
         .overlay { HudOverlay().environment(sheet) }
+        // Modo AirPlay (experimental): el selector del sistema, casi invisible, para abrirlo por código.
+        .background(alignment: .topLeading) {
+            RoutePickerHost().frame(width: 44, height: 44).opacity(0.02).allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { AirPlayMode.shared.appBecameReady(foreground: true) }
+        }
+        .onChange(of: store.link) { _, link in
+            if link == .online { AirPlayMode.shared.appBecameReady(foreground: false) }
+        }
         // Novedades tras actualizar (una vez por versión; no a quien acaba de emparejar).
         .sheet(item: $whatsNew) { batch in WhatsNewSheet(items: batch.items) }
         // Diagnóstico de la conexión (miniplayer sin conexión o "…" › Comprobar la conexión).

@@ -1,6 +1,86 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Copy": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar"
+          }
+        }
+      }
+    },
+    "AirPlay Mode (Experimental)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo AirPlay (experimental)"
+          }
+        }
+      }
+    },
+    "Output": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salida"
+          }
+        }
+      }
+    },
+    "Connect Volume to Cider": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar el volumen a Cider"
+          }
+        }
+      }
+    },
+    "Connect Automatically": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar automáticamente"
+          }
+        }
+      }
+    },
+    "Receiver Name": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre del receptor"
+          }
+        }
+      }
+    },
+    "Diagnostics": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnóstico"
+          }
+        }
+      }
+    },
+    "Sends the app's silent audio to the AirPlay receiver the bridge runs on your computer, so the iPhone volume buttons and the lock screen slider change Cider's volume.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envía el audio silencioso de la app al receptor AirPlay que el puente pone en tu computadora, para que los botones de volumen del iPhone y la barra de la pantalla de bloqueo cambien el volumen de Cider."
+          }
+        }
+      }
+    },
     "Player Grows from the Mini Player": {
       "localizations": {
         "es": {
