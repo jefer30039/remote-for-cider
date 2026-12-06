@@ -63,6 +63,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -206,11 +208,12 @@ fun NowPlayingSheet(remote: CiderRemote, state: PlayerState, sheet: SheetState, 
 
     // Derivados: la posición de la hoja cambia en cada fotograma del gesto y leerla aquí recomponía la hoja entera.
     val open by remember(sheet) { derivedStateOf { sheet.isOpen } }
-    val moved by remember(sheet) { derivedStateOf { sheet.position.value > 0f } }
     // Teléfono: atrás vuelve de la letra o la cola a la carátula. Tablet: van al lado, así que atrás cierra
     // la hoja y la letra sigue ahí al volver a abrirla.
     BackHandler(enabled = open) { if (!wide && mode != SheetMode.Artwork) onMode(SheetMode.Artwork) else sheet.close() }
-    LightStatusBarIcons()
+    // Iconos claros solo cuando la tarjeta ya tapa arriba: pequeña, encima sigue la página (clara o no).
+    val coversTop by remember(sheet) { derivedStateOf { sheet.progress > 0.6f } }
+    if (coversTop) LightStatusBarIcons()
     // Con la letra a la vista y sonando, la pantalla no se apaga (como Apple Music). En pausa sí: antes se quedaba
     // encendida aunque Cider estuviera parado (lo vio la revisión de iOS).
     val view = LocalView.current
@@ -221,7 +224,6 @@ fun NowPlayingSheet(remote: CiderRemote, state: PlayerState, sheet: SheetState, 
     }
 
     val dismissDrag = Modifier.sheetDrag(sheet)
-    val corner = if (moved) 24.dp else 0.dp
     // Portada animada (ya consultada de antemano por PrefetchNowPlaying): la hoja abre con su forma final.
     val catalogId = state.track?.catalogId
     val cover by produceState(AnimatedCovers.peek(catalogId), catalogId) {
@@ -248,13 +250,55 @@ fun NowPlayingSheet(remote: CiderRemote, state: PlayerState, sheet: SheetState, 
     // solo los menús emergentes, que viven en otra ventana.
     val sheetGlass = cider.remote.app.ui.components.rememberGlassBackdrop()
     androidx.compose.runtime.CompositionLocalProvider(cider.remote.app.ui.components.LocalGlassBackdrop provides sheetGlass, LocalSheetTint provides tint) {
+    // La tarjeta (ver SheetState): recorta en pantalla con su rectángulo redondeado y lleva dentro la hoja entera a
+    // escala, pegada arriba a la izquierda. Debajo, en MainScreen, el vidrio del miniplayer; encima, su texto.
+    // Abierta y quieta, ni recorte ni escala. Todo se lee al dibujar: el gesto no recompone.
     Box(
         Modifier.fillMaxSize()
-            .graphicsLayer { translationY = sheet.offsetPx }
-            .clip(RoundedCornerShape(topStart = corner, topEnd = corner))
+            .graphicsLayer {
+                // Compuesta de antemano (dedo apoyado en el miniplayer) pero aún cerrada: no se dibuja.
+                alpha = if (sheet.visible) 1f else 0f
+                // Recortada a nada: tampoco recibe toques (la prueba de toque respeta el recorte de la capa).
+                if (!sheet.visible) { clip = true; shape = CardShape(androidx.compose.ui.geometry.Rect.Zero, 0f) }
+                else if (sheet.settledOpen) { clip = false; shape = RectangleShape }
+                else { clip = true; shape = CardShape(sheet.card(), sheet.radius()) }
+            },
+    ) {
+    // El color de la hoja sobre el vidrio de la tarjeta, en su capa: lo que cambia es su opacidad (leída en el
+    // bloque de la capa; dibujada con un `drawBehind` que leyera el avance invalidaba el dibujo en cada fotograma).
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer {
+                alpha = if (sheet.settledOpen) 0f else sheet.backgroundAlpha
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            }
+            .drawBehind { drawRect(background) },
+    )
+    // Con portada animada a la vista la hoja a escala es opaca: va recortada con sus propias esquinas (ver
+    // SheetState.inset). Con carátula fija es transparente y su fondo (el campo de color) llena la tarjeta entera.
+    val opaqueContent = video != null && mode == SheetMode.Artwork
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer {
+                transformOrigin = TransformOrigin(0f, 0f)
+                if (sheet.settledOpen) {
+                    scaleX = 1f; scaleY = 1f; translationX = 0f; translationY = 0f
+                    clip = false; shape = RectangleShape
+                } else {
+                    val c = sheet.card()
+                    val k = sheet.scale()
+                    val m = sheet.inset()
+                    scaleX = k; scaleY = k
+                    translationX = c.left + m; translationY = c.top + m
+                    // Mientras la pieza vuela desde la miniatura (más grande que la hoja a escala al principio) se
+                    // recorta ella sola.
+                    if (opaqueContent && sheet.flight >= 1f) { clip = true; shape = RoundedCornerShape((sheet.radius() - m).coerceAtLeast(0f) / k) }
+                    else { clip = false; shape = RectangleShape }
+                }
+            }
             .glassSource(sheetGlass)
-            // La hoja aparece fundiéndose (ver SheetState); la carátula no.
-            .drawBehind { drawRect(background, alpha = sheet.contentAlpha) },
+            // Fondo opaco para lo que graba glassSource (los menús de la hoja, que solo se abren con ella quieta).
+            .drawBehind { if (sheet.settledOpen) drawRect(background) },
     ) {
         // Referencia para el vuelo de la carátula: la hoja sin su traslación.
         Spacer(Modifier.matchParentSize().onGloballyPositioned { root.coordinates = it })
@@ -262,7 +306,23 @@ fun NowPlayingSheet(remote: CiderRemote, state: PlayerState, sheet: SheetState, 
         // con letra o cola, más oscuro. Con portada animada a la vista, Apple no anima el fondo: queda el
         // color plano de la carátula (el degradado de la caja), y el vídeo se funde en él.
         // Con portada animada a la vista no hay campo: debajo va el borde del vídeo estirado (HeroArtwork).
-        if (video == null || mode != SheetMode.Artwork) Box(Modifier.fillMaxSize().sheetFade(sheet)) {
+        // Mientras la tarjeta crece, el campo no va a escala con la hoja: llena la tarjeta entera (es su fondo). Se
+        // deshace aquí la escala y el desplazamiento de la hoja; si fuera a escala, a la derecha quedaba una franja
+        // de otro tono con un corte recto.
+        if (video == null || mode != SheetMode.Artwork) Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    if (!sheet.settledOpen) {
+                        val c = sheet.card()
+                        val k = sheet.scale()
+                        val m = sheet.inset()
+                        scaleX = 1f / k; scaleY = 1f / k
+                        translationX = -(c.left + m) / k; translationY = -(c.top + m) / k
+                    }
+                }
+                .sheetBackgroundFade(sheet),
+        ) {
             ColorField(palette, background, dim = if (mode != SheetMode.Artwork) (if (wide) 0.25f else 0.38f) else 0f)
         }
         // Tablet: la portada animada cuadrada dentro de la tarjeta (iPad); el fondo sigue siendo el campo de color.
@@ -285,6 +345,13 @@ fun NowPlayingSheet(remote: CiderRemote, state: PlayerState, sheet: SheetState, 
         )
     }
     }
+    }
+}
+
+/** Rectángulo redondeado de la tarjeta, en las coordenadas de la pantalla (la capa que recorta no se transforma). */
+private class CardShape(private val rect: androidx.compose.ui.geometry.Rect, private val radius: Float) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
+        androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(rect, androidx.compose.ui.geometry.CornerRadius(radius)))
 }
 
 /**
@@ -455,7 +522,7 @@ private fun PhoneSheet(
                                         .graphicsLayer { alpha = if (swap.active) 0f else 1f }.then(fly.outer),
                                 ) {
                                     val cardShape = RoundedCornerShape(10.dp)
-                                    val card = fly.inner.shadow(24.dp, cardShape, ambientColor = Color.Black, spotColor = Color.Black)
+                                    val card = fly.inner.then(fly.card(10.dp))
                                     if (squareVideo != null) {
                                         val sidePx = with(LocalDensity.current) { side.roundToPx() }
                                         AnimatedCover(squareVideo, Modifier.size(side).then(card).clip(cardShape), maxVideoSize = IntSize(sidePx, sidePx), reference = squareRef) {
@@ -581,9 +648,7 @@ private fun TabletSheet(
                 // que el vídeo pinta; se reproduce a la resolución de la tarjeta, sin sonido.
                 AnimatedCover(
                     squareVideo,
-                    Modifier.size(art).then(fly.inner)
-                        .shadow(24.dp, cardShape, ambientColor = Color.Black, spotColor = Color.Black)
-                        .clip(cardShape),
+                    Modifier.size(art).then(fly.inner).then(fly.card(10.dp)),
                     maxVideoSize = androidx.compose.ui.unit.IntSize(artPx, artPx),
                     reference = squareRef,
                 ) {

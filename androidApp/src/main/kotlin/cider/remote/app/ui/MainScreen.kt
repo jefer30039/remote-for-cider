@@ -152,6 +152,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import cider.remote.app.ui.library.PlayMenu
 import cider.remote.app.ui.library.LibraryList
 import cider.remote.app.ui.player.MiniPlayer
+import cider.remote.app.ui.player.SheetCardGlass
 import cider.remote.app.ui.player.NowPlayingSheet
 import cider.remote.app.ui.player.PrefetchNowPlaying
 import cider.remote.app.ui.player.rememberSheetState
@@ -289,35 +290,38 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
     val pageBackdrop: Backdrop = pageLayer ?: rememberSharedBackdrop(haze)
     PrefetchNowPlaying(remote, state.track)
     val density = androidx.compose.ui.platform.LocalDensity.current
-    // Transición de Apple Music al abrir y cerrar la hoja (ver SheetState): el grupo de vidrio de abajo
-    // (barra y miniplayer; en tablet, solo el miniplayer) baja hasta salir de la pantalla en el primer
-    // 30 % del recorrido —lo que mide, con margen para la sombra del vidrio— y la carátula vuela desde
-    // la miniatura del miniplayer. Con más recorrido va con alfa 0 y el sistema no lo dibuja (sus
-    // desenfoques costaban hilo de render); todo se lee al dibujar o al colocar, sin recomponer.
-    val bottomGroupPx = with(density) {
-        (barBottom + (if (wide) WideMiniHeight else TabBarHeight + if (showMini) MiniHeight + BarGap else 0.dp) + 48.dp).toPx()
-    }
-    val thumbInsetPx = with(density) { ((if (wide) WideMiniHeight - WideThumbSize else MiniHeight - 32.dp) / 2).toPx() }
-    androidx.compose.runtime.SideEffect { sheet.barsTravel = bottomGroupPx }
-    // Origen del vuelo de la carátula: la miniatura del miniplayer en reposo (se descuenta lo que hayan
-    // bajado las barras). En cuanto la hoja se mueve, la miniatura se oculta: la que se ve es la que vuela.
-    val thumbModifier = remember(sheet, thumbInsetPx) {
+    // Transición de Apple Music en iOS 27 al abrir y cerrar la hoja (ver SheetState): el miniplayer entero se
+    // convierte en la hoja. Aquí se mide de dónde sale (el miniplayer en reposo) y, mientras la hoja está a la
+    // vista, el miniplayer de verdad no se dibuja: lo sustituye la tarjeta. La barra de pestañas se queda en su
+    // sitio y la tarjeta la tapa al crecer.
+    // Lo minimizada que está la barra (se decide dentro de la página): el miniplayer de encima de la tarjeta lo copia.
+    val miniCompact = remember { arrayOf<() -> Float>({ 0f }) }
+    val miniModifier = remember(sheet) {
         Modifier.onGloballyPositioned { c ->
-            // Sin recortar a la pantalla (boundsInRoot recorta): con la hoja abierta las barras están fuera.
-            val at = c.positionInRoot()
-            val top = at.y - sheet.barsShift.roundToInt()
-            sheet.setThumb(Rect(at.x, top, at.x + c.size.width, top + c.size.height), miniTop = top - thumbInsetPx)
-        }.graphicsLayer { alpha = if (sheet.position.value < 0.97f) 0f else 1f }
+            if (!sheet.visible) {
+                val at = c.positionInRoot()
+                sheet.measureMini(Rect(at.x, at.y, at.x + c.size.width, at.y + c.size.height))
+            }
+        }.graphicsLayer { alpha = if (sheet.visible) 0f else 1f }
+    }
+    // De dónde sale la carátula dentro de la tarjeta: la miniatura del miniplayer en reposo.
+    val thumbModifier = remember(sheet) {
+        Modifier.onGloballyPositioned { c ->
+            if (!sheet.visible) {
+                val at = c.positionInRoot()
+                sheet.measureThumb(Rect(at.x, at.y, at.x + c.size.width, at.y + c.size.height))
+            }
+        }
     }
     // Fondo de vidrio para todo lo que cuelga de aquí (también los ⋮ y sus menús, que viven fuera de la página).
     CompositionLocalProvider(LocalGlassBackdrop provides haze) {
-    Box(Modifier.fillMaxSize().background(Apple.colors.background).onSizeChanged { sheet.height = it.height.toFloat(); rootSize = it }) {
+    Box(Modifier.fillMaxSize().background(Apple.colors.background).onSizeChanged { sheet.height = it.height.toFloat(); sheet.width = it.width.toFloat(); rootSize = it }) {
       // Con la hoja de reproducción abierta del todo, lo de debajo no se ve: con alfa 0
       // el sistema no lo dibuja (ni la página ni el vidrio), y vuelve en cuanto se arrastra.
       // Las portadas animadas de la página se pausan mientras tanto.
-      val pageHidden = remember { derivedStateOf { sheet.position.value <= 0f } }
+      val pageHidden = remember { derivedStateOf { sheet.settledOpen } }
       CompositionLocalProvider(LocalPageHidden provides pageHidden) {
-      Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (sheet.position.value <= 0f) 0f else 1f }) {
+      Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (sheet.settledOpen) 0f else 1f }) {
         val topEntry = pages.top(tab)
         val route = topEntry.route
         val nested = topEntry.nested
@@ -432,6 +436,7 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         }
         val compact = compactState.value
         val minimize = animateFloatAsState(if (compact) 1f else 0f, spring(dampingRatio = 0.85f, stiffness = 350f), label = "minimizar")
+        miniCompact[0] = { minimize.value }
         // Zonas que se muestrean: exactamente las piezas de vidrio en su disposición actual
         // (minimizada: solo la fila del miniplayer; si no, miniplayer + barra) y el botón ⋮.
         // Medir la franja desplegada con la barra minimizada metía página fundida a blanco y
@@ -973,9 +978,7 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                 label = { miniLabel.value }, container = { miniVeil.value }, thumb = thumbModifier,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = barBottom)
                     .widthIn(max = WideMiniMaxWidth).fillMaxWidth().padding(horizontal = SideMargin)
-                    // Se coloca (no una capa trasladada): así el vidrio sigue leyendo lo que tiene detrás.
-                    .offset { IntOffset(0, sheet.barsShift.roundToInt()) }
-                    .graphicsLayer { alpha = if (sheet.progress >= 0.3f) 0f else 1f }
+                    .then(miniModifier)
                     .then(if (hasTrack) Modifier.sheetDrag(sheet) else Modifier),
             )
         } else {
@@ -992,9 +995,9 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .padding(start = SideMargin, end = SideMargin, bottom = barBottom)
                     .height(TabBarHeight + if (showMini) MiniHeight + BarGap else 0.dp)
-                    // Se colocan (no una capa trasladada): así el vidrio sigue leyendo lo que tiene detrás.
-                    .offset { IntOffset(0, sheet.barsShift.roundToInt()) }
-                    .graphicsLayer { alpha = if (sheet.progress >= 0.3f) 0f else 1f },
+                    // Tapada por la tarjeta (de su 85 % en adelante), la barra no se dibuja: su vidrio se rehacía en
+                    // cada fotograma debajo de la hoja.
+                    .graphicsLayer { alpha = if (sheet.progress >= 0.85f && sheet.drop.value == 0f) 0f else 1f },
             ) {
                 if (showMini) MiniPlayer(
                     remote, state, onOpen = { openSheet(SheetMode.Artwork) }, haze = haze,
@@ -1007,7 +1010,7 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                         val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
                         val down = ((TabBarHeight + BarGap).toPx() * p).roundToInt()
                         layout(constraints.maxWidth, placeable.height) { placeable.place(shift, down) }
-                    }.then(if (hasTrack) Modifier.sheetDrag(sheet) else Modifier),
+                    }.then(miniModifier).then(if (hasTrack) Modifier.sheetDrag(sheet) else Modifier),
                 )
                 Box(
                     Modifier.align(Alignment.BottomStart).layout { measurable, constraints ->
@@ -1032,13 +1035,37 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
       }
       }
 
-        // La página se oscurece bajo la hoja mientras sube (la hoja es translúcida al principio).
+        // La página solo se oscurece bajo la tarjeta (Apple Music en iOS 27: negro al 22 % arriba del todo).
         Box(Modifier.fillMaxSize().drawBehind { val a = sheet.scrim; if (a > 0f) drawRect(Color.Black, alpha = a) })
+        // Mientras crece o se encoge, la tarjeta es el vidrio del miniplayer (debajo de la hoja, que se funde con su fondo).
+        // Compuesta desde que se apoya el dedo en el miniplayer (SheetState.warm) y mientras se ve; el vidrio de la tarjeta
+        // y el miniplayer de encima siguen compuestos con la hoja quieta (sin dibujarse): crearlos al empezar a cerrar
+        // costaba los primeros fotogramas del gesto.
+        val sheetComposed by remember(sheet) { derivedStateOf { sheet.visible || sheet.warm } }
+        if (sheetComposed && hasTrack) SheetCardGlass(sheet, haze, darkMini)
 
         // Deslizar el miniplayer hacia arriba la abre siguiendo al dedo (Apple Music).
         // Desde la hoja, "ir al álbum/artista" la cierra y abre la página en la pestaña actual.
-        if (sheetVisible && hasTrack) CompositionLocalProvider(LocalOpenRoute provides { r -> sheet.close(); pages.push(r) }, LocalGlassBackdrop provides haze) {
+        if (sheetComposed && hasTrack) CompositionLocalProvider(LocalOpenRoute provides { r -> sheet.close(); pages.push(r) }, LocalGlassBackdrop provides haze) {
             NowPlayingSheet(remote, state, sheet, mode = sheetMode, onMode = { sheetMode = it })
+        }
+        // Texto y botones del miniplayer arriba de la tarjeta, a su tamaño y a su ancho; se desvanecen al crecer.
+        if (sheetComposed && hasTrack) Box(
+            Modifier.layout { measurable, constraints ->
+                val c = sheet.card()
+                val m = sheet.mini
+                val h = (m?.height ?: 0f).roundToInt()
+                val w = c.width.roundToInt().coerceAtLeast(0)
+                val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(c.left.roundToInt(), c.top.roundToInt()) }
+            }.graphicsLayer {
+                alpha = if (sheet.visible && !sheet.settledOpen) sheet.miniAlpha else 0f
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            },
+        ) {
+            val hidden = Modifier.graphicsLayer { alpha = 0f }
+            if (wide) WideMiniPlayer(remote, state, haze, onOpen = {}, label = { miniLabel.value }, thumb = hidden, bare = true)
+            else MiniPlayer(remote, state, onOpen = {}, compact = { miniCompact[0]() }, label = { miniLabel.value }, thumb = hidden, bare = true)
         }
 
         // Modo de la app (Appearance): la primera vez, un momento después de entrar (que se vea la app

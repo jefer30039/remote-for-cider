@@ -37,7 +37,16 @@ import kotlin.math.pow
  * dentro de [inner]; la lleva sobre lo que se ve de la pieza y la funde con el recorrido.
  */
 @Stable
-class SheetFly(val outer: Modifier, val inner: Modifier, val cover: Modifier? = null)
+class SheetFly(val outer: Modifier, val inner: Modifier, val cover: Modifier? = null) {
+    /**
+     * Sombra y esquinas de la tarjeta de la carátula fija ([corner] en reposo), para poner después de [inner] en vez
+     * de `shadow(…)`: mientras vuela, las esquinas se ven en pantalla como las de la miniatura del miniplayer (5 dp)
+     * y pasan a las de la tarjeta. Con el radio fijo de la tarjeta, reducida al tamaño de la miniatura salía con
+     * las esquinas casi rectas (lo vio el usuario el 2026-12-05).
+     */
+    var card: (Dp) -> Modifier = { Modifier }
+        internal set
+}
 
 /** Coordenadas de la raíz de la hoja, dentro de su capa de traslación; las fija NowPlayingSheet. */
 class SheetRoot { var coordinates: LayoutCoordinates? by mutableStateOf(null, referentialEqualityPolicy()) }
@@ -82,9 +91,13 @@ fun rememberSheetFly(
 ): SheetFly = remember(sheet, root, pinLeft, corner, videoAspect, squareTop, swap) {
     // Quién mueve el vuelo: el cambio de modo si está en curso; si no, la hoja.
     fun swapping() = swap != null && swap.active && swap.smallInSheet != null
-    fun progress(): Float = if (swapping()) 1f - swap!!.progress.value.coerceIn(0f, 1f) else sheet.progress
-    fun thumb(): Rect? = if (swapping()) swap!!.smallInSheet else sheet.thumb
-    fun offset(): Float = if (swapping()) 0f else sheet.offsetPx
+    // Al abrir y cerrar, la hoja entera crece desde el miniplayer (ver SheetState) y la pieza vuela dentro de ella:
+    // de la miniatura del miniplayer a su sitio en la hoja a escala, en el primer tramo del recorrido
+    // ([SheetState.flight]). Todo en las coordenadas de la hoja, que va escalada [sheetScale] en pantalla.
+    fun progress(): Float = if (swapping()) 1f - swap!!.progress.value.coerceIn(0f, 1f) else sheet.flight
+    fun thumb(): Rect? = if (swapping()) swap!!.smallInSheet else sheet.thumbInSheet()
+    fun offset(): Float = 0f
+    fun sheetScale(): Float = if (swapping() || sheet.settledOpen) 1f else sheet.scale()
     // Estados: la capa se recalcula en cuanto se conocen (el primer fotograma se coloca antes de medirlos).
     var own: LayoutCoordinates? by mutableStateOf(null, referentialEqualityPolicy())
     val outer = Modifier.onGloballyPositioned { own = it }
@@ -148,8 +161,10 @@ fun rememberSheetFly(
             translationY = f.top - f.cropTop * f.scale - offset() - rest.top
             if (corner != null) {
                 clip = true
-                // El radio se da en pantalla; la capa va escalada.
-                val radius = lerp(5.dp.toPx(), corner.toPx(), p) / f.scale
+                // El radio se da en pantalla; la capa va escalada (y la hoja también). Al llegar, el de la hoja a
+                // escala dentro de la tarjeta, que es quien la recorta desde ahí.
+                val end = if (swapping()) corner.toPx() else (sheet.radius() - sheet.inset()).coerceAtLeast(0f)
+                val radius = lerp(5.dp.toPx(), end, p) / (f.scale * sheetScale())
                 shape = if (videoAspect != null) CropShape(f.cropTop, f.cropBottom, radius) else RoundedCornerShape(radius)
             }
         }
@@ -174,7 +189,21 @@ fun rememberSheetFly(
             translationY = f.cropTop
         }
     }
-    SheetFly(outer, inner, cover)
+    SheetFly(outer, inner, cover).also { fly ->
+        fly.card = { corner ->
+            Modifier.graphicsLayer {
+                shadowElevation = 24.dp.toPx()
+                ambientShadowColor = androidx.compose.ui.graphics.Color.Black
+                spotShadowColor = androidx.compose.ui.graphics.Color.Black
+                clip = true
+                val rest = rest()
+                val f = rest?.let { flight(it, restScale(), 0f) }
+                val end = corner.toPx()
+                // La capa de [inner] va escalada (y la hoja también): 5 dp en pantalla al salir.
+                shape = RoundedCornerShape(if (f == null) end else lerp(5.dp.toPx() / (f.scale * sheetScale()), end, progress()))
+            }
+        }
+    }
 }
 
 /** Con portada animada: fracción del recorrido en la que la pieza acaba de alargarse y en la que la carátula fija ya no se ve. */
@@ -193,5 +222,11 @@ private class CropShape(private val top: Float, private val bottom: Float, priva
  */
 fun Modifier.sheetFade(sheet: SheetState): Modifier = graphicsLayer {
     alpha = sheet.contentAlpha
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+}
+
+/** El fondo de la hoja (campo de color) sobre el vidrio del miniplayer mientras la tarjeta crece. */
+fun Modifier.sheetBackgroundFade(sheet: SheetState): Modifier = graphicsLayer {
+    alpha = sheet.backgroundAlpha
     compositingStrategy = CompositingStrategy.ModulateAlpha
 }

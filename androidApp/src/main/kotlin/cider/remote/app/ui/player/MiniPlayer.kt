@@ -26,10 +26,15 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import kotlin.math.roundToInt
@@ -41,6 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.WifiOff
@@ -82,12 +88,15 @@ fun MiniPlayer(
     label: (() -> Color)? = null,
     /** Velo del vidrio (el mismo que el de la barra de pestañas), leído al dibujar. */
     container: (() -> Color)? = null,
-    /** Para la miniatura de la carátula (la hoja de reproducción la usa de origen de su transición). */
+    /** Para la miniatura de la carátula. */
     thumb: Modifier = Modifier,
+    /** Solo el contenido, sin vidrio ni toques: el que va arriba de la tarjeta mientras la hoja crece o se encoge. */
+    bare: Boolean = false,
 ) {
     val shape = CircleShape
     val openDescription = stringResource(R.string.action_open_now_playing)
     val status = rememberMiniStatus(state, onOpen)
+    androidx.compose.runtime.CompositionLocalProvider(LocalMiniInert provides bare) {
     // El mismo vidrio que la barra de pestañas (Kyant): vibrancia, desenfoque 8 dp, lente 24 dp,
     // brillo del canto y sombra propia, sobre la misma capa de la página.
     val backdrop = haze?.let { rememberSharedBackdrop(it) }
@@ -101,7 +110,8 @@ fun MiniPlayer(
     Row(
         modifier.fillMaxWidth()
             .then(
-                if (backdrop != null && !cider.remote.app.ui.Appearance.lite) Modifier.drawBackdrop(
+                if (bare) Modifier
+                else if (backdrop != null && !cider.remote.app.ui.Appearance.lite) Modifier.drawBackdrop(
                     backdrop = backdrop,
                     shape = { Capsule() },
                     effects = {
@@ -113,8 +123,11 @@ fun MiniPlayer(
                 ) else Modifier.shadow(12.dp, shape, ambientColor = Color.Black.copy(alpha = 0.4f))
                     .clip(shape).background(Apple.colors.miniPlayer).border(0.5.dp, Apple.colors.circleBorder, shape),
             )
-            .combinedClickableCompat(onClick = status.onTap)
-            .semantics { contentDescription = if (state.track != null) openDescription else listOfNotNull(status.title, status.subtitle).joinToString(". ") }
+            .then(
+                if (bare) Modifier.clearAndSetSemantics { }
+                else Modifier.combinedClickableCompat(onClick = status.onTap)
+                    .semantics { contentDescription = if (state.track != null) openDescription else listOfNotNull(status.title, status.subtitle).joinToString(". ") },
+            )
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -151,7 +164,15 @@ fun MiniPlayer(
             MiniButton(AppleIcons.Forward, stringResource(R.string.action_next), tint = next, enabled = status.active && !live, onClick = remote::next)
         }
     }
+    }
 }
+
+/**
+ * La copia del miniplayer que va encima de la tarjeta mientras la hoja crece o se encoge: solo se ve. Sigue compuesta
+ * (invisible) con la hoja abierta y, tras cerrarla, encima del miniplayer de verdad: si atendiera toques se los
+ * quitaría (en la tablet, tras cerrar, tocar la canción ya no abría la hoja; visto el 2026-12-05).
+ */
+private val LocalMiniInert = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable
 private fun MiniButton(
@@ -173,8 +194,10 @@ private fun MiniButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    // En la copia que va encima de la tarjeta de la hoja (ver SheetState) los botones no atienden toques.
+    val inert = LocalMiniInert.current
     Box(
-        Modifier.size(48.dp).clip(CircleShape).combinedClickableCompat(onClick = if (enabled) onClick else null)
+        Modifier.size(48.dp).clip(CircleShape).combinedClickableCompat(onClick = if (enabled && !inert) onClick else null)
             .semantics { contentDescription = description; role = Role.Button; if (!enabled) disabled() },
         contentAlignment = Alignment.Center,
     ) {
@@ -198,11 +221,14 @@ fun WideMiniPlayer(
     label: (() -> Color)? = null,
     /** Velo del vidrio, leído al dibujar. */
     container: (() -> Color)? = null,
-    /** Para la miniatura de la carátula (origen de su vuelo al abrir la hoja). */
+    /** Para la miniatura de la carátula. */
     thumb: Modifier = Modifier,
+    /** Solo el contenido, sin vidrio ni toques (ver MiniPlayer). */
+    bare: Boolean = false,
 ) {
     val openDescription = stringResource(R.string.action_open_now_playing)
     val status = rememberMiniStatus(state) { onOpen(null) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalMiniInert provides bare) {
     // El mismo vidrio que el miniplayer y la barra del teléfono (Kyant): vibrancia, desenfoque
     // 8 dp, lente 24 dp, brillo del canto y sombra propia, sobre la misma capa de la página.
     val backdrop = rememberSharedBackdrop(haze)
@@ -221,7 +247,8 @@ fun WideMiniPlayer(
         modifier.height(63.dp)
             .then(
                 // Modo rendimiento: superficie lisa del tema, como el miniplayer sin vidrio.
-                if (cider.remote.app.ui.Appearance.lite) Modifier.shadow(12.dp, Capsule(), ambientColor = Color.Black.copy(alpha = 0.4f))
+                if (bare) Modifier.clearAndSetSemantics { }
+                else if (cider.remote.app.ui.Appearance.lite) Modifier.shadow(12.dp, Capsule(), ambientColor = Color.Black.copy(alpha = 0.4f))
                     .clip(Capsule()).background(Apple.colors.miniPlayer).border(0.5.dp, Apple.colors.circleBorder, Capsule())
                 else Modifier.drawBackdrop(
                     backdrop = backdrop,
@@ -253,7 +280,7 @@ fun WideMiniPlayer(
         ) { remote.cycleRepeat() }
         Row(
             Modifier.weight(1f).padding(horizontal = 10.dp).clip(RoundedCornerShape(8.dp))
-                .combinedClickableCompat(onClick = status.onTap)
+                .then(if (bare) Modifier else Modifier.combinedClickableCompat(onClick = status.onTap))
                 .semantics { contentDescription = if (state.track != null) openDescription else listOfNotNull(status.title, status.subtitle).joinToString(". ") },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -268,6 +295,7 @@ fun WideMiniPlayer(
         val hasTrack = state.track != null
         MiniButton(AppleIcons.Lyrics, stringResource(R.string.action_lyrics), tint = if (hasTrack) primary else off, size = 26.dp, enabled = hasTrack) { onOpen(SheetMode.Lyrics) }
         MiniButton(Icons.AutoMirrored.Filled.FormatListBulleted, stringResource(R.string.up_next), tint = if (hasTrack) primary else off, size = 26.dp, enabled = hasTrack) { onOpen(SheetMode.Queue) }
+    }
     }
 }
 
@@ -336,3 +364,115 @@ private fun MiniArtwork(state: PlayerState, status: MiniStatus, size: androidx.c
         contentAlignment = Alignment.Center,
     ) { TintedIcon(icon, size * 0.55f, tint) }
 }
+
+/**
+ * Fondo de la tarjeta mientras la hoja crece desde el miniplayer o se encoge hacia él (ver SheetState): hace de
+ * vidrio del miniplayer con la forma de la tarjeta en cada fotograma; encima va la hoja, cuyo fondo lo tapa entre
+ * p 0,6 y 0,9. En modo rendimiento (y antes de Android 12, sin `RenderEffect`), la superficie lisa del miniplayer.
+ *
+ * No es el vidrio de Kyant del miniplayer redimensionado: así se hizo primero y, con la tarjeta grande, cada
+ * fotograma costaba 20–46 ms de hilo de render (la apertura iba a ~30 fps y el usuario la descartó por brusca).
+ */
+@Composable
+fun SheetCardGlass(sheet: SheetState, haze: GlassBackdrop, dark: Boolean) {
+    val veil = if (dark) Color(0xFF121212).copy(alpha = 0.4f) else Color(0xFFFAFAFA).copy(alpha = 0.4f)
+    if (!cider.remote.app.ui.Appearance.lite && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        SheetCardLightGlass(sheet, haze, veil)
+        return
+    }
+    val flat = Apple.colors.miniPlayer
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer {
+                val shown = sheet.visible && !sheet.settledOpen && sheet.backgroundAlpha < 1f
+                alpha = if (shown) 1f else 0f
+                clip = true
+                shape = CardGlassShape(sheet.card(), sheet.radius())
+                shadowElevation = if (shown) 6.dp.toPx() * (1f - sheet.backgroundAlpha) else 0f
+                ambientShadowColor = Color.Black.copy(alpha = 0.3f)
+                spotShadowColor = Color.Black.copy(alpha = 0.3f)
+            }
+            .drawBehind { drawRect(flat) },
+    )
+}
+
+/**
+ * Vidrio de la tarjeta sin cambiar de tamaño: una copia de la página a 1/4, desenfocada y con más color (como el
+ * vidrio del miniplayer), a tamaño de pantalla, y lo que cambia en cada fotograma es el contorno que la recorta
+ * (una propiedad de la capa). El de Kyant redimensionado en cada fotograma reservaba texturas nuevas cada vez.
+ * Sigue en vivo: la copia se rehace cuando cambia la página.
+ */
+@Composable
+private fun SheetCardLightGlass(sheet: SheetState, haze: GlassBackdrop, veil: Color) {
+    val copy = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val effect = androidx.compose.runtime.remember(density) {
+        val r = with(density) { 8.dp.toPx() } / CardGlassScale
+        val blur = android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP)
+        val sat = android.graphics.ColorMatrix().apply { setSaturation(1.5f) }
+        android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(sat), blur).asComposeRenderEffect()
+    }
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer {
+                val shown = sheet.visible && !sheet.settledOpen && sheet.backgroundAlpha < 1f
+                alpha = if (shown) 1f else 0f
+                clip = true
+                shape = CardGlassShape(sheet.card(), sheet.radius())
+                // Sombra de pieza de vidrio (la del miniplayer), que se va al pasar la tarjeta a ser la hoja.
+                shadowElevation = if (shown) 6.dp.toPx() * (1f - sheet.backgroundAlpha) else 0f
+                ambientShadowColor = Color.Black.copy(alpha = 0.25f)
+                spotShadowColor = Color.Black.copy(alpha = 0.25f)
+            }
+            .drawBehind {
+                val small = androidx.compose.ui.unit.IntSize(
+                    kotlin.math.ceil(size.width / CardGlassScale).toInt(), kotlin.math.ceil(size.height / CardGlassScale).toInt(),
+                )
+                copy.renderEffect = effect
+                copy.record(small) {
+                    scale(1f / CardGlassScale, 1f / CardGlassScale, androidx.compose.ui.geometry.Offset.Zero) {
+                        drawLayer(haze.layer)
+                    }
+                }
+                scale(CardGlassScale, CardGlassScale, androidx.compose.ui.geometry.Offset.Zero) { drawLayer(copy) }
+                drawRect(veil)
+            },
+    )
+    // La línea de luz del borde del vidrio (el brillo de Kyant en el miniplayer: claro arriba a la izquierda y abajo a
+    // la derecha, apagado en las otras dos esquinas), siguiendo a la tarjeta. Sin ella el vidrio se quedaba sin
+    // borde durante toda la animación y se notaba sobre todo en el rebote del cierre (lo vio el usuario).
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer {
+                alpha = if (sheet.visible && !sheet.settledOpen) 1f - sheet.backgroundAlpha else 0f
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            }
+            .drawBehind {
+                val c = sheet.card()
+                val w = 1.dp.toPx()
+                if (c.width <= w * 2 || c.height <= w * 2) return@drawBehind
+                val r = (sheet.radius() - w / 2f).coerceAtLeast(0f)
+                // A lo largo de la diagonal de abajo-izquierda a arriba-derecha: apagado en esas dos esquinas.
+                val dim = (sheet.radius() / kotlin.math.hypot(c.width, c.height)).coerceIn(0.02f, 0.3f)
+                drawRoundRect(
+                    brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                        0f to Color.White.copy(alpha = 0.10f), dim * 1.6f to Color.White.copy(alpha = 0.55f),
+                        1f - dim * 1.6f to Color.White.copy(alpha = 0.55f), 1f to Color.White.copy(alpha = 0.10f),
+                        start = androidx.compose.ui.geometry.Offset(c.left, c.bottom), end = androidx.compose.ui.geometry.Offset(c.right, c.top),
+                    ),
+                    topLeft = androidx.compose.ui.geometry.Offset(c.left + w / 2f, c.top + w / 2f),
+                    size = androidx.compose.ui.geometry.Size(c.width - w, c.height - w),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(w),
+                )
+            },
+    )
+}
+
+private const val CardGlassScale = 4f
+
+private class CardGlassShape(private val rect: androidx.compose.ui.geometry.Rect, private val radius: Float) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
+        androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(rect, androidx.compose.ui.geometry.CornerRadius(radius)))
+}
+
