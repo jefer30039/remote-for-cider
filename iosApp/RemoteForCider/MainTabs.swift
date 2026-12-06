@@ -83,7 +83,10 @@ struct MainTabs: View {
             if phase == .active { AirPlayMode.shared.appBecameReady(foreground: true) }
         }
         .onChange(of: store.link) { _, link in
-            if link == .online { AirPlayMode.shared.appBecameReady(foreground: false) }
+            if link == .online {
+                AirPlayMode.shared.bridgeHost = store.connection?.host
+                AirPlayMode.shared.appBecameReady(foreground: false)
+            }
             if case .offline = link { AirPlayMode.shared.ciderLink(online: false) } else if link == .online { AirPlayMode.shared.ciderLink(online: true) }
         }
         // Novedades tras actualizar (una vez por versión; no a quien acaba de emparejar).

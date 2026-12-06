@@ -441,13 +441,24 @@ final class AirPlayMode {
         }
     }
 
-    /// La app se cierra (deslizada en el selector de apps): se elige la ruta del iPhone con lo que haya en
-    /// caché, sin esperas (iOS deja muy poco tiempo).
+    /// La computadora del puente (la pone `MainTabs` al conectar con Cider).
+    @ObservationIgnored var bridgeHost: String?
+
+    /// La app se cierra (deslizada en el selector de apps; iOS solo avisa si no estaba congelada, o sea con
+    /// Cider sonando): se le pide al receptor que cuelgue, y el iPhone vuelve a su altavoz al instante. Prueba:
+    /// el receptor escucha en el puerto 7012; en el puente irá por su API.
     func appWillTerminate() {
-        guard enabled, autoReturn, let rc = routing, let local = cachedLocal else { return }
+        guard enabled, autoReturn else { return }
         refresh()
-        guard onReceiver else { return }
-        _ = pick(local, on: rc)
+        guard onReceiver, let host = bridgeHost else { return }
+        let h = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+        guard let url = URL(string: "http://\(h):7012/colgar") else { return }
+        var request = URLRequest(url: url, timeoutInterval: 1.5)
+        request.httpMethod = "POST"
+        let done = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: request) { _, _, _ in done.signal() }.resume()
+        // iOS da unos segundos al cerrar: se espera la respuesta como mucho 1,5 s.
+        _ = done.wait(timeout: .now() + 1.5)
     }
 
     /// Cider deja de responder: si sigue así 20 s, se vuelve al iPhone. `online` lo cancela.
