@@ -71,8 +71,8 @@ struct MainTabs: View {
         .environment(sheet)
         // Aviso de actualización (una vez por versión): flota bajo la fila de botones, sin tapar nada.
         .overlay(alignment: .top) { UpdateBanner() }
-        // Avisos breves de favoritos y biblioteca, por encima del miniplayer.
-        .overlay(alignment: .bottom) { AccountToast().padding(.bottom, 130).allowsHitTesting(false) }
+        // Avisos breves (cola, favoritos, biblioteca), 26 pt por encima del miniplayer.
+        .overlay { HudOverlay() }
         // Novedades tras actualizar (una vez por versión; no a quien acaba de emparejar).
         .sheet(item: $whatsNew) { batch in WhatsNewSheet(items: batch.items) }
         // Diagnóstico de la conexión (miniplayer sin conexión o "…" › Comprobar la conexión).

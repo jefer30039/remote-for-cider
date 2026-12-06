@@ -21,9 +21,6 @@ final class Account {
     private(set) var libraryIds: [String: String?] = [:]
     /// Artistas (id de catálogo) en Favoritos; sin entrada = aún no se sabe.
     private(set) var artistFavorites: [String: Bool] = [:]
-    /// Aviso breve ("Añadido a la biblioteca"…), lo pinta `AccountToast`.
-    private(set) var toast: LocalizedStringKey?
-    private var toastTask: Task<Void, Never>?
 
     private let demo = UserDefaults.standard.bool(forKey: "demoAccount")
     /// `-demoAccount needs` (CI): emparejado sin el permiso, para ver "Activar favoritos y biblioteca".
@@ -204,32 +201,23 @@ final class Account {
 
     // MARK: Aviso
 
+    /// Los avisos son los de `Hud` (desenfoque esmerilado, como Apple Music).
     func show(_ text: LocalizedStringKey) {
-        toastTask?.cancel()
-        withAnimation(Motion.noticeIn) { toast = text }
-        toastTask = Task {
-            try? await Task.sleep(for: .seconds(1.8))
-            guard !Task.isCancelled else { return }
-            withAnimation(Motion.noticeOut) { toast = nil }
-        }
+        Hud.shared.show(text)
     }
 
     private func key(_ type: String, _ id: String) -> String { "\(type):\(id)" }
 }
 
-/// Aviso breve de vidrio abajo, sobre el miniplayer (añadido a la biblioteca, favorito…).
+/// Aviso breve en pantallas sin miniplayer (emparejamiento): el mismo de `Hud`.
 struct AccountToast: View {
-    private let account = Account.shared
+    private let hud = Hud.shared
 
     var body: some View {
-        if let text = account.toast {
-            Text(text)
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 18)
-                .padding(.vertical, 11)
-                .glassEffect(.regular, in: .capsule)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .accessibilityIdentifier("accountToast")
+        if let m = hud.message {
+            HudCard(message: m)
+                .id(m.id)
+                .transition(.scale(scale: 0.9).combined(with: .opacity))
         }
     }
 }

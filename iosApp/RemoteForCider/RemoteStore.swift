@@ -400,6 +400,7 @@ final class RemoteStore {
 
     func playNext(type: String, id: String) {
         guard let api else { return }
+        Hud.shared.playingNext()
         Task { [weak self] in
             try? await api.queueAddNext(type: type, id: id)
             self?.refreshUpNext()
@@ -408,6 +409,7 @@ final class RemoteStore {
 
     func playLast(type: String, id: String) {
         guard let api else { return }
+        Hud.shared.playingLast()
         Task { [weak self] in
             try? await api.queueAddLater(type: type, id: id)
             self?.refreshUpNext()

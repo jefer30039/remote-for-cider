@@ -1891,6 +1891,16 @@
         }
       }
     },
+    "Playing Last": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al final"
+          }
+        }
+      }
+    },
     "Playlist": {
       "localizations": {
         "es": {
