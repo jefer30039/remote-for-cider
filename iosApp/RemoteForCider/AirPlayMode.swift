@@ -56,6 +56,7 @@ final class AirPlayMode {
     /// Una sola apertura automática del selector por cada vez que la app pasa a primer plano.
     @ObservationIgnored private var pickerShownThisSession = false
     @ObservationIgnored private var offlineTask: Task<Void, Never>?
+    @ObservationIgnored private var lastAutoAttempt: Date?
     @ObservationIgnored private var terminateObserver: NSObjectProtocol?
 
     private init() {
@@ -110,9 +111,13 @@ final class AirPlayMode {
     /// salida no es el receptor, intenta ponerla.
     func appBecameReady(foreground: Bool) {
         guard enabled else { return }
-        if foreground { pickerShownThisSession = false }
         refresh()
         guard auto, !onReceiver, !busy else { return }
+        // Cerrar el selector o volver de Atajos devuelve la app a primer plano: sin este freno el intento
+        // automático se repetía en bucle (visto en la prueba del 2026-12-06).
+        if let last = lastAutoAttempt, Date().timeIntervalSince(last) < 60 { return }
+        lastAutoAttempt = Date()
+        pickerShownThisSession = false
         connect(userAsked: false)
     }
 
@@ -414,6 +419,85 @@ final class AirPlayMode {
         }
     }
 
+    // MARK: Órdenes internas que contestan (para saber por qué iOS no cambia la salida)
+
+    /// Describe lo que llega a un bloque de respuesta sin saber su tipo: 0/1 son booleanos; lo demás, un objeto
+    /// (normalmente un NSError con el motivo).
+    private nonisolated static func describe(_ raw: UnsafeRawPointer?) -> String {
+        guard let raw else { return "nil" }
+        let value = UInt(bitPattern: raw)
+        if value <= 1 { return value == 1 ? "YES" : "NO" }
+        let object = Unmanaged<AnyObject>.fromOpaque(raw).takeUnretainedValue()
+        if let error = object as? NSError {
+            return "error \(error.domain) \(error.code): \(error.localizedDescription) \(error.userInfo)"
+        }
+        return String(describing: object)
+    }
+
+    /// Prueba las órdenes con respuesta de `MPAVRoutingController` hacia el receptor o el iPhone.
+    func tryAnswered(toReceiver: Bool) {
+        guard !busy else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            note("órdenes con respuesta (\(toReceiver ? "al receptor" : "al iPhone")); ruta: \(describeRoute())")
+            guard let cls = NSClassFromString("MPAVRoutingController") as? NSObject.Type else { return note("sin MPAVRoutingController") }
+            let rc = routing ?? cls.init()
+            routing = rc
+            let setMode = NSSelectorFromString("setDiscoveryMode:")
+            typealias SetFn = @convention(c) (AnyObject, Selector, Int) -> Void
+            if rc.responds(to: setMode) { unsafeBitCast(rc.method(for: setMode), to: SetFn.self)(rc, setMode, 3) }
+            try? await Task.sleep(for: .milliseconds(2500))
+            let available = NSSelectorFromString("availableRoutes")
+            let routes = (rc.perform(available)?.takeUnretainedValue() as? [NSObject]) ?? []
+            let want = receiverName.trimmingCharacters(in: .whitespaces)
+            let target = toReceiver
+                ? routes.first(where: { !want.isEmpty && routeName($0).localizedCaseInsensitiveContains(want) })
+                : routes.first(where: { flag($0, "isDeviceSpeakerRoute") == true })
+            guard let target else { return note("no encuentro la ruta (\(routes.count) rutas)") }
+            note("ruta elegida: \(routeName(target))")
+
+            typealias Answer = @convention(block) (UnsafeRawPointer?) -> Void
+            func answer(_ label: String) -> Answer {
+                { [weak self] raw in
+                    let text = AirPlayMode.describe(raw)
+                    Task { @MainActor in self?.note("\(label): respuesta \(text)") }
+                }
+            }
+
+            // 1. pickRoute:withPassword:completion:
+            let a = NSSelectorFromString("pickRoute:withPassword:completion:")
+            if rc.responds(to: a) {
+                typealias Fn = @convention(c) (AnyObject, Selector, AnyObject, AnyObject?, AnyObject) -> Void
+                unsafeBitCast(rc.method(for: a), to: Fn.self)(rc, a, target, nil, answer("pickRoute:withPassword:completion:") as AnyObject)
+                note("pickRoute:withPassword:completion: enviado")
+                await waitRoute(wantReceiver: toReceiver, seconds: 5, label: "tras pickRoute+completion")
+                if onReceiver == toReceiver { return stopDiscovery(rc) }
+            }
+            // 2. selectRoute:operation:completion: (0, 1 y 2: no se sabe cuál es «elegir»)
+            let b = NSSelectorFromString("selectRoute:operation:completion:")
+            if rc.responds(to: b) {
+                typealias Fn = @convention(c) (AnyObject, Selector, AnyObject, Int, AnyObject) -> Void
+                for op in 0...2 {
+                    unsafeBitCast(rc.method(for: b), to: Fn.self)(rc, b, target, op, answer("selectRoute op \(op)") as AnyObject)
+                    note("selectRoute:operation:\(op) enviado")
+                    await waitRoute(wantReceiver: toReceiver, seconds: 4, label: "tras selectRoute op \(op)")
+                    if onReceiver == toReceiver { return stopDiscovery(rc) }
+                }
+            }
+            // 3. +setActiveRoute:reason:completion: (de clase)
+            let c = NSSelectorFromString("setActiveRoute:reason:completion:")
+            if (cls as AnyObject).responds(to: c) {
+                typealias Fn = @convention(c) (AnyObject, Selector, AnyObject, AnyObject, AnyObject) -> Void
+                let method = (cls as AnyObject).method(for: c)
+                unsafeBitCast(method, to: Fn.self)(cls, c, target, "Remote for Cider" as NSString, answer("+setActiveRoute:reason:completion:") as AnyObject)
+                note("+setActiveRoute:reason:completion: enviado")
+                await waitRoute(wantReceiver: toReceiver, seconds: 5, label: "tras setActiveRoute")
+            }
+            stopDiscovery(rc)
+        }
+    }
+
     // MARK: Volver al iPhone
 
     /// Botón «Volver al iPhone» y los casos automáticos (Cider desconectado un rato).
@@ -582,6 +666,8 @@ struct AirPlayModeSection: View {
                 Button(String("Explorar")) { mode.explore() }
                 Button(String("Vía 2 → Cider")) { mode.tryOutputContext(toReceiver: true) }.disabled(mode.busy)
                 Button(String("Vía 2 → iPhone")) { mode.tryOutputContext(toReceiver: false) }.disabled(mode.busy)
+                Button(String("Con respuesta → Cider")) { mode.tryAnswered(toReceiver: true) }.disabled(mode.busy)
+                Button(String("Con respuesta → iPhone")) { mode.tryAnswered(toReceiver: false) }.disabled(mode.busy)
             }
         }
     }
