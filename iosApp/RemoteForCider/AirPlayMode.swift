@@ -41,10 +41,17 @@ final class AirPlayMode {
     private(set) var onReceiver = false
     private(set) var busy = false
     private(set) var log: [String] = []
+    /// Resultado de «Explorar» (lista de funciones internas), para copiarlo con el diagnóstico.
+    private(set) var probe = ""
+    /// Nombres de dos atajos de la app Atajos que ponen la salida en el receptor y en el iPhone. Si están, los
+    /// botones y lo automático los lanzan (la app salta a Atajos un momento y vuelve).
+    var connectShortcut: String { didSet { UserDefaults.standard.set(connectShortcut, forKey: "airplayShortcutOn") } }
+    var returnShortcut: String { didSet { UserDefaults.standard.set(returnShortcut, forKey: "airplayShortcutOff") } }
 
     /// El selector del sistema que hay en pantalla (lo registra `RoutePickerHost`).
     @ObservationIgnored weak var picker: AVRoutePickerView?
     @ObservationIgnored private var routing: NSObject?
+    @ObservationIgnored private var discovery: NSObject?
     @ObservationIgnored private var observer: NSObjectProtocol?
     /// Una sola apertura automática del selector por cada vez que la app pasa a primer plano.
     @ObservationIgnored private var pickerShownThisSession = false
@@ -57,6 +64,8 @@ final class AirPlayMode {
         auto = d.object(forKey: "airplayAuto") as? Bool ?? true
         autoReturn = d.object(forKey: "airplayAutoReturn") as? Bool ?? true
         receiverName = d.string(forKey: "airplayReceiver") ?? "Cider"
+        connectShortcut = d.string(forKey: "airplayShortcutOn") ?? ""
+        returnShortcut = d.string(forKey: "airplayShortcutOff") ?? ""
         terminateObserver = NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.appWillTerminate() }
         }
@@ -114,6 +123,10 @@ final class AirPlayMode {
         Task {
             defer { busy = false }
             note("conectar (\(userAsked ? "botón" : "automático")); ruta: \(describeRoute())")
+            if runShortcut(connectShortcut) {
+                await waitRoute(wantReceiver: true, seconds: 8, label: "tras el atajo")
+                if onReceiver { return }
+            }
             if await pickPrivately() {
                 // AirPlay tarda en conectar (emparejar y abrir el flujo): en la primera prueba la ruta cambió 3 s
                 // después de elegir. Se espera hasta 7 s mirando la ruta antes de dar la elección por fallida.
@@ -249,6 +262,158 @@ final class AirPlayMode {
         return ok
     }
 
+    // MARK: Atajos
+
+    /// Lanza un atajo por su nombre (`shortcuts://x-callback-url/run-shortcut`) y vuelve a la app al acabar
+    /// (`x-success` con el esquema propio). Solo con la app en primer plano.
+    private func runShortcut(_ name: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty, UIApplication.shared.applicationState == .active else { return false }
+        var c = URLComponents()
+        c.scheme = "shortcuts"
+        c.host = "x-callback-url"
+        c.path = "/run-shortcut"
+        c.queryItems = [URLQueryItem(name: "name", value: name),
+                        URLQueryItem(name: "x-success", value: "remoteforcider://airplay"),
+                        URLQueryItem(name: "x-cancel", value: "remoteforcider://airplay"),
+                        URLQueryItem(name: "x-error", value: "remoteforcider://airplay-error")]
+        guard let url = c.url else { return false }
+        note("atajo «\(name)»: lanzado")
+        UIApplication.shared.open(url) { [weak self] ok in
+            Task { @MainActor in if !ok { self?.note("atajo: iOS no abrió Atajos") } }
+        }
+        return true
+    }
+
+    /// La app vuelve de Atajos (`remoteforcider://…`).
+    func handle(url: URL) {
+        guard url.scheme == "remoteforcider" else { return }
+        note("vuelta de Atajos: \(url.host ?? "")")
+        refresh()
+    }
+
+    private func waitRoute(wantReceiver: Bool, seconds: Double, label: String) async {
+        var waited = 0.0
+        while waited < seconds {
+            try? await Task.sleep(for: .milliseconds(500))
+            waited += 0.5
+            refresh()
+            if onReceiver == wantReceiver { break }
+        }
+        note("\(label) (\(waited) s) → \(output) (\(onReceiver ? "en el receptor" : "fuera del receptor"))")
+    }
+
+    // MARK: Explorar (qué ofrece este iOS)
+
+    /// Lista las funciones internas relacionadas con rutas de varias clases, para saber qué probar.
+    func explore() {
+        let words = ["route", "outputdevice", "pick", "context", "discovery", "airplay"]
+        func methods(_ cls: AnyClass, classMethods: Bool) -> [String] {
+            var count: UInt32 = 0
+            guard let target: AnyClass = classMethods ? object_getClass(cls) : cls,
+                  let list = class_copyMethodList(target, &count) else { return [] }
+            defer { free(list) }
+            var out: [String] = []
+            for i in 0..<Int(count) {
+                let name = String(cString: sel_getName(method_getName(list[i])))
+                let lower = name.lowercased()
+                if words.contains(where: { lower.contains($0) }) { out.append((classMethods ? "+" : "-") + name) }
+            }
+            return out.sorted()
+        }
+        var text = "iOS \(UIDevice.current.systemVersion)\n"
+        for name in ["MPAVRoutingController", "MPAVRoute", "MPAVOutputDeviceRoutingDataSource", "AVOutputContext",
+                     "AVOutputDeviceDiscoverySession", "AVOutputDevice", "AVAudioSession", "MRAVOutputContext"] {
+            guard let cls: AnyClass = NSClassFromString(name) else {
+                text += "\n\(name): no existe\n"
+                continue
+            }
+            let all = methods(cls, classMethods: true) + methods(cls, classMethods: false)
+            text += "\n\(name) (\(all.count)):\n" + all.prefix(140).joined(separator: " ") + "\n"
+        }
+        probe = text
+        note("explorar: \(text.count) caracteres (se copian con el diagnóstico)")
+    }
+
+    /// Segunda vía interna: `AVOutputContext` (el contexto de salida del sistema) con un dispositivo de
+    /// `AVOutputDeviceDiscoverySession`. Aquí iOS contesta con un resultado, que dice por qué no (si no).
+    func tryOutputContext(toReceiver: Bool) {
+        guard !busy else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            note("vía 2 (\(toReceiver ? "al receptor" : "al iPhone")); ruta: \(describeRoute())")
+            guard let ctxCls = NSClassFromString("AVOutputContext"),
+                  let dsCls = NSClassFromString("AVOutputDeviceDiscoverySession") as? NSObject.Type else {
+                return note("vía 2: faltan AVOutputContext / AVOutputDeviceDiscoverySession")
+            }
+            // Contexto de salida.
+            let ctxObject = ctxCls as AnyObject
+            var context: NSObject?
+            for name in ["sharedSystemAudioContext", "sharedAudioPresentationOutputContext", "auxiliaryOutputContext"] {
+                let sel = NSSelectorFromString(name)
+                if ctxObject.responds(to: sel), let c = ctxObject.perform(sel)?.takeUnretainedValue() as? NSObject {
+                    context = c
+                    note("vía 2: contexto \(name)")
+                    break
+                }
+            }
+            guard let context else { return note("vía 2: sin contexto de salida") }
+
+            // Dispositivos.
+            var device: NSObject?
+            if toReceiver {
+                let initSel = NSSelectorFromString("initWithDeviceFeatures:")
+                let allocSel = NSSelectorFromString("alloc")
+                guard dsCls.instancesRespond(to: initSel),
+                      let raw = (dsCls as AnyObject).perform(allocSel)?.takeUnretainedValue() as? NSObject else {
+                    return note("vía 2: sin initWithDeviceFeatures:")
+                }
+                typealias InitFn = @convention(c) (AnyObject, Selector, UInt) -> Unmanaged<AnyObject>?
+                guard let session = unsafeBitCast(raw.method(for: initSel), to: InitFn.self)(raw, initSel, 1)?.takeUnretainedValue() as? NSObject else {
+                    return note("vía 2: no se creó la búsqueda")
+                }
+                discovery = session
+                let setMode = NSSelectorFromString("setDiscoveryMode:")
+                if session.responds(to: setMode) {
+                    typealias SetFn = @convention(c) (AnyObject, Selector, Int) -> Void
+                    unsafeBitCast(session.method(for: setMode), to: SetFn.self)(session, setMode, 2)
+                }
+                try? await Task.sleep(for: .milliseconds(3000))
+                let listSel = NSSelectorFromString("availableOutputDevices")
+                let devices = session.responds(to: listSel) ? ((session.perform(listSel)?.takeUnretainedValue() as? [NSObject]) ?? []) : []
+                let nameSel = NSSelectorFromString("name")
+                func name(_ d: NSObject) -> String { d.responds(to: nameSel) ? ((d.perform(nameSel)?.takeUnretainedValue() as? String) ?? "?") : "?" }
+                note("vía 2: \(devices.count) dispositivos: \(devices.map(name).joined(separator: ", "))")
+                let want = receiverName.trimmingCharacters(in: .whitespaces)
+                device = devices.first(where: { !want.isEmpty && name($0).localizedCaseInsensitiveContains(want) })
+                if session.responds(to: setMode) {
+                    typealias SetFn = @convention(c) (AnyObject, Selector, Int) -> Void
+                    unsafeBitCast(session.method(for: setMode), to: SetFn.self)(session, setMode, 0)
+                }
+                guard device != nil else { return note("vía 2: no aparece «\(want)»") }
+            } else {
+                let local = NSSelectorFromString("sharedLocalDevice")
+                if let devCls = NSClassFromString("AVOutputDevice"), (devCls as AnyObject).responds(to: local) {
+                    device = (devCls as AnyObject).perform(local)?.takeUnretainedValue() as? NSObject
+                }
+                guard device != nil else { return note("vía 2: sin AVOutputDevice.sharedLocalDevice") }
+            }
+
+            // Elegir.
+            let setSel = NSSelectorFromString("setOutputDevice:options:completionHandler:")
+            guard context.responds(to: setSel), let device else { return note("vía 2: sin setOutputDevice:options:completionHandler:") }
+            let done: @convention(block) (AnyObject?) -> Void = { [weak self] result in
+                let text = result.map { String(describing: $0) } ?? "nil"
+                Task { @MainActor in self?.note("vía 2: respuesta de iOS: \(text)") }
+            }
+            typealias SetDeviceFn = @convention(c) (AnyObject, Selector, AnyObject, AnyObject?, AnyObject) -> Void
+            unsafeBitCast(context.method(for: setSel), to: SetDeviceFn.self)(context, setSel, device, nil, done as AnyObject)
+            note("vía 2: setOutputDevice enviado")
+            await waitRoute(wantReceiver: toReceiver, seconds: 7, label: "tras la vía 2")
+        }
+    }
+
     // MARK: Volver al iPhone
 
     /// Botón «Volver al iPhone» y los casos automáticos (Cider desconectado un rato).
@@ -260,6 +425,10 @@ final class AirPlayMode {
         Task {
             defer { busy = false }
             note("volver al iPhone (\(reason)); ruta: \(describeRoute())")
+            if runShortcut(returnShortcut) {
+                await waitRoute(wantReceiver: false, seconds: 8, label: "tras el atajo")
+                if !onReceiver { return }
+            }
             guard await pickPrivately(.local) else { return }
             var waited = 0.0
             while waited < 5 {
@@ -372,6 +541,16 @@ struct AirPlayModeSection: View {
                     .disabled(mode.busy || !mode.onReceiver)
                 Toggle("Connect Automatically", isOn: $mode.auto)
                 Toggle("Return to iPhone Automatically", isOn: $mode.autoReturn)
+                LabeledContent("Shortcut to Connect") {
+                    TextField("—", text: $mode.connectShortcut)
+                        .multilineTextAlignment(.trailing)
+                        .autocorrectionDisabled()
+                }
+                LabeledContent("Shortcut to Return") {
+                    TextField("—", text: $mode.returnShortcut)
+                        .multilineTextAlignment(.trailing)
+                        .autocorrectionDisabled()
+                }
                 LabeledContent("Receiver Name") {
                     TextField("Cider", text: $mode.receiverName)
                         .multilineTextAlignment(.trailing)
@@ -388,7 +567,10 @@ struct AirPlayModeSection: View {
                     .font(.caption2.monospaced())
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
-                Button("Copy") { UIPasteboard.general.string = mode.log.joined(separator: "\n") }
+                Button("Copy") { UIPasteboard.general.string = mode.log.joined(separator: "\n") + (mode.probe.isEmpty ? "" : "\n\n" + mode.probe) }
+                Button(String("Explorar")) { mode.explore() }
+                Button(String("Vía 2 → Cider")) { mode.tryOutputContext(toReceiver: true) }.disabled(mode.busy)
+                Button(String("Vía 2 → iPhone")) { mode.tryOutputContext(toReceiver: false) }.disabled(mode.busy)
             }
         }
     }

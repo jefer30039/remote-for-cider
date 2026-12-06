@@ -49,7 +49,11 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         AppVersionTag: $(APP_VERSION_TAG)
         # "Actualizar" abre SideStore con el enlace del .ipa (sidestore://install?url=…).
-        LSApplicationQueriesSchemes: [sidestore]
+        LSApplicationQueriesSchemes: [sidestore, shortcuts]
+        # Vuelta de la app Atajos tras lanzar un atajo (modo AirPlay experimental).
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.jefer30039.remoteforcider
+            CFBundleURLSchemes: [remoteforcider]
         # Pantalla de arranque: fondo de la app y la nota de vidrio (lienzo de 247 pt, como Android);
         # SplashOverlay la continúa sin salto y la lleva al icono de la bienvenida o la funde.
         UILaunchScreen:

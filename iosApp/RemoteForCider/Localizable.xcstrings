@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Shortcut to Connect": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atajo para conectar"
+          }
+        }
+      }
+    },
+    "Shortcut to Return": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atajo para volver"
+          }
+        }
+      }
+    },
     "Back to iPhone": {
       "localizations": {
         "es": {

@@ -78,6 +78,7 @@ struct MainTabs: View {
         .background(alignment: .topLeading) {
             RoutePickerHost().frame(width: 44, height: 44).opacity(0.02).allowsHitTesting(false).accessibilityHidden(true)
         }
+        .onOpenURL { AirPlayMode.shared.handle(url: $0) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { AirPlayMode.shared.appBecameReady(foreground: true) }
         }
