@@ -417,26 +417,37 @@ struct SheetCardGlass: ViewModifier, Animatable {
         // al usuario le molestó que desapareciera justo ahí). Al quitar la hoja, el miniplayer de verdad tiene
         // el mismo vidrio en el mismo sitio.
         let shown = 1 - SheetPhase.smooth(shape, 0.94, 1)
-        // Vidrio transparente (`.clear`) mientras la tarjeta es grande, como el de Apple: con `.regular` la
-        // parte que sobra por debajo del miniplayer al rebotar tapaba la barra de pestañas muy esmerilada y, al
-        // subir su borde, la barra pasaba de borrosa a nítida de golpe (vídeo del usuario, 2026-12-05). Ya del
-        // tamaño del miniplayer se funde con el `.regular` del miniplayer de verdad, que la sustituye al acabar.
-        let near = 1 - SheetPhase.smooth(shape, 0, 0.05)
+        // Vidrio transparente (`.clear`), como el de Apple en esta fase: con `.regular` la parte que sobra por
+        // debajo del miniplayer al rebotar tapaba la barra de pestañas esmerilada y, al subir su borde, la
+        // barra pasaba de borrosa a nítida de golpe (vídeo del usuario, 2026-12-05).
+        //
+        // La cápsula de vidrio del miniplayer la pone iOS (`tabViewBottomAccessory`) y sigue debajo aunque su
+        // contenido se esconda: con la tarjeta pequeña había dos vidrios superpuestos, la cápsula se veía más
+        // clara y al quitar la hoja bajaba de golpe (lo vio el usuario: «un vidrio sobre el otro»). Por eso, ya
+        // pequeña, la tarjeta deja un hueco con la forma de la cápsula y ahí solo se ve el vidrio de iOS.
+        let hole = 1 - SheetPhase.smooth(shape, 0.06, 0.2)
         let rect = RoundedRectangle(cornerRadius: max(g.cardCorner, 0.1), style: .continuous)
-        ZStack {
-            content
-                .frame(width: g.card.width, height: g.card.height)
-                .glassEffect(.clear.tint(.black.opacity(0.18)), in: rect)
-                .opacity(1 - near)
-            content
-                .frame(width: g.card.width, height: g.card.height)
-                .glassEffect(.regular, in: rect)
-                .opacity(near)
-        }
-        .opacity(shown)
-        .offset(x: g.card.minX, y: g.card.minY)
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
-        .allowsHitTesting(false)
+        content
+            .frame(width: g.card.width, height: g.card.height)
+            .glassEffect(.clear.tint(.black.opacity(0.18)), in: rect)
+            .opacity(shown)
+            .offset(x: g.card.minX, y: g.card.minY)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .mask {
+                ZStack(alignment: .topLeading) {
+                    Rectangle()
+                    if mini != .zero, hole > 0 {
+                        Capsule(style: .continuous)
+                            .frame(width: mini.width, height: mini.height)
+                            .offset(x: mini.minX, y: mini.minY)
+                            .blendMode(.destinationOut)
+                            .opacity(hole)
+                    }
+                }
+                .compositingGroup()
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+            }
+            .allowsHitTesting(false)
     }
 }
 
