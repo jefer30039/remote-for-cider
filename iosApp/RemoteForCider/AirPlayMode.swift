@@ -47,6 +47,9 @@ final class AirPlayMode {
     /// botones y lo automático los lanzan (la app salta a Atajos un momento y vuelve).
     var connectShortcut: String { didSet { UserDefaults.standard.set(connectShortcut, forKey: "airplayShortcutOn") } }
     var returnShortcut: String { didSet { UserDefaults.standard.set(returnShortcut, forKey: "airplayShortcutOff") } }
+    /// Cómo se conecta: con el selector de AirPlay del sistema (un toque, sin salir de la app) o con los atajos
+    /// (sin tocar, pero la app salta a Atajos un momento).
+    var useShortcuts: Bool { didSet { UserDefaults.standard.set(useShortcuts, forKey: "airplayUseShortcuts") } }
 
     /// El selector del sistema que hay en pantalla (lo registra `RoutePickerHost`).
     @ObservationIgnored weak var picker: AVRoutePickerView?
@@ -67,6 +70,7 @@ final class AirPlayMode {
         receiverName = d.string(forKey: "airplayReceiver") ?? "Cider"
         connectShortcut = d.string(forKey: "airplayShortcutOn") ?? ""
         returnShortcut = d.string(forKey: "airplayShortcutOff") ?? ""
+        useShortcuts = d.bool(forKey: "airplayUseShortcuts")
         terminateObserver = NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.appWillTerminate() }
         }
@@ -128,9 +132,14 @@ final class AirPlayMode {
         Task {
             defer { busy = false }
             note("conectar (\(userAsked ? "botón" : "automático")); ruta: \(describeRoute())")
-            if runShortcut(connectShortcut) {
+            if useShortcuts, runShortcut(connectShortcut) {
                 await waitRoute(wantReceiver: true, seconds: 8, label: "tras el atajo")
                 if onReceiver { return }
+            }
+            // Con el selector del sistema no se prueba la API interna (no cambia la salida y solo retrasa 7 s).
+            if !useShortcuts {
+                presentPicker()
+                return
             }
             if await pickPrivately() {
                 // AirPlay tarda en conectar (emparejar y abrir el flujo): en la primera prueba la ruta cambió 3 s
@@ -509,7 +518,7 @@ final class AirPlayMode {
         Task {
             defer { busy = false }
             note("volver al iPhone (\(reason)); ruta: \(describeRoute())")
-            if runShortcut(returnShortcut) {
+            if useShortcuts, runShortcut(returnShortcut) {
                 await waitRoute(wantReceiver: false, seconds: 8, label: "tras el atajo")
                 if !onReceiver { return }
             }
@@ -636,6 +645,10 @@ struct AirPlayModeSection: View {
                     .disabled(mode.busy || !mode.onReceiver)
                 Toggle("Connect Automatically", isOn: $mode.auto)
                 Toggle("Return to iPhone Automatically", isOn: $mode.autoReturn)
+                Picker("Connect With", selection: $mode.useShortcuts) {
+                    Text("AirPlay Menu").tag(false)
+                    Text("Shortcuts").tag(true)
+                }
                 LabeledContent("Shortcut to Connect") {
                     TextField("—", text: $mode.connectShortcut)
                         .multilineTextAlignment(.trailing)
