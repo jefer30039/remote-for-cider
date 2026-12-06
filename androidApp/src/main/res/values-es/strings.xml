@@ -64,6 +64,8 @@
     <string name="action_lyrics">Letra</string>
     <string name="action_play_next">Reproducir a continuación</string>
     <string name="action_play_last">Reproducir al final</string>
+    <string name="queue_notice_next">A continuación</string>
+    <string name="queue_notice_last">Al final de la cola</string>
     <string name="action_add_to_library">Añadir a la biblioteca</string>
     <string name="action_remove_from_library">Quitar de la biblioteca</string>
     <string name="action_favorite">Añadir a favoritos</string>

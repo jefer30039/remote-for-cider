@@ -563,8 +563,8 @@ fun QueueSwipe(remote: CiderRemote, type: String, id: String, enabled: Boolean =
     if (!enabled) { content(); return }
     val scope = rememberCoroutineScope()
     SwipeQueueActions(
-        onPlayNext = { scope.launch { runCatching { remote.api.queueAddNext(type, id) } }; OwnQueue.refreshSoon(scope, remote) },
-        onPlayLast = { scope.launch { runCatching { remote.api.queueAddLater(type, id) } }; OwnQueue.refreshSoon(scope, remote) },
+        onPlayNext = { scope.launch { runCatching { remote.api.queueAddNext(type, id) } }; cider.remote.app.ui.components.QueueNotice.show(cider.remote.app.ui.components.QueueNotice.Kind.Next); OwnQueue.refreshSoon(scope, remote) },
+        onPlayLast = { scope.launch { runCatching { remote.api.queueAddLater(type, id) } }; cider.remote.app.ui.components.QueueNotice.show(cider.remote.app.ui.components.QueueNotice.Kind.Last); OwnQueue.refreshSoon(scope, remote) },
         // Sin cola propia detrás de la canción actual solo sale la morada (ver OwnQueue).
         content = content,
     )
@@ -604,8 +604,8 @@ fun PlayMenu(
     }
     GlassMenu(expanded, onDismiss, width = 240.dp) {
         MenuRow(MenuIcons.Play, stringResource(R.string.action_play)) { run { remote.api.playCollection(type, id) } }
-        MenuRow(MenuIcons.PlayNext, stringResource(R.string.action_play_next)) { run { remote.api.queueAddNext(type, id) } }
-        MenuRow(MenuIcons.PlayLast, stringResource(R.string.action_play_last)) { run { remote.api.queueAddLater(type, id) } }
+        MenuRow(MenuIcons.PlayNext, stringResource(R.string.action_play_next)) { run { remote.api.queueAddNext(type, id) }; cider.remote.app.ui.components.QueueNotice.show(cider.remote.app.ui.components.QueueNotice.Kind.Next) }
+        MenuRow(MenuIcons.PlayLast, stringResource(R.string.action_play_last)) { run { remote.api.queueAddLater(type, id) }; cider.remote.app.ui.components.QueueNotice.show(cider.remote.app.ui.components.QueueNotice.Kind.Last) }
         if (type == "library-playlists") MenuRow(MenuIcons.Edit, stringResource(R.string.playlist_rename)) { onDismiss(); renaming = true }
         AccountRows(remote, expanded, type, id, onDismiss)
     }
@@ -1033,7 +1033,7 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
                 if (wideScreen) WideCollectionHeader(
                     remote, route, cover?.square, tracks?.getOrNull()?.size, cover, trackTraits, onArtist = toArtist, secondary = secondary,
                     onPlay = { play(false) }, onShuffle = { play(true) },
-                    onAddLater = { scope.launch { runCatching { remote.api.queueAddLater(route.kind, route.id) } } },
+                    onAddLater = { scope.launch { runCatching { remote.api.queueAddLater(route.kind, route.id) } }; cider.remote.app.ui.components.QueueNotice.show(cider.remote.app.ui.components.QueueNotice.Kind.Last) },
                 ) else
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (tall != null) {
@@ -1114,7 +1114,7 @@ fun CollectionScreen(remote: CiderRemote, route: Route.Collection, contentPaddin
                                 background = Color.White.copy(alpha = 0.1f), tint = Color.White, border = null, iconSize = 24.dp)
                             PillButton(stringResource(R.string.action_play), Icons.Filled.PlayArrow, { play(false) }, Modifier.width(160.dp),
                                 background = Color.White, content = Color.Black)
-                            LibraryHeaderButton(remote, route, route.title, cover?.catalogId) { scope.launch { runCatching { remote.api.queueAddLater(route.kind, route.id) } } }
+                            LibraryHeaderButton(remote, route, route.title, cover?.catalogId) { scope.launch { runCatching { remote.api.queueAddLater(route.kind, route.id) } }; cider.remote.app.ui.components.QueueNotice.show(cider.remote.app.ui.components.QueueNotice.Kind.Last) }
                         }
                         // Línea sobre la primera canción, de margen a margen.
                         Box(Modifier.padding(top = 18.dp).fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.14f)))

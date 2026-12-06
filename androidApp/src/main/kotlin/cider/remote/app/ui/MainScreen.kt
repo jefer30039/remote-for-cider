@@ -1032,6 +1032,18 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             }
         }
 
+        // Aviso de «a continuación» / «al final» (iOS 27): centrado sobre el miniplayer, también con la barra minimizada
+        // (entonces el miniplayer baja a la fila de la barra y el aviso con él). Leído al colocar: sin recomponer.
+        cider.remote.app.ui.components.QueueNoticeHost(
+            pageBackdrop,
+            Modifier.align(Alignment.BottomCenter).offset {
+                val p = if (wide) 0f else minimize.value.coerceIn(0f, 1f)
+                val group = if (wide) (if (showMini) WideMiniHeight else 0.dp).toPx()
+                else (TabBarHeight + (if (showMini) MiniHeight + BarGap else 0.dp)).toPx() - (TabBarHeight + BarGap).toPx() * p
+                IntOffset(0, -(barBottom.toPx() + group + cider.remote.app.ui.components.QueueNoticeGap.toPx()).roundToInt())
+            },
+        )
+
       }
       }
 

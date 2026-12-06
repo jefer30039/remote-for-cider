@@ -64,6 +64,8 @@
     <string name="action_lyrics">Lyrics</string>
     <string name="action_play_next">Play Next</string>
     <string name="action_play_last">Play Last</string>
+    <string name="queue_notice_next">Playing Next</string>
+    <string name="queue_notice_last">Playing Last</string>
     <string name="action_add_to_library">Add to Library</string>
     <string name="action_remove_from_library">Remove from Library</string>
     <string name="action_favorite">Favorite</string>
