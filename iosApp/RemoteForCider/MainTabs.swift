@@ -83,6 +83,7 @@ struct MainTabs: View {
         }
         .onChange(of: store.link) { _, link in
             if link == .online { AirPlayMode.shared.appBecameReady(foreground: false) }
+            if case .offline = link { AirPlayMode.shared.ciderLink(online: false) } else if link == .online { AirPlayMode.shared.ciderLink(online: true) }
         }
         // Novedades tras actualizar (una vez por versión; no a quien acaba de emparejar).
         .sheet(item: $whatsNew) { batch in WhatsNewSheet(items: batch.items) }

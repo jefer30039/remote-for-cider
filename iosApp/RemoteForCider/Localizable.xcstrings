@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Back to iPhone": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver al iPhone"
+          }
+        }
+      }
+    },
+    "Return to iPhone Automatically": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver al iPhone automáticamente"
+          }
+        }
+      }
+    },
     "Copy": {
       "localizations": {
         "es": {

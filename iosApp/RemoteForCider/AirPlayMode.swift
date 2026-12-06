@@ -31,6 +31,8 @@ final class AirPlayMode {
         }
     }
     var auto: Bool { didSet { UserDefaults.standard.set(auto, forKey: "airplayAuto") } }
+    /// Volver sola a la salida del iPhone al cerrar la app o si Cider deja de responder.
+    var autoReturn: Bool { didSet { UserDefaults.standard.set(autoReturn, forKey: "airplayAutoReturn") } }
     /// Texto que debe llevar el nombre del receptor (por defecto «Cider»).
     var receiverName: String { didSet { UserDefaults.standard.set(receiverName, forKey: "airplayReceiver") } }
 
@@ -46,12 +48,18 @@ final class AirPlayMode {
     @ObservationIgnored private var observer: NSObjectProtocol?
     /// Una sola apertura automática del selector por cada vez que la app pasa a primer plano.
     @ObservationIgnored private var pickerShownThisSession = false
+    @ObservationIgnored private var offlineTask: Task<Void, Never>?
+    @ObservationIgnored private var terminateObserver: NSObjectProtocol?
 
     private init() {
         let d = UserDefaults.standard
         enabled = d.bool(forKey: Self.enabledKey)
         auto = d.object(forKey: "airplayAuto") as? Bool ?? true
+        autoReturn = d.object(forKey: "airplayAutoReturn") as? Bool ?? true
         receiverName = d.string(forKey: "airplayReceiver") ?? "Cider"
+        terminateObserver = NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.appWillTerminate() }
+        }
         observer = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
             let reason = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) ?? 0
             MainActor.assumeIsolated {
@@ -144,9 +152,38 @@ final class AirPlayMode {
 
     // MARK: Elegir sin selector (API interna)
 
-    /// Busca las rutas con `MPAVRoutingController` y elige la que lleva el nombre del receptor.
+    private enum Target { case receiver, local }
+
+    /// Rutas de la última búsqueda, para elegir al instante (al cerrar la app no hay tiempo de buscar).
+    @ObservationIgnored private var cachedLocal: NSObject?
+
+    private func flag(_ object: NSObject, _ selector: String) -> Bool? {
+        let sel = NSSelectorFromString(selector)
+        guard object.responds(to: sel) else { return nil }
+        typealias BoolFn = @convention(c) (AnyObject, Selector) -> Bool
+        return unsafeBitCast(object.method(for: sel), to: BoolFn.self)(object, sel)
+    }
+
+    private func routeName(_ route: NSObject) -> String {
+        let sel = NSSelectorFromString("routeName")
+        return route.responds(to: sel) ? ((route.perform(sel)?.takeUnretainedValue() as? String) ?? "?") : "?"
+    }
+
+    private func pick(_ route: NSObject, on rc: NSObject) -> Bool {
+        let pick = NSSelectorFromString("pickRoute:")
+        guard rc.responds(to: pick) else {
+            note("interna: sin pickRoute:")
+            return false
+        }
+        typealias PickFn = @convention(c) (AnyObject, Selector, AnyObject) -> Bool
+        let ok = unsafeBitCast(rc.method(for: pick), to: PickFn.self)(rc, pick, route)
+        note("interna: pickRoute(«\(routeName(route))») = \(ok)")
+        return ok
+    }
+
+    /// Busca las rutas con `MPAVRoutingController` y elige la del receptor (por nombre) o la del propio iPhone.
     /// Devuelve si la llamada de elegir dijo que sí (hay que comprobar después la ruta real).
-    private func pickPrivately() async -> Bool {
+    private func pickPrivately(_ target: Target = .receiver) async -> Bool {
         guard let cls = NSClassFromString("MPAVRoutingController") as? NSObject.Type else {
             note("interna: no existe MPAVRoutingController")
             return false
@@ -162,7 +199,7 @@ final class AirPlayMode {
         } else {
             note("interna: sin setDiscoveryMode:")
         }
-        try? await Task.sleep(for: .milliseconds(2500))
+        try? await Task.sleep(for: .milliseconds(target == .local ? 600 : 2500))
 
         var routes: [NSObject] = []
         let fetch = NSSelectorFromString("fetchAvailableRoutesWithCompletionHandler:")
@@ -184,29 +221,76 @@ final class AirPlayMode {
             note("interna: sin lista de rutas")
         }
 
-        let nameSel = NSSelectorFromString("routeName")
-        func name(_ r: NSObject) -> String {
-            r.responds(to: nameSel) ? ((r.perform(nameSel)?.takeUnretainedValue() as? String) ?? "?") : "?"
+        func describe(_ r: NSObject) -> String {
+            var marks: [String] = []
+            if flag(r, "isPicked") == true { marks.append("elegida") }
+            if flag(r, "isDeviceRoute") == true { marks.append("propia") }
+            if flag(r, "isDeviceSpeakerRoute") == true { marks.append("altavoz") }
+            return routeName(r) + (marks.isEmpty ? "" : " [\(marks.joined(separator: ","))]")
         }
-        note("interna: \(routes.count) rutas: \(routes.map(name).joined(separator: ", "))")
+        note("interna: \(routes.count) rutas: \(routes.map(describe).joined(separator: ", "))")
 
         let want = receiverName.trimmingCharacters(in: .whitespaces)
-        guard let target = routes.first(where: { !want.isEmpty && name($0).localizedCaseInsensitiveContains(want) }) else {
-            note("interna: ninguna ruta con «\(want)»")
+        let isReceiver: (NSObject) -> Bool = { !want.isEmpty && self.routeName($0).localizedCaseInsensitiveContains(want) }
+        // La del iPhone: la que iOS marca como altavoz propio; si no lo dice, la primera que no es el receptor.
+        let local = routes.first(where: { self.flag($0, "isDeviceSpeakerRoute") == true })
+            ?? routes.first(where: { self.flag($0, "isDeviceRoute") == true && !isReceiver($0) })
+            ?? routes.first(where: { !isReceiver($0) })
+        if let local { cachedLocal = local }
+
+        let chosen = target == .receiver ? routes.first(where: isReceiver) : local
+        guard let chosen else {
+            note(target == .receiver ? "interna: ninguna ruta con «\(want)»" : "interna: no encuentro la ruta del iPhone")
             stopDiscovery(rc)
             return false
         }
-        let pick = NSSelectorFromString("pickRoute:")
-        guard rc.responds(to: pick) else {
-            note("interna: sin pickRoute:")
-            stopDiscovery(rc)
-            return false
-        }
-        typealias PickFn = @convention(c) (AnyObject, Selector, AnyObject) -> Bool
-        let ok = unsafeBitCast(rc.method(for: pick), to: PickFn.self)(rc, pick, target)
-        note("interna: pickRoute(«\(name(target))») = \(ok)")
+        let ok = pick(chosen, on: rc)
         stopDiscovery(rc)
         return ok
+    }
+
+    // MARK: Volver al iPhone
+
+    /// Botón «Volver al iPhone» y los casos automáticos (Cider desconectado un rato).
+    func disconnect(reason: String) {
+        guard !busy else { return }
+        refresh()
+        guard onReceiver else { return note("volver al iPhone (\(reason)): la salida ya no es el receptor") }
+        busy = true
+        Task {
+            defer { busy = false }
+            note("volver al iPhone (\(reason)); ruta: \(describeRoute())")
+            guard await pickPrivately(.local) else { return }
+            var waited = 0.0
+            while waited < 5 {
+                try? await Task.sleep(for: .milliseconds(500))
+                waited += 0.5
+                refresh()
+                if !onReceiver { break }
+            }
+            note("tras volver al iPhone (\(waited) s) → \(output) (\(onReceiver ? "SIGUE en el receptor" : "fuera del receptor"))")
+        }
+    }
+
+    /// La app se cierra (deslizada en el selector de apps): se elige la ruta del iPhone con lo que haya en
+    /// caché, sin esperas (iOS deja muy poco tiempo).
+    func appWillTerminate() {
+        guard enabled, autoReturn, let rc = routing, let local = cachedLocal else { return }
+        refresh()
+        guard onReceiver else { return }
+        _ = pick(local, on: rc)
+    }
+
+    /// Cider deja de responder: si sigue así 20 s, se vuelve al iPhone. `online` lo cancela.
+    func ciderLink(online: Bool) {
+        offlineTask?.cancel()
+        offlineTask = nil
+        guard enabled, autoReturn, !online else { return }
+        offlineTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled else { return }
+            self?.disconnect(reason: "Cider no responde")
+        }
     }
 
     private func stopDiscovery(_ rc: NSObject) {
@@ -284,7 +368,10 @@ struct AirPlayModeSection: View {
                     RoutePickerHost(register: false)
                         .frame(width: 30, height: 30)
                 }
+                Button("Back to iPhone") { mode.disconnect(reason: "botón") }
+                    .disabled(mode.busy || !mode.onReceiver)
                 Toggle("Connect Automatically", isOn: $mode.auto)
+                Toggle("Return to iPhone Automatically", isOn: $mode.autoReturn)
                 LabeledContent("Receiver Name") {
                     TextField("Cider", text: $mode.receiverName)
                         .multilineTextAlignment(.trailing)
