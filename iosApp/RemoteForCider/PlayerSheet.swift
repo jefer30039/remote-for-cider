@@ -41,6 +41,12 @@ final class PlayerSheet {
     /// mientras la hoja está puesta (`SystemCapsuleHider` la encontró): entonces el único vidrio es el de la
     /// tarjeta y no hace falta dejarle hueco. Si no (otra versión de iOS), la tarjeta le deja el hueco de antes.
     var capsuleHidden = false
+    /// Aspecto con el que iOS pinta ahora la cápsula del miniplayer. Las piezas pequeñas de vidrio de iOS 26/27
+    /// pasan solas a oscuro si lo que tienen detrás es oscuro (la cápsula sobre la página azul de CAPRISONGS sale
+    /// azul oscuro con texto blanco aunque el sistema esté en claro); una tarjeta grande no. La tarjeta de la hoja
+    /// y su eco del miniplayer usan este aspecto para aterrizar con el mismo color que la cápsula (grabación del
+    /// usuario del 2026-12-07: en claro la tarjeta llegaba azul clara y la cápsula la cambiaba de golpe a oscura).
+    var capsuleScheme: ColorScheme?
     /// Final del cierre: la hoja ya no se dibuja y la cápsula y el miniplayer de iOS han vuelto, pero el
     /// `fullScreenCover` aún no se ha quitado (lo hace al fotograma siguiente). Quitarlo en el mismo momento en
     /// que volvía la cápsula dejaba un fotograma con los dos vidrios uno encima del otro: un destello más claro
@@ -738,6 +744,10 @@ struct SystemCapsuleHider: UIViewRepresentable {
         override init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
+            // Solo para el registro: si iOS cambia el aspecto de la cápsula también en UIKit.
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Probe, _: UITraitCollection) in
+                sheetLog.notice("cápsula (UIKit): aspecto \(self.traitCollection.userInterfaceStyle == .dark ? "oscuro" : "claro", privacy: .public)")
+            }
         }
 
         required init?(coder: NSCoder) { fatalError() }

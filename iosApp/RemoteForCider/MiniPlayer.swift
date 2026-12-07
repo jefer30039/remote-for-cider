@@ -7,6 +7,8 @@ struct MiniPlayer: View {
     @Environment(RemoteStore.self) private var store
     @Environment(PlayerSheet.self) private var sheet
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    /// El de la cápsula, que iOS cambia según lo que haya detrás (ver `PlayerSheet.capsuleScheme`).
+    @Environment(\.colorScheme) private var scheme
     @GestureState private var pullingUp = false
     var open: () -> Void
 
@@ -25,6 +27,10 @@ struct MiniPlayer: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sheet.miniFrame = $0 }
             .onChange(of: placement == .inline, initial: true) { _, inline in sheet.miniInline = inline }
+            .onChange(of: scheme, initial: true) { _, scheme in
+                sheetLog.notice("cápsula: aspecto \(scheme == .dark ? "oscuro" : "claro", privacy: .public)")
+                sheet.capsuleScheme = scheme
+            }
             .contentShape(Rectangle())
             .onTapGesture {
                 // Sin conexión, tocarlo abre el diagnóstico (y además busca el PC en la red), como Android.

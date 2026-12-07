@@ -93,6 +93,9 @@ struct NowPlayingView: View {
             let backdropProgress = folding ? sheet.progress : sheet.shape
             let echoOut: (Double, Double) = folding ? (0.85, 1) : (0.35, 0.7)
             let systemScheme = SongPreviewCard.systemScheme()
+            // La tarjeta y el eco del miniplayer, con el aspecto que tiene ahora la cápsula de iOS (puede ser
+            // oscuro con el sistema en claro si la página de detrás es oscura).
+            let capsuleScheme = sheet.capsuleScheme ?? systemScheme
             // Donde arrastrar mueve la letra y no cierra la hoja: bajo la cabecera, hasta donde llega la letra.
             let lyricsBottom: CGFloat = hideControls ? h - 40 : h - m.progress - 34
             let lyricsArea: CGRect? = lyrics ? CGRect(x: 0, y: insets.top + 120, width: w, height: max(lyricsBottom - insets.top - 120, 0)) : nil
@@ -102,12 +105,12 @@ struct NowPlayingView: View {
                 Color.black.opacity(0.22 * min(max(sheet.shape, 0), 1) * (1 - 0.6 * min(max(sheet.drag / h, 0), 1)))
                     .allowsHitTesting(false)
 
-                // La tarjeta empieza siendo el vidrio del miniplayer, con el aspecto del sistema (la hoja
+                // La tarjeta empieza siendo el vidrio del miniplayer, con el aspecto de su cápsula (la hoja
                 // es siempre oscura, el miniplayer no).
                 Color.clear
                     .modifier(SheetCardGlass(progress: sheet.progress, shape: sheet.shape, drag: sheet.drag, mini: sheet.miniFrame, size: size,
                                              holed: !sheet.capsuleHidden))
-                    .environment(\.colorScheme, systemScheme)
+                    .environment(\.colorScheme, capsuleScheme)
 
                 // El fondo del reproductor llena la tarjeta (no va a escala con el contenido).
                 if hero == nil || fieldBase {
@@ -294,7 +297,7 @@ struct NowPlayingView: View {
                 // enseguida al cerrar), con los colores del miniplayer de verdad.
                 MiniPlayerFace(inline: sheet.miniInline, echo: true)
                     .foregroundStyle(Color.primary)
-                    .environment(\.colorScheme, systemScheme)
+                    .environment(\.colorScheme, capsuleScheme)
                     .modifier(SheetMiniEcho(progress: sheet.progress, shape: sheet.shape, drag: sheet.drag, mini: sheet.miniFrame, size: size,
                                             from: echoOut.0, to: echoOut.1))
             }
