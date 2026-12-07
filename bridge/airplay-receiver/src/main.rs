@@ -4,6 +4,8 @@
 //! receiver, iOS sends its volume buttons and lock-screen slider here, and they become Cider's volume.
 //! The audio itself is discarded.
 //!
+//! The receiver is only announced (offered in the iPhone's AirPlay menu) while Cider is running.
+//!
 //! It also hangs up the AirPlay connection, which sends the iPhone's audio back to its own speaker:
 //! - when the iPhone that is connected no longer has the app connected to the bridge (port 10768) while
 //!   Cider plays (after 4 s), or while Cider is paused (after 10 min: iOS suspends the app when nothing
@@ -471,6 +473,44 @@ fn volume_loop(state: State, dir: PathBuf, rx: mpsc::Receiver<f32>) {
 }
 
 // ---------------------------------------------------------------------------------------------------
+// Announcement
+
+/// Announces the receiver over mDNS (Avahi) while Cider is running and withdraws it once Cider has been
+/// closed for 10 s. Withdrawing it doesn't touch the connections (the watcher hangs those up), so an
+/// iPhone that is connected keeps its volume buttons working.
+async fn advertise_loop(state: State, name: String, records: Vec<String>) {
+    let mut advertisement: Option<openairplay2::avahi::Advertisement> = None;
+    let mut down_since: Option<Instant> = None;
+    let mut next_try = Instant::now();
+    loop {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let up = state.lock().unwrap().cider_up;
+        if up {
+            down_since = None;
+            if advertisement.is_none() && Instant::now() >= next_try {
+                match openairplay2::avahi::publish(&name, "_airplay._tcp", AIRPLAY_PORT, &records).await {
+                    Ok(a) => {
+                        info!("Cider is running: announcing the AirPlay receiver \"{name}\".");
+                        advertisement = Some(a);
+                    }
+                    Err(e) => {
+                        warn!("Could not announce the receiver ({e}); is avahi-daemon running? Trying again in 10 s.");
+                        next_try = Instant::now() + Duration::from_secs(10);
+                    }
+                }
+            }
+        } else if advertisement.is_some() {
+            let since = *down_since.get_or_insert_with(Instant::now);
+            if since.elapsed() >= GRACE_CIDER_CLOSED {
+                advertisement = None;
+                down_since = None;
+                info!("Cider is closed: the AirPlay receiver is no longer announced.");
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
 // Control port (7012): GET /status, POST /hang-up
 
 async fn control_server(state: State, name: String) {
@@ -609,12 +649,16 @@ async fn main() -> std::io::Result<()> {
         .collect();
     let state: State = Arc::new(Mutex::new(Shared { token, known, ..Default::default() }));
 
+    // The receiver is only announced while Cider is running (`advertise_loop`), so the iPhone doesn't
+    // offer an output that would hang up 10 s later.
     let receiver = Receiver::builder()
         .name(name.clone())
         .port(AIRPLAY_PORT)
         .mac(mac)
         .identity_path(dir.join("identity"))
+        .advertise(false)
         .build()?;
+    let records = receiver.txt_records();
     info!("AirPlay receiver \"{name}\" on port {AIRPLAY_PORT} (control on {CONTROL_PORT}, device id {}).", format_mac(&mac));
 
     let (volume_tx, volume_rx) = mpsc::channel::<f32>();
@@ -630,6 +674,7 @@ async fn main() -> std::io::Result<()> {
         let (state, dir) = (state.clone(), dir.clone());
         std::thread::spawn(move || volume_loop(state, dir, volume_rx));
     }
+    tokio::spawn(advertise_loop(state.clone(), name.clone(), records));
     tokio::spawn(control_server(state.clone(), name));
 
     let (events, mut rx) = tokio::sync::mpsc::unbounded_channel();
