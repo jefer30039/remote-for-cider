@@ -54,6 +54,8 @@ struct Shared {
     cider_up: bool,
     /// Whether Cider is showing the permission dialog right now.
     pairing: bool,
+    /// When the last AirPlay audio stream started (iOS sends its stored volume then; see `volume_loop`).
+    stream_started: Option<Instant>,
 }
 
 type State = Arc<Mutex<Shared>>;
@@ -281,6 +283,11 @@ fn pairing_loop(state: State, dir: PathBuf) {
 
 /// Remote addresses of the established TCP connections to a local port.
 fn established(port: u16) -> Vec<IpAddr> {
+    connections(port).into_iter().map(|(ip, _)| ip).collect()
+}
+
+/// Remote address and port of the established TCP connections to a local port.
+fn connections(port: u16) -> Vec<(IpAddr, u16)> {
     let mut out = Vec::new();
     for file in ["/proc/net/tcp", "/proc/net/tcp6"] {
         let Ok(text) = std::fs::read_to_string(file) else { continue };
@@ -289,7 +296,7 @@ fn established(port: u16) -> Vec<IpAddr> {
             if f.len() < 4 || f[3] != "01" {
                 continue;
             }
-            let (Some((_, local_port)), Some((remote, _))) = (parse_proc_addr(f[1]), parse_proc_addr(f[2])) else {
+            let (Some((_, local_port)), Some(remote)) = (parse_proc_addr(f[1]), parse_proc_addr(f[2])) else {
                 continue;
             };
             if local_port == port {
@@ -438,12 +445,31 @@ fn to_cider(db: f32) -> f64 {
     }
 }
 
+/// How long after a sender connects (or starts a stream) its volume is ignored.
+const SETTLE: Duration = Duration::from_secs(2);
+
 fn volume_loop(state: State, dir: PathBuf, rx: mpsc::Receiver<f32>) {
     let mut last_ignored = Instant::now() - Duration::from_secs(60);
+    // When each AirPlay connection was first seen.
+    let mut first_seen: HashMap<(IpAddr, u16), Instant> = HashMap::new();
     while let Ok(mut db) = rx.recv() {
         // Only the latest value matters: holding a button sends many.
         while let Ok(next) = rx.try_recv() {
             db = next;
+        }
+        // On connecting (and again when a stream starts) iOS sends the volume it stored for this receiver,
+        // not a button press: applying it made Cider jump to that volume (the user preferred it ignored).
+        let now = Instant::now();
+        let current = connections(AIRPLAY_PORT);
+        first_seen.retain(|c, _| current.contains(c));
+        for c in &current {
+            first_seen.entry(*c).or_insert(now);
+        }
+        let newest = first_seen.values().max().copied();
+        let stream = state.lock().unwrap().stream_started;
+        if newest.is_none_or(|t| t.elapsed() < SETTLE) || stream.is_some_and(|t| t.elapsed() < SETTLE) {
+            debug!("Ignored the volume iOS sends when it connects ({db:.2} dB).");
+            continue;
         }
         let macs = sender_macs(&neighbors());
         let (token, allowed) = {
@@ -685,7 +711,10 @@ async fn main() -> std::io::Result<()> {
                     debug!("AirPlay volume {db:.2} dB");
                     let _ = volume_tx.send(db);
                 }
-                Event::SessionStarted { peer, .. } => info!("AirPlay audio from {}", canonical(peer)),
+                Event::SessionStarted { peer, .. } => {
+                    state.lock().unwrap().stream_started = Some(Instant::now());
+                    info!("AirPlay audio from {}", canonical(peer));
+                }
                 Event::SessionEnded => debug!("AirPlay audio stopped"),
                 other => debug!("{other:?}"),
             }
