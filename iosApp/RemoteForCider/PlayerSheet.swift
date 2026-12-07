@@ -37,6 +37,10 @@ final class PlayerSheet {
     /// Antes se escondía al pedir la hoja y, mientras el sistema la ponía (un par de fotogramas), la
     /// miniatura se veía en negro.
     var coversMini: Bool
+    /// La cápsula de vidrio que iOS dibuja bajo el miniplayer (`tabViewBottomAccessory`) se puede esconder
+    /// mientras la hoja está puesta (`SystemCapsuleHider` la encontró): entonces el único vidrio es el de la
+    /// tarjeta y no hace falta dejarle hueco. Si no (otra versión de iOS), la tarjeta le deja el hueco de antes.
+    var capsuleHidden = false
     /// Abierta del todo y quieta: tapa la página, así que los vídeos de debajo se pausan. Deja de
     /// estarlo en cuanto se empieza a bajar con el dedo o a cerrar.
     private(set) var settled: Bool
@@ -415,6 +419,8 @@ struct SheetCardGlass: ViewModifier, Animatable {
     var drag: Double
     let mini: CGRect
     let size: CGSize
+    /// Dejar hueco a la cápsula de iOS (solo si no se pudo esconder).
+    var holed = true
 
     var animatableData: SheetMotionData {
         get { AnimatablePair(AnimatablePair(progress, shape), drag) }
@@ -436,7 +442,11 @@ struct SheetCardGlass: ViewModifier, Animatable {
         // contenido se esconda: con la tarjeta pequeña había dos vidrios superpuestos, la cápsula se veía más
         // clara y al quitar la hoja bajaba de golpe (lo vio el usuario: «un vidrio sobre el otro»). Por eso, ya
         // pequeña, la tarjeta deja un hueco con la forma de la cápsula y ahí solo se ve el vidrio de iOS.
-        let hole = 1 - SheetPhase.smooth(shape, 0.06, 0.2)
+        //
+        // Desde el 2026-12-06 la cápsula de iOS se esconde mientras la hoja está puesta (`holed` falso): con el
+        // hueco, durante el rebote la tarjeta se pasaba por debajo del hueco y quedaba más alta que la cápsula,
+        // y se veían los dos vidrios a la vez con colores distintos (lo vio el usuario en su iPhone).
+        let hole = holed ? 1 - SheetPhase.smooth(shape, 0.06, 0.2) : 0
         let rect = RoundedRectangle(cornerRadius: max(g.cardCorner, 0.1), style: .continuous)
         content
             .frame(width: g.card.width, height: g.card.height)
@@ -689,5 +699,84 @@ final class FrameTicker: NSObject {
         // Se calcula para cuando el fotograma salga a pantalla, no para cuando se prepara.
         let t = max(link.targetTimestamp - start, 0)
         if step?(t) ?? true { stop() }
+    }
+}
+
+/// Esconde la cápsula de vidrio que iOS pone bajo el miniplayer (`tabViewBottomAccessory`) mientras la hoja la
+/// sustituye: va en el fondo del miniplayer, sube por las vistas de UIKit hasta el contenedor del accesorio y
+/// lo deja con alfa 0 (el contenido del miniplayer ya está escondido entonces). Se repone en el mismo momento
+/// en que se quita la hoja. `found` dice si lo encontró.
+struct SystemCapsuleHider: UIViewRepresentable {
+    var hidden: Bool
+    var found: (Bool) -> Void
+
+    func makeUIView(context _: Context) -> Probe { Probe() }
+
+    func updateUIView(_ view: Probe, context _: Context) {
+        view.found = found
+        view.apply(hidden)
+    }
+
+    final class Probe: UIView {
+        var found: ((Bool) -> Void)?
+        private weak var target: UIView?
+        private var hidden = false
+        private var logged = false
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+        }
+
+        required init?(coder: NSCoder) { fatalError() }
+
+        func apply(_ hide: Bool) {
+            hidden = hide
+            if target == nil, window != nil { target = locate() }
+            target?.alpha = hide ? 0 : 1
+        }
+
+        /// Se busca al aparecer el miniplayer (no al abrir la hoja): así la tarjeta sabe desde su primer
+        /// fotograma si debe dejar hueco a la cápsula.
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            if target == nil { target = locate() }
+            if hidden { target?.alpha = 0 }
+            let ok = target != nil
+            DispatchQueue.main.async { [found] in found?(ok) }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            // UIKit puede reponer el alfa al recolocar la barra: se vuelve a aplicar.
+            if hidden, let target, target.alpha != 0 { target.alpha = 0 }
+        }
+
+        /// El contenedor del accesorio: el antecesor más alto con «Accessory» en el nombre de su clase, sin
+        /// pasar de la barra de pestañas. Si no hay, la primera vista de vidrio o efecto por encima.
+        private func locate() -> UIView? {
+            var chain: [String] = []
+            var accessory: UIView?
+            var glass: UIView?
+            var v = superview
+            while let cur = v, !(cur is UIWindow) {
+                let name = NSStringFromClass(type(of: cur))
+                chain.append(name)
+                if name.range(of: "accessory", options: .caseInsensitive) != nil {
+                    accessory = cur
+                } else if name.contains("UITabBar") || name.contains("TabBarController") {
+                    break
+                }
+                if glass == nil, cur is UIVisualEffectView || name.contains("Glass") { glass = cur }
+                v = cur.superview
+            }
+            let pick = accessory ?? glass
+            if !logged {
+                logged = true
+                sheetLog.notice("cápsula de iOS: \(pick.map { NSStringFromClass(type(of: $0)) } ?? "no encontrada", privacy: .public) · \(chain.joined(separator: " > "), privacy: .public)")
+            }
+            return pick
+        }
     }
 }

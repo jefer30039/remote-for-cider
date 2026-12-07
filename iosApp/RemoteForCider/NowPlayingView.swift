@@ -100,7 +100,8 @@ struct NowPlayingView: View {
                 // La tarjeta empieza siendo el vidrio del miniplayer, con el aspecto del sistema (la hoja
                 // es siempre oscura, el miniplayer no).
                 Color.clear
-                    .modifier(SheetCardGlass(progress: sheet.progress, shape: sheet.shape, drag: sheet.drag, mini: sheet.miniFrame, size: size))
+                    .modifier(SheetCardGlass(progress: sheet.progress, shape: sheet.shape, drag: sheet.drag, mini: sheet.miniFrame, size: size,
+                                             holed: !sheet.capsuleHidden))
                     .environment(\.colorScheme, systemScheme)
 
                 // El fondo del reproductor llena la tarjeta (no va a escala con el contenido).

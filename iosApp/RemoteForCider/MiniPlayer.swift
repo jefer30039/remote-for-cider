@@ -17,6 +17,10 @@ struct MiniPlayer: View {
         MiniPlayerFace(inline: placement == .inline, onArt: { sheet.miniArt = $0 })
             // Con la hoja puesta, lo dibuja ella encima de su tarjeta (sale de aquí y aquí vuelve).
             .opacity(sheet.coversMini ? 0 : 1)
+            // Y la cápsula de vidrio de iOS también: mientras tanto el único vidrio es el de la tarjeta de la hoja.
+            .background(SystemCapsuleHider(hidden: sheet.coversMini) { ok in
+                if sheet.capsuleHidden != ok { sheet.capsuleHidden = ok }
+            })
             // La cápsula entera: de ese rectángulo sale la tarjeta de la hoja.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sheet.miniFrame = $0 }
