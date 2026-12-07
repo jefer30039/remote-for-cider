@@ -51,12 +51,12 @@
         }
       }
     },
-    "So the volume buttons reach Cider": {
+    "So the volume reaches Cider": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para que los botones de volumen lleguen a Cider"
+            "value": "Para que el volumen llegue a Cider"
           }
         }
       }

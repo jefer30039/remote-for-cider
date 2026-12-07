@@ -35,7 +35,7 @@ struct AirPlayPromptLayer: View {
                     AirPlayHint(
                         symbol: "arrow.clockwise",
                         title: "Restart the iPhone",
-                        subtitle: "So the volume buttons reach Cider",
+                        subtitle: "So the volume reaches Cider",
                         identifier: "airplayRestartHint"
                     ) { hideRestart() }
                         .offset(y: min(drag, 0))
