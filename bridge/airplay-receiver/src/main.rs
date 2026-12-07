@@ -462,7 +462,7 @@ fn volume_loop(state: State, dir: PathBuf, rx: mpsc::Receiver<f32>) {
         let v = to_cider(db);
         let body = format!("{{\"volume\":{v:.3}}}");
         match http("PATCH", "/api/v2/audio/volume", Some(&token), Some(&body), Duration::from_secs(3)) {
-            Ok((200, _)) => debug!("Volume {db:.2} dB → Cider {v:.3}"),
+            Ok((200, _)) => info!("Volume {db:.2} dB → Cider {v:.3}"),
             Ok((status, body)) if token_rejected(status, &body) => forget_token(&state, &dir),
             Ok((status, _)) => warn!("Cider answered {status} to a volume change."),
             Err(e) => warn!("Volume change failed: {e}"),
@@ -637,6 +637,7 @@ async fn main() -> std::io::Result<()> {
         while let Some(event) = rx.recv().await {
             match event {
                 Event::Volume { db } => {
+                    debug!("AirPlay volume {db:.2} dB");
                     let _ = volume_tx.send(db);
                 }
                 Event::SessionStarted { peer, .. } => info!("AirPlay audio from {}", canonical(peer)),
