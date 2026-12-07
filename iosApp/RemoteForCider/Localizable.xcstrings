@@ -1,42 +1,52 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Opening and closing the player now looks just like Apple Music.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir y cerrar el reproductor ahora se ve igual que en Apple Music."
+          }
+        }
+      }
+    },
+    "If the volume buttons need a restart to work, the app tells you.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si los botones de volumen necesitan que reinicies el iPhone para funcionar, la app te avisa."
+          }
+        }
+      }
+    },
+    "Change Cider's volume with the iPhone volume buttons. Linux only for now; turn it on in the player's computer menu.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia el volumen de Cider con los botones de volumen del iPhone. Por ahora solo con Linux; actívalo en el menú de la computadora del reproductor."
+          }
+        }
+      }
+    },
+    "Restart Reminder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aviso para reiniciar"
+          }
+        }
+      }
+    },
     "Smoother Player": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Reproductor más fluido"
-          }
-        }
-      }
-    },
-    "The player now opens and closes like in Apple Music: it stays full size inside the card, the glass is frosted and the bounce is softer.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El reproductor se abre y se cierra como en Apple Music: va a tamaño real dentro de la tarjeta, el vidrio es esmerilado y el rebote, más suave."
-          }
-        }
-      }
-    },
-    "Restart Notice in AirPlay Mode": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aviso de reiniciar en el modo AirPlay"
-          }
-        }
-      }
-    },
-    "After installing the app or a SideStore renewal, AirPlay mode tells you to restart the iPhone, which the volume buttons need to reach Cider.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Después de instalar la app o de una renovación de SideStore, el modo AirPlay te avisa de que reinicies el iPhone, que es lo que necesitan los botones de volumen para llegar a Cider."
           }
         }
       }
@@ -217,16 +227,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aún no se encuentra el receptor en tu computadora."
-          }
-        }
-      }
-    },
-    "With the Linux bridge, pick the “Cider” AirPlay receiver and the iPhone volume buttons and the lock screen slider change Cider's volume. Turn it on in the player's computer menu.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Con el puente de Linux, elige el receptor AirPlay «Cider» y los botones de volumen del iPhone y la barra de la pantalla de bloqueo cambian el volumen de Cider. Actívalo en el menú de la computadora del reproductor."
           }
         }
       }
