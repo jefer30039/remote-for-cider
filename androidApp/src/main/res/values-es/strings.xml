@@ -328,6 +328,12 @@
     <string name="trouble_do_api">Si ya está abierto, activa su API (WebSockets) en los ajustes de conectividad de Cider.</string>
     <string name="trouble_do_search">Vuelve a buscar.</string>
     <string name="pairing_unreachable_at">Cider no respondió en %1$s</string>
+    <string name="news_169_player_title">Reproducción desde el miniplayer</string>
+    <string name="news_169_player_body">La reproducción ahora crece desde el miniplayer y vuelve a él con un rebote, como en Apple Music en el iPhone.</string>
+    <string name="news_169_notice_title">Confirmación de la cola</string>
+    <string name="news_169_notice_body">Al elegir A continuación o Al final, un pequeño aviso sobre el miniplayer lo confirma.</string>
+    <string name="news_169_search_title">Buscar siempre a mano</string>
+    <string name="news_169_search_body">Cuando la barra de pestañas se encoge al desplazarte, queda un botón de búsqueda junto al miniplayer.</string>
     <string name="news_168_hold_title">Vista previa de la canción</string>
     <string name="news_168_hold_body">Mantén pulsada una canción para ver una tarjeta con su carátula, artista y álbum sobre el menú, como en Apple Music en el iPhone.</string>
     <string name="news_168_swipe_title">Desliza para la cola</string>

@@ -326,6 +326,12 @@
     <string name="trouble_do_api">If it\'s open, turn on its API (WebSockets) in Cider\'s connectivity settings.</string>
     <string name="trouble_do_search">Search again.</string>
     <string name="pairing_unreachable_at">Couldn\'t reach Cider at %1$s</string>
+    <string name="news_169_player_title">Player from the Mini Player</string>
+    <string name="news_169_player_body">The player now grows out of the mini player and shrinks back into it with a bounce, like Apple Music on iPhone.</string>
+    <string name="news_169_notice_title">Queue Confirmation</string>
+    <string name="news_169_notice_body">When you choose Play Next or Play Last, a small notice above the mini player confirms it.</string>
+    <string name="news_169_search_title">Search Always at Hand</string>
+    <string name="news_169_search_body">When the tab bar shrinks while you scroll, a search button stays next to the mini player.</string>
     <string name="news_168_hold_title">Song Preview</string>
     <string name="news_168_hold_body">Touch and hold a song to see a card with its artwork, artist and album above the menu, like Apple Music on iPhone.</string>
     <string name="news_168_swipe_title">Swipe to Queue</string>
