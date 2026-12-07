@@ -41,6 +41,11 @@ final class PlayerSheet {
     /// mientras la hoja está puesta (`SystemCapsuleHider` la encontró): entonces el único vidrio es el de la
     /// tarjeta y no hace falta dejarle hueco. Si no (otra versión de iOS), la tarjeta le deja el hueco de antes.
     var capsuleHidden = false
+    /// Final del cierre: la hoja ya no se dibuja y la cápsula y el miniplayer de iOS han vuelto, pero el
+    /// `fullScreenCover` aún no se ha quitado (lo hace al fotograma siguiente). Quitarlo en el mismo momento en
+    /// que volvía la cápsula dejaba un fotograma con los dos vidrios uno encima del otro: un destello más claro
+    /// al acabar el rebote (grabación del usuario del 2026-12-07, fotograma 135: +14 de brillo).
+    private(set) var handedOff = false
     /// Abierta del todo y quieta: tapa la página, así que los vídeos de debajo se pausan. Deja de
     /// estarlo en cuanto se empieza a bajar con el dedo o a cerrar.
     private(set) var settled: Bool
@@ -84,6 +89,7 @@ final class PlayerSheet {
             shape = 0
             opening = false
             pulling = true
+            handedOff = false
             withoutAnimation { presented = true }
         }
         guard pulling else { return }
@@ -119,6 +125,7 @@ final class PlayerSheet {
         progress = 0
         shape = 0
         opening = true
+        handedOff = false
         withoutAnimation { presented = true }
     }
 
@@ -176,11 +183,16 @@ final class PlayerSheet {
             }
             if finished {
                 sheetLog.notice("cerrar: fin")
-                self.closing = false
-                self.collapsing = false
+                // Relevo en dos pasos: primero la hoja deja de dibujarse y vuelven la cápsula y el miniplayer
+                // (mismo fotograma), y al siguiente se quita el `fullScreenCover`.
                 self.withoutAnimation {
+                    self.handedOff = true
                     self.coversMini = false
-                    self.presented = false
+                }
+                DispatchQueue.main.async {
+                    self.closing = false
+                    self.collapsing = false
+                    self.withoutAnimation { self.presented = false }
                 }
             }
             return finished

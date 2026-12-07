@@ -309,6 +309,8 @@ struct NowPlayingView: View {
             .simultaneousGesture(closeDrag(height: h, blocked: lyricsArea), including: mode == .queue ? .subviews : .all)
             .offset(x: -insets.leading, y: -insets.top)
         }
+        // Al acabar de cerrar, un fotograma sin dibujarse antes de quitarla (relevo con la cápsula de iOS).
+        .opacity(sheet.handedOff ? 0 : 1)
         // Modo AirPlay: el aviso de una sola vez y la tarjeta que lo explica, encima de todo y sin escalar.
         .overlay { AirPlayPromptLayer() }
         .onAppear { sheet.appeared() }
