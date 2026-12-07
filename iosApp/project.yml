@@ -64,6 +64,10 @@ targets:
         # Silencio en bucle mientras hay conexión: mantiene vivo el socket y da el reproductor
         # de la pantalla de bloqueo (no va a la App Store).
         UIBackgroundModes: [audio]
+        # Modo AirPlay: el audio de la app es «de reproducción larga» desde que iOS la registra (con
+        # `.longFormAudio` en la sesión es lo que lo lleva a AirPlay 2). Sin esto, tras instalar la app las
+        # teclas de volumen no llegaban al receptor del puente hasta reiniciar el iPhone (2026-12-06).
+        AVInitialRouteSharingPolicy: LongFormAudio
         # Cider y el puente hablan HTTP plano en la red local.
         # Solo `NSAllowsArbitraryLoads`: con `NSAllowsLocalNetworking` al lado iOS lo ignora y un nombre
         # con dominio (`mipc.lan`, MagicDNS) quedaba bloqueado. No va a la App Store.

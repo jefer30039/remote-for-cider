@@ -174,6 +174,7 @@ private struct AirPlayIntroCard: View {
                 point("airplay.audio", "The bridge adds an AirPlay speaker called “Cider” that plays nothing. Pick it as the iPhone's output with the AirPlay button next to the computer.")
                 point("arrow.uturn.backward", "When you close the app, or leave Cider paused for 10 minutes, the sound goes back to the iPhone on its own.")
                 point("desktopcomputer", "Needs the new bridge for Linux, installed with --with-airplay. Not yet on Windows or macOS.")
+                point("arrow.clockwise", "If the volume buttons don't reach Cider the first time, restart the iPhone once.")
             }
             .padding(.top, 22)
             .padding(.horizontal, 24)

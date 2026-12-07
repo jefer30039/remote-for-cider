@@ -358,7 +358,7 @@ struct AirPlayModeSection: View {
                 }
             }
         } footer: {
-            Text("With the iPhone's audio output on the “Cider” AirPlay receiver, the volume buttons and the lock screen slider change Cider's volume. Needs the Linux bridge installed with --with-airplay. If you close the app, or leave Cider paused for 10 minutes, the sound goes back to the iPhone.")
+            Text("With the iPhone's audio output on the “Cider” AirPlay receiver, the volume buttons and the lock screen slider change Cider's volume. Needs the Linux bridge installed with --with-airplay. If you close the app, or leave Cider paused for 10 minutes, the sound goes back to the iPhone. If the volume buttons don't reach Cider the first time, restart the iPhone once.")
         }
         .task(id: mode.enabled) {
             if mode.enabled { await mode.checkReceiver() }
