@@ -13,6 +13,10 @@ enum WhatsNew {
 
     /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
     static let entries: [(version: String, items: [Item])] = [
+        ("0.6.0-beta.1", [
+            Item(symbol: "airplay.audio", title: "AirPlay Mode (Experimental)",
+                 text: "With the Linux bridge, pick the “Cider” AirPlay receiver and the iPhone volume buttons and the lock screen slider change Cider's volume. Turn it on in the player's computer menu."),
+        ]),
         ("0.5.3-beta.1", [
             Item(symbol: "arrow.up.left.and.arrow.down.right", title: "Player Grows from the Mini Player",
                  text: "Open the player and the whole mini player grows into it, like in Apple Music, with the artwork flying from its thumbnail."),

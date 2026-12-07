@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "With the Linux bridge, pick the “Cider” AirPlay receiver and the iPhone volume buttons and the lock screen slider change Cider's volume. Turn it on in the player's computer menu.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con el puente de Linux, elige el receptor AirPlay «Cider» y los botones de volumen del iPhone y la barra de la pantalla de bloqueo cambian el volumen de Cider. Actívalo en el menú de la computadora del reproductor."
+          }
+        }
+      }
+    },
     "Receiver": {
       "localizations": {
         "es": {
