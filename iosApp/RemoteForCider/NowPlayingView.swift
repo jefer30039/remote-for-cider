@@ -85,7 +85,12 @@ struct NowPlayingView: View {
             // casi hasta el miniplayer y el usuario lo veía «más teñido» que en Apple. Al abrir, Apple deja ver el
             // vidrio esmerilado casi hasta el final (a p = 0,95 aún se ve la página desenfocada detrás, vídeo del
             // usuario del 2026-12-06): el fondo entra despacio de 0,45 a 1.
-            let backdropIn: (Double, Double) = folding ? (0.05, 0.35) : (0.45, 1)
+            //
+            // Al cerrar va con la posición (borde de arriba), no con el tamaño: el tamaño llega tarde a propósito y
+            // la tarjeta aterrizaba aún con el color del reproductor, que pasaba al vidrio ya en el miniplayer
+            // (marrón → gris → azul durante el rebote; grabación del usuario del 2026-12-07 con CAPRISONGS detrás).
+            let backdropIn: (Double, Double) = folding ? (0.1, 0.5) : (0.45, 1)
+            let backdropProgress = folding ? sheet.progress : sheet.shape
             let echoOut: (Double, Double) = folding ? (0.85, 1) : (0.35, 0.7)
             let systemScheme = SongPreviewCard.systemScheme()
             // Donde arrastrar mueve la letra y no cierra la hoja: bajo la cabecera, hasta donde llega la letra.
@@ -107,7 +112,7 @@ struct NowPlayingView: View {
                 // El fondo del reproductor llena la tarjeta (no va a escala con el contenido).
                 if hero == nil || fieldBase {
                     ColorField(artwork: track?.artwork)
-                        .modifier(SheetPiece(progress: sheet.shape, from: backdropIn.0, to: backdropIn.1))
+                        .modifier(SheetPiece(progress: backdropProgress, from: backdropIn.0, to: backdropIn.1))
                         .modifier(SheetBackdrop(progress: sheet.progress, shape: sheet.shape, drag: sheet.drag,
                                                 mini: sheet.miniFrame, size: size))
                         .allowsHitTesting(false)
