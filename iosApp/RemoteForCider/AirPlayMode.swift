@@ -45,6 +45,10 @@ final class AirPlayMode {
     var returnShortcut: String { didSet { UserDefaults.standard.set(returnShortcut, forKey: "airplayShortcutOff") } }
     /// Cómo se conecta: con el selector de AirPlay del sistema (por defecto, el que prefiere el usuario) o con los atajos.
     var useShortcuts: Bool { didSet { UserDefaults.standard.set(useShortcuts, forKey: "airplayUseShortcuts") } }
+    /// Ya salió el aviso que invita a probar el modo (sale una sola vez, en la hoja de reproducción).
+    var promptSeen: Bool { didSet { UserDefaults.standard.set(promptSeen, forKey: "airplayPromptSeen") } }
+    /// La tarjeta que explica el modo está abierta (`AirPlayPromptLayer`).
+    var introOpen = false
 
     /// Lo que contesta el receptor del puente (`GET :7012/status`).
     struct ReceiverStatus: Decodable, Equatable {
@@ -83,6 +87,7 @@ final class AirPlayMode {
         connectShortcut = d.string(forKey: "airplayShortcutOn") ?? ""
         returnShortcut = d.string(forKey: "airplayShortcutOff") ?? ""
         useShortcuts = d.bool(forKey: "airplayUseShortcuts")
+        promptSeen = d.bool(forKey: "airplayPromptSeen")
         observer = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
             let reason = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) ?? 0
             MainActor.assumeIsolated {

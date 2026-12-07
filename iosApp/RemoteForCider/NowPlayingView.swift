@@ -302,6 +302,8 @@ struct NowPlayingView: View {
             .simultaneousGesture(closeDrag(height: h, blocked: lyricsArea), including: mode == .queue ? .subviews : .all)
             .offset(x: -insets.leading, y: -insets.top)
         }
+        // Modo AirPlay: el aviso de una sola vez y la tarjeta que lo explica, encima de todo y sin escalar.
+        .overlay { AirPlayPromptLayer() }
         .onAppear { sheet.appeared() }
         .onChange(of: closeDragging) { _, on in
             if !on, sheet.drag != 0 { sheet.settle() }
@@ -430,13 +432,18 @@ struct NowPlayingView: View {
             }
             .offset(x: -spacing)
             .accessibilityIdentifier("lyricsButton")
-            ComputerButton(label: AnyView(
-                Image(systemName: "laptopcomputer")
-                    .font(.system(size: 20))
-                    .vibrant(Vibrancy.icon)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            ))
+            if AirPlayMode.shared.enabled {
+                // Modo AirPlay: computadora | AirPlay en una cápsula (como la de SharePlay de Apple Music).
+                ComputerAirPlayCapsule(act: { act($0) })
+            } else {
+                ComputerButton(label: AnyView(
+                    Image(systemName: "laptopcomputer")
+                        .font(.system(size: 20))
+                        .vibrant(Vibrancy.icon)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                ))
+            }
             SheetIcon("list.bullet", label: "Up Next", active: mode == .queue) {
                 act { setMode(mode == .queue ? .artwork : .queue) }
             }

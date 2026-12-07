@@ -1,6 +1,136 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Volume Buttons for Cider": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Botones de volumen para Cider"
+          }
+        }
+      }
+    },
+    "Try AirPlay Mode (Experimental)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba el modo AirPlay (experimental)"
+          }
+        }
+      }
+    },
+    "AirPlay Mode": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modo AirPlay"
+          }
+        }
+      }
+    },
+    "Experimental": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimental"
+          }
+        }
+      }
+    },
+    "Use the iPhone volume buttons and the lock screen slider to change Cider's volume.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa los botones de volumen del iPhone y la barra de la pantalla de bloqueo para cambiar el volumen de Cider."
+          }
+        }
+      }
+    },
+    "The bridge adds an AirPlay speaker called “Cider” that plays nothing. Pick it as the iPhone's output with the AirPlay button next to the computer.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El puente añade un altavoz AirPlay llamado «Cider» que no reproduce nada. Elígelo como salida del iPhone con el botón de AirPlay junto a la computadora."
+          }
+        }
+      }
+    },
+    "When you close the app, or leave Cider paused for 10 minutes, the sound goes back to the iPhone on its own.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si cierras la app, o dejas Cider en pausa 10 minutos, el sonido vuelve solo al iPhone."
+          }
+        }
+      }
+    },
+    "Needs the new bridge for Linux, installed with --with-airplay. Not yet on Windows or macOS.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Necesita el puente nuevo para Linux, instalado con --with-airplay. Aún no está para Windows ni macOS."
+          }
+        }
+      }
+    },
+    "Turn On": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activar"
+          }
+        }
+      }
+    },
+    "Looking for the receiver…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando el receptor…"
+          }
+        }
+      }
+    },
+    "Your computer has the receiver.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu computadora tiene el receptor."
+          }
+        }
+      }
+    },
+    "Receiver found: approve it in Cider on your computer.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receptor encontrado: apruébalo en Cider, en tu computadora."
+          }
+        }
+      }
+    },
+    "Receiver not found on your computer yet.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no se encuentra el receptor en tu computadora."
+          }
+        }
+      }
+    },
     "With the Linux bridge, pick the “Cider” AirPlay receiver and the iPhone volume buttons and the lock screen slider change Cider's volume. Turn it on in the player's computer menu.": {
       "localizations": {
         "es": {
