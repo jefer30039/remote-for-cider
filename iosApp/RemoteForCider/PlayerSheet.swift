@@ -558,25 +558,24 @@ struct ArtFly: ViewModifier, Animatable {
         }
     }
 
+    /// Destino de la carátula, avance del vuelo y radio de sus esquinas al llegar.
+    private func goal(_ g: SheetLayout) -> (target: CGRect, a: CGFloat, edge: CGFloat) {
+        let side = max(to.width * pause, 1)
+        if hero {
+            return (CGRect(x: g.origin.x + (to.midX - side / 2) * g.scale,
+                           y: g.origin.y + (to.midY - side / 2) * g.scale,
+                           width: side * g.scale, height: side * g.scale),
+                    flight(shape), max(g.cardCorner, corner * g.scale))
+        }
+        let box = g.content
+        let midX = centered ? box.midX + (to.midX - size.width / 2) : box.minX + to.midX
+        return (CGRect(x: midX - side / 2, y: box.minY + to.midY - side / 2, width: side, height: side),
+                artFromThumbnail ? CGFloat(min(max(shape, 0), 1)) : 1, corner)
+    }
+
     func body(content: Content) -> some View {
         let g = SheetLayout(progress: progress, shape: shape, drag: drag, mini: mini, size: size, hero: hero)
-        let side = max(to.width * pause, 1)
-        let target: CGRect
-        let a: CGFloat
-        let edge: CGFloat
-        if hero {
-            target = CGRect(x: g.origin.x + (to.midX - side / 2) * g.scale,
-                            y: g.origin.y + (to.midY - side / 2) * g.scale,
-                            width: side * g.scale, height: side * g.scale)
-            a = flight(shape)
-            edge = max(g.cardCorner, corner * g.scale)
-        } else {
-            let box = g.content
-            let midX = centered ? box.midX + (to.midX - size.width / 2) : box.minX + to.midX
-            target = CGRect(x: midX - side / 2, y: box.minY + to.midY - side / 2, width: side, height: side)
-            a = artFromThumbnail ? CGFloat(min(max(shape, 0), 1)) : 1
-            edge = corner
-        }
+        let (target, a, edge) = goal(g)
         // Lo que la tarjeta se pasa del miniplayer al rebotar: la miniatura baja con ella.
         let below = max(g.card.minY - (mini == .zero ? g.card.minY : mini.minY), 0)
         let start = from == .zero ? target : from.offsetBy(dx: 0, dy: below)
