@@ -77,6 +77,17 @@ final class LockScreenPlayer {
                 if raw == AVAudioSession.InterruptionType.ended.rawValue, self?.wantsSound == true { self?.startSilence() }
             }
         })
+        // Modo AirPlay encendido o apagado: la política de la sesión (`.longFormAudio`) solo se aplica al poner el
+        // silencio. Sin volver a ponerlo, al activar el modo el silencio seguía por la ruta de antes y, aunque el
+        // iPhone se conectaba al receptor, las teclas movían el volumen del iPhone (lo vio el usuario tras borrar
+        // los datos de la app, 2026-12-06).
+        observers.append(center.addObserver(forName: AirPlayMode.changedNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.wantsSound || self.silence?.isPlaying == true else { return }
+                self.silence?.stop()
+                self.startSilence()
+            }
+        })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.silence = nil

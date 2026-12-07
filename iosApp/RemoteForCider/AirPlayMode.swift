@@ -28,9 +28,13 @@ final class AirPlayMode {
     /// Puertos del receptor del puente: AirPlay en 7010 y su API (estado y colgar) en 7012.
     private static let controlPort = 7012
 
+    /// Se avisa al encender o apagar el modo (`LockScreenPlayer` vuelve a poner el silencio con la otra política).
+    nonisolated static let changedNotification = Notification.Name("AirPlayModeChanged")
+
     var enabled: Bool {
         didSet {
             UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
+            if enabled != oldValue { NotificationCenter.default.post(name: Self.changedNotification, object: nil) }
             note(enabled ? "modo activado" : "modo desactivado")
             if enabled {
                 refresh()
