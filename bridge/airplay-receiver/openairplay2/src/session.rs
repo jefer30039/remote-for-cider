@@ -79,6 +79,8 @@ pub struct Session {
     /// that it is released only once this session has fully torn down — see
     /// [`Drop`] and [`crate::takeover`].
     active_guard: Option<ActiveGuard>,
+    /// Remote for Cider patch: the pairing secret, for the event channel's keys ([`crate::remote`]).
+    shared_secret: Option<[u8; 64]>,
 }
 
 impl Session {
@@ -106,7 +108,13 @@ impl Session {
             flush_until_seq: Arc::new(AtomicU64::new(0)),
             track: TrackAnchor::default(),
             active_guard: None,
+            shared_secret: None,
         }
+    }
+
+    /// Remote for Cider patch: keep the pairing secret (set right after `pair-setup`).
+    pub fn set_shared_secret(&mut self, secret: [u8; 64]) {
+        self.shared_secret = Some(secret);
     }
 
     /// Take ownership of the active-session slot (the caller claimed it at
@@ -150,7 +158,7 @@ impl Session {
         let event_port = listener.local_addr()?.port();
         debug!("SETUP phase 1: event port {event_port}");
         self.tasks
-            .push(tokio::spawn(event_channel(listener, self.peer_ip)));
+            .push(tokio::spawn(event_channel(listener, self.peer_ip, self.shared_secret)));
 
         let self_ip = self.local_ip.to_string();
         let mut peer_info = Dictionary::new();
@@ -547,11 +555,17 @@ async fn accept_from(
 
 /// Accept the sender's event channel and drain it (we don't emit events for
 /// basic playback). Keeps the AirPlay session healthy.
-async fn event_channel(listener: TcpListener, expected: IpAddr) {
+async fn event_channel(listener: TcpListener, expected: IpAddr, shared_secret: Option<[u8; 64]>) {
     let Some((mut stream, peer)) = accept_from(&listener, expected, "event channel").await else {
         return;
     };
     debug!("event channel connected from {peer}");
+    // Remote for Cider patch: with the pairing secret, the channel is also used to tell the sender the
+    // receiver's volume ([`crate::remote`]).
+    if let Some(secret) = shared_secret {
+        crate::remote::serve(stream, secret).await;
+        return;
+    }
     let mut buf = [0u8; 4096];
     use tokio::io::AsyncReadExt;
     while let Ok(n) = stream.read(&mut buf).await {

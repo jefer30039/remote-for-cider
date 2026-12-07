@@ -56,6 +56,10 @@ struct Shared {
     pairing: bool,
     /// When the last AirPlay audio stream started (iOS sends its stored volume then; see `volume_loop`).
     stream_started: Option<Instant>,
+    /// Last volume set on Cider from the iPhone's buttons, and when (so `sync_loop` doesn't send it back).
+    last_patched: Option<(f64, Instant)>,
+    /// Last volume sent to the iPhone, and when (the iPhone answers with it rounded to its step: ignored).
+    last_notified: Option<(f64, Instant)>,
 }
 
 type State = Arc<Mutex<Shared>>;
@@ -488,12 +492,76 @@ fn volume_loop(state: State, dir: PathBuf, rx: mpsc::Receiver<f32>) {
             continue;
         };
         let v = to_cider(db);
+        // The iPhone answering a volume we just sent it (`sync_loop`), rounded to its 1/16 step.
+        let echo = state.lock().unwrap().last_notified.is_some_and(|(n, t)| t.elapsed() < SETTLE && (n - v).abs() <= 0.07);
+        if echo {
+            debug!("Ignored the iPhone's echo of Cider's volume ({db:.2} dB).");
+            continue;
+        }
         let body = format!("{{\"volume\":{v:.3}}}");
         match http("PATCH", "/api/v2/audio/volume", Some(&token), Some(&body), Duration::from_secs(3)) {
-            Ok((200, _)) => info!("Volume {db:.2} dB → Cider {v:.3}"),
+            Ok((200, _)) => {
+                state.lock().unwrap().last_patched = Some((v, Instant::now()));
+                info!("Volume {db:.2} dB → Cider {v:.3}");
+            }
             Ok((status, body)) if token_rejected(status, &body) => forget_token(&state, &dir),
             Ok((status, _)) => warn!("Cider answered {status} to a volume change."),
             Err(e) => warn!("Volume change failed: {e}"),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Cider → iPhone volume
+
+/// Cider's volume (0…1).
+fn cider_volume(state: &State, dir: &Path) -> Option<f64> {
+    let token = state.lock().unwrap().token.clone()?;
+    match http("GET", "/api/v2/audio/volume", Some(&token), None, Duration::from_secs(3)) {
+        Ok((200, body)) => {
+            let start = body.find("\"volume\":")? + 9;
+            let rest = &body[start..];
+            let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == 'e' || c == 'E')).unwrap_or(rest.len());
+            rest[..end].parse().ok()
+        }
+        Ok((status, body)) if token_rejected(status, &body) => {
+            forget_token(state, dir);
+            None
+        }
+        _ => None,
+    }
+}
+
+/// Keeps the iPhone's AirPlay volume slider on Cider's volume: when an iPhone opens its event channel it gets
+/// Cider's volume, and then every change made on Cider (in Cider, from the app, from another device) is sent
+/// to it. Changes that came from the iPhone's own buttons are not sent back.
+fn sync_loop(state: State, dir: PathBuf) {
+    let mut seen_generation = openairplay2::remote::generation();
+    let mut last: Option<f64> = None;
+    loop {
+        std::thread::sleep(Duration::from_millis(500));
+        if !openairplay2::remote::connected() {
+            last = None;
+            continue;
+        }
+        let Some(v) = cider_volume(&state, &dir) else { continue };
+        let generation = openairplay2::remote::generation();
+        let fresh = generation != seen_generation;
+        let changed = last.is_none_or(|l| (l - v).abs() > 0.004);
+        last = Some(v);
+        if !fresh && !changed {
+            continue;
+        }
+        seen_generation = generation;
+        if !fresh {
+            let ours = state.lock().unwrap().last_patched.is_some_and(|(p, t)| t.elapsed() < Duration::from_secs(3) && (p - v).abs() <= 0.004);
+            if ours {
+                continue;
+            }
+        }
+        if openairplay2::remote::send_volume(v) {
+            state.lock().unwrap().last_notified = Some((v, Instant::now()));
+            info!("Cider volume {v:.3} → iPhone{}", if fresh { " (on connecting)" } else { "" });
         }
     }
 }
@@ -699,6 +767,10 @@ async fn main() -> std::io::Result<()> {
     {
         let (state, dir) = (state.clone(), dir.clone());
         std::thread::spawn(move || volume_loop(state, dir, volume_rx));
+    }
+    {
+        let (state, dir) = (state.clone(), dir.clone());
+        std::thread::spawn(move || sync_loop(state, dir));
     }
     tokio::spawn(advertise_loop(state.clone(), name.clone(), records));
     tokio::spawn(control_server(state.clone(), name));

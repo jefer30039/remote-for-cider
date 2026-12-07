@@ -184,6 +184,7 @@ async fn handle_connection(
             if let Some(secret) = secret {
                 let (enc, dec) = control_channel(&secret);
                 conn.enable_encryption(enc, dec);
+                session.set_shared_secret(secret);
             }
             continue;
         }

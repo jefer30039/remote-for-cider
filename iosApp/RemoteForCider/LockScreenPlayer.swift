@@ -85,6 +85,10 @@ final class LockScreenPlayer {
             MainActor.assumeIsolated {
                 guard let self, self.wantsSound || self.silence?.isPlaying == true else { return }
                 self.silence?.stop()
+                // La política de la sesión no cambia con la sesión activa: se desactiva antes (la cola es en
+                // serie, así que esto va antes de la activación de `startSilence`). Con solo volver a poner el
+                // silencio, tras borrar los datos de la app las teclas seguían sin llegar al receptor.
+                Self.audioQueue.async { try? AVAudioSession.sharedInstance().setActive(false) }
                 self.startSilence()
             }
         })

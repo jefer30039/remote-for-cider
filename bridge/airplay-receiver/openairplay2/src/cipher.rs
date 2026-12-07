@@ -53,6 +53,28 @@ pub fn control_channel(shared_secret: &[u8]) -> (Encryptor, Decryptor) {
     )
 }
 
+const EVENTS_SALT: &[u8] = b"Events-Salt";
+const EVENTS_WRITE_INFO: &[u8] = b"Events-Write-Encryption-Key";
+const EVENTS_READ_INFO: &[u8] = b"Events-Read-Encryption-Key";
+
+/// Remote for Cider patch: the receiver's halves of the event channel. Unlike the control channel, the
+/// receiver *encrypts* with the `Events-Write` key and *decrypts* with `Events-Read` (shairport-sync's
+/// `pair_homekit.c`, channel 4: "events is opposite, probably because it is a reverse connection").
+pub fn event_channel(shared_secret: &[u8]) -> (Encryptor, Decryptor) {
+    let encrypt_key = derive_key(shared_secret, EVENTS_SALT, EVENTS_WRITE_INFO);
+    let decrypt_key = derive_key(shared_secret, EVENTS_SALT, EVENTS_READ_INFO);
+    (
+        Encryptor {
+            cipher: ChaCha20Poly1305::new(Key::from_slice(&encrypt_key)),
+            counter: 0,
+        },
+        Decryptor {
+            cipher: ChaCha20Poly1305::new(Key::from_slice(&decrypt_key)),
+            counter: 0,
+        },
+    )
+}
+
 /// The outbound (encrypting) half of the control channel.
 pub struct Encryptor {
     cipher: ChaCha20Poly1305,

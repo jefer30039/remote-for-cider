@@ -51,6 +51,8 @@ mod mac;
 mod pairing;
 mod player;
 mod receiver;
+/// Remote for Cider patch: receiver → sender volume over the event channel.
+pub mod remote;
 mod session;
 mod sink;
 mod takeover;
