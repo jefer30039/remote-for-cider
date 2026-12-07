@@ -13,6 +13,12 @@ enum WhatsNew {
 
     /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
     static let entries: [(version: String, items: [Item])] = [
+        ("0.6.1-beta.1", [
+            Item(symbol: "arrow.up.left.and.arrow.down.right", title: "Smoother Player",
+                 text: "The player now opens and closes like in Apple Music: it stays full size inside the card, the glass is frosted and the bounce is softer."),
+            Item(symbol: "arrow.clockwise", title: "Restart Notice in AirPlay Mode",
+                 text: "After installing the app or a SideStore renewal, AirPlay mode tells you to restart the iPhone, which the volume buttons need to reach Cider."),
+        ]),
         ("0.6.0-beta.1", [
             Item(symbol: "airplay.audio", title: "AirPlay Mode (Experimental)",
                  text: "With the Linux bridge, pick the “Cider” AirPlay receiver and the iPhone volume buttons and the lock screen slider change Cider's volume. Turn it on in the player's computer menu."),

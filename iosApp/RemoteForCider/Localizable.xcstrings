@@ -1,6 +1,46 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Smoother Player": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproductor más fluido"
+          }
+        }
+      }
+    },
+    "The player now opens and closes like in Apple Music: it stays full size inside the card, the glass is frosted and the bounce is softer.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El reproductor se abre y se cierra como en Apple Music: va a tamaño real dentro de la tarjeta, el vidrio es esmerilado y el rebote, más suave."
+          }
+        }
+      }
+    },
+    "Restart Notice in AirPlay Mode": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aviso de reiniciar en el modo AirPlay"
+          }
+        }
+      }
+    },
+    "After installing the app or a SideStore renewal, AirPlay mode tells you to restart the iPhone, which the volume buttons need to reach Cider.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de instalar la app o de una renovación de SideStore, el modo AirPlay te avisa de que reinicies el iPhone, que es lo que necesitan los botones de volumen para llegar a Cider."
+          }
+        }
+      }
+    },
     "Restart the iPhone": {
       "localizations": {
         "es": {
