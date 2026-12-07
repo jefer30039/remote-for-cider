@@ -720,7 +720,7 @@ struct SystemCapsuleHider: UIViewRepresentable {
     final class Probe: UIView {
         var found: ((Bool) -> Void)?
         private weak var target: UIView?
-        private var hidden = false
+        private var wantsHidden = false
         private var logged = false
 
         override init(frame: CGRect) {
@@ -731,7 +731,7 @@ struct SystemCapsuleHider: UIViewRepresentable {
         required init?(coder: NSCoder) { fatalError() }
 
         func apply(_ hide: Bool) {
-            hidden = hide
+            wantsHidden = hide
             if target == nil, window != nil { target = locate() }
             target?.alpha = hide ? 0 : 1
         }
@@ -742,7 +742,7 @@ struct SystemCapsuleHider: UIViewRepresentable {
             super.didMoveToWindow()
             guard window != nil else { return }
             if target == nil { target = locate() }
-            if hidden { target?.alpha = 0 }
+            if wantsHidden { target?.alpha = 0 }
             let ok = target != nil
             DispatchQueue.main.async { [found] in found?(ok) }
         }
@@ -750,7 +750,7 @@ struct SystemCapsuleHider: UIViewRepresentable {
         override func layoutSubviews() {
             super.layoutSubviews()
             // UIKit puede reponer el alfa al recolocar la barra: se vuelve a aplicar.
-            if hidden, let target, target.alpha != 0 { target.alpha = 0 }
+            if wantsHidden, let target, target.alpha != 0 { target.alpha = 0 }
         }
 
         /// El contenedor del accesorio: el antecesor más alto con «Accessory» en el nombre de su clase, sin
