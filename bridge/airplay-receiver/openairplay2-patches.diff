@@ -1,7 +1,48 @@
-diff -ru upstream/src/lib.rs patched/src/lib.rs
+diff -ruN upstream/src/cipher.rs patched/src/cipher.rs
+--- upstream/src/cipher.rs	2026-12-06 19:11:05.090124703 -0600
++++ patched/src/cipher.rs	2026-12-06 21:47:28.123731298 -0600
+@@ -53,6 +53,28 @@
+     )
+ }
+ 
++const EVENTS_SALT: &[u8] = b"Events-Salt";
++const EVENTS_WRITE_INFO: &[u8] = b"Events-Write-Encryption-Key";
++const EVENTS_READ_INFO: &[u8] = b"Events-Read-Encryption-Key";
++
++/// Remote for Cider patch: the receiver's halves of the event channel. Unlike the control channel, the
++/// receiver *encrypts* with the `Events-Write` key and *decrypts* with `Events-Read` (shairport-sync's
++/// `pair_homekit.c`, channel 4: "events is opposite, probably because it is a reverse connection").
++pub fn event_channel(shared_secret: &[u8]) -> (Encryptor, Decryptor) {
++    let encrypt_key = derive_key(shared_secret, EVENTS_SALT, EVENTS_WRITE_INFO);
++    let decrypt_key = derive_key(shared_secret, EVENTS_SALT, EVENTS_READ_INFO);
++    (
++        Encryptor {
++            cipher: ChaCha20Poly1305::new(Key::from_slice(&encrypt_key)),
++            counter: 0,
++        },
++        Decryptor {
++            cipher: ChaCha20Poly1305::new(Key::from_slice(&decrypt_key)),
++            counter: 0,
++        },
++    )
++}
++
+ /// The outbound (encrypting) half of the control channel.
+ pub struct Encryptor {
+     cipher: ChaCha20Poly1305,
+diff -ruN upstream/src/lib.rs patched/src/lib.rs
 --- upstream/src/lib.rs	2026-12-06 19:11:05.090124703 -0600
-+++ patched/src/lib.rs	2026-12-06 19:12:38.324348006 -0600
-@@ -78,6 +78,7 @@
++++ patched/src/lib.rs	2026-12-06 21:47:28.123868996 -0600
+@@ -51,6 +51,8 @@
+ mod pairing;
+ mod player;
+ mod receiver;
++/// Remote for Cider patch: receiver → sender volume over the event channel.
++pub mod remote;
+ mod session;
+ mod sink;
+ mod takeover;
+@@ -78,6 +80,7 @@
  pub use info::txt_records;
  pub use receiver::{Receiver, ReceiverBuilder};
  pub use sink::{AudioSink, SinkFactory};
@@ -9,7 +50,7 @@ diff -ru upstream/src/lib.rs patched/src/lib.rs
  
  /// Receiver-wide configuration, resolved by [`ReceiverBuilder::build`].
  #[derive(Debug, Clone)]
-diff -ru upstream/src/receiver.rs patched/src/receiver.rs
+diff -ruN upstream/src/receiver.rs patched/src/receiver.rs
 --- upstream/src/receiver.rs	2026-12-06 19:11:05.090597970 -0600
 +++ patched/src/receiver.rs	2026-12-06 19:12:51.158944674 -0600
 @@ -17,7 +17,8 @@
@@ -22,10 +63,157 @@ diff -ru upstream/src/receiver.rs patched/src/receiver.rs
  const DEFAULT_SOURCE_VERSION: &str = "366.0";
  /// shairport-sync's known-good AirPlay 2 features (`0x0001_8340_405C_4A00`):
  /// transient pairing (bit 48) plus AirPlay 2 audio — with the metadata bits
-diff -ru upstream/src/session.rs patched/src/session.rs
+diff -ruN upstream/src/remote.rs patched/src/remote.rs
+--- upstream/src/remote.rs	1969-12-31 18:00:00.000000000 -0600
++++ patched/src/remote.rs	2026-12-06 21:47:28.108191867 -0600
+@@ -0,0 +1,107 @@
++//! Remote for Cider patch: the receiver → sender direction of the AirPlay 2 event channel, to tell the
++//! sender (iPhone) that the volume changed on the receiver's side, so its AirPlay volume slider follows.
++//!
++//! The message is the one shairport-sync 5.6 sends (`remote/remote.c`, `ap2_event_send_unit_volume_notification`):
++//! `POST /command RTSP/1.0` with a binary plist `{type: "sendMediaRemoteCommand", value: "dvlc",
++//! volume: <0…1>, params: {volume: <0…1>}}`, encrypted with the event-channel keys (see
++//! [`crate::cipher::event_channel`]). The sender answers with an RTSP status line, which is only logged.
++
++use std::sync::atomic::{AtomicU64, Ordering};
++use std::sync::Mutex;
++
++use log::{debug, warn};
++use plist::{Dictionary, Value};
++use tokio::io::{AsyncReadExt, AsyncWriteExt};
++use tokio::net::TcpStream;
++use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
++
++use crate::cipher::event_channel;
++
++/// The event channel of the latest sender, as `(id, outbox)`.
++static CHANNEL: Mutex<Option<(u64, UnboundedSender<Vec<u8>>)>> = Mutex::new(None);
++/// Bumped each time a sender's event channel comes up (the host pushes its volume then).
++static GENERATION: AtomicU64 = AtomicU64::new(0);
++
++/// Increases each time a sender opens its event channel; the host can compare it to notice a new one.
++pub fn generation() -> u64 {
++    GENERATION.load(Ordering::SeqCst)
++}
++
++/// Whether a sender's event channel is open now.
++pub fn connected() -> bool {
++    CHANNEL.lock().unwrap().is_some()
++}
++
++/// Tell the connected sender the receiver's volume (0 = silent, 1 = full; AirPlay dB = 30 · volume − 30).
++/// Returns whether there was a sender to tell.
++pub fn send_volume(volume: f64) -> bool {
++    let volume = volume.clamp(0.0, 1.0);
++    let mut params = Dictionary::new();
++    params.insert("volume".into(), Value::Real(volume));
++    let mut command = Dictionary::new();
++    command.insert("type".into(), Value::String("sendMediaRemoteCommand".into()));
++    command.insert("value".into(), Value::String("dvlc".into()));
++    command.insert("volume".into(), Value::Real(volume));
++    command.insert("params".into(), Value::Dictionary(params));
++    let mut body = Vec::new();
++    if let Err(e) = Value::Dictionary(command).to_writer_binary(&mut body) {
++        warn!("volume command plist: {e}");
++        return false;
++    }
++    let mut message = format!(
++        "POST /command RTSP/1.0\r\nContent-Length: {}\r\nContent-Type: application/x-apple-binary-plist\r\n\r\n",
++        body.len()
++    )
++    .into_bytes();
++    message.extend_from_slice(&body);
++    match CHANNEL.lock().unwrap().as_ref() {
++        Some((_, outbox)) => outbox.send(message).is_ok(),
++        None => false,
++    }
++}
++
++/// Serve an accepted event channel: send what [`send_volume`] queues, read (and log) the sender's answers.
++pub(crate) async fn serve(mut stream: TcpStream, shared_secret: [u8; 64]) {
++    let (mut encryptor, mut decryptor) = event_channel(&shared_secret);
++    let (outbox, mut queue) = unbounded_channel::<Vec<u8>>();
++    let id = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
++    *CHANNEL.lock().unwrap() = Some((id, outbox));
++    let mut pending: Vec<u8> = Vec::new();
++    let mut buf = [0u8; 4096];
++    loop {
++        tokio::select! {
++            message = queue.recv() => {
++                let Some(message) = message else { break };
++                if let Err(e) = stream.write_all(&encryptor.encrypt(&message)).await {
++                    debug!("event channel: write failed: {e}");
++                    break;
++                }
++            }
++            read = stream.read(&mut buf) => {
++                match read {
++                    Ok(0) | Err(_) => break,
++                    Ok(n) => {
++                        pending.extend_from_slice(&buf[..n]);
++                        match decryptor.decrypt_available(&pending) {
++                            Some((plain, used)) => {
++                                pending.drain(..used);
++                                if !plain.is_empty() {
++                                    let text = String::from_utf8_lossy(&plain);
++                                    debug!("event channel: {}", text.lines().next().unwrap_or(""));
++                                }
++                            }
++                            None => {
++                                debug!("event channel: could not decrypt the sender's answer");
++                                pending.clear();
++                            }
++                        }
++                    }
++                }
++            }
++        }
++    }
++    let mut channel = CHANNEL.lock().unwrap();
++    if channel.as_ref().is_some_and(|(current, _)| *current == id) {
++        *channel = None;
++    }
++}
+diff -ruN upstream/src/server.rs patched/src/server.rs
+--- upstream/src/server.rs	2026-12-06 19:11:05.090597970 -0600
++++ patched/src/server.rs	2026-12-06 21:47:28.124340580 -0600
+@@ -184,6 +184,7 @@
+             if let Some(secret) = secret {
+                 let (enc, dec) = control_channel(&secret);
+                 conn.enable_encryption(enc, dec);
++                session.set_shared_secret(secret);
+             }
+             continue;
+         }
+diff -ruN upstream/src/session.rs patched/src/session.rs
 --- upstream/src/session.rs	2026-12-06 19:11:05.090597970 -0600
-+++ patched/src/session.rs	2026-12-06 19:12:51.159180016 -0600
-@@ -146,7 +146,7 @@
++++ patched/src/session.rs	2026-12-06 21:47:28.124206999 -0600
+@@ -79,6 +79,8 @@
+     /// that it is released only once this session has fully torn down — see
+     /// [`Drop`] and [`crate::takeover`].
+     active_guard: Option<ActiveGuard>,
++    /// Remote for Cider patch: the pairing secret, for the event channel's keys ([`crate::remote`]).
++    shared_secret: Option<[u8; 64]>,
+ }
+ 
+ impl Session {
+@@ -106,9 +108,15 @@
+             flush_until_seq: Arc::new(AtomicU64::new(0)),
+             track: TrackAnchor::default(),
+             active_guard: None,
++            shared_secret: None,
+         }
+     }
+ 
++    /// Remote for Cider patch: keep the pairing secret (set right after `pair-setup`).
++    pub fn set_shared_secret(&mut self, secret: [u8; 64]) {
++        self.shared_secret = Some(secret);
++    }
++
+     /// Take ownership of the active-session slot (the caller claimed it at
+     /// `SETUP`). Kept until this session is dropped, which is what tells a
+     /// sender taking over that the audio device is free.
+@@ -146,11 +154,11 @@
              .unwrap_or("(none)");
          debug!("SETUP phase 1: timingProtocol={timing}");
  
@@ -34,7 +222,12 @@ diff -ru upstream/src/session.rs patched/src/session.rs
          let event_port = listener.local_addr()?.port();
          debug!("SETUP phase 1: event port {event_port}");
          self.tasks
-@@ -194,7 +194,7 @@
+-            .push(tokio::spawn(event_channel(listener, self.peer_ip)));
++            .push(tokio::spawn(event_channel(listener, self.peer_ip, self.shared_secret)));
+ 
+         let self_ip = self.local_ip.to_string();
+         let mut peer_info = Dictionary::new();
+@@ -194,7 +202,7 @@
              self.stream_key.as_ref().map_or(0, Vec::len)
          );
  
@@ -43,7 +236,7 @@ diff -ru upstream/src/session.rs patched/src/session.rs
          let control_port = control.local_addr()?.port();
          self.tasks
              .push(tokio::spawn(audio_channel(control, "control")));
-@@ -204,7 +204,7 @@
+@@ -204,7 +212,7 @@
          let data_port = if stream_type == Some(TYPE_BUFFERED) {
              self.start_buffered_audio().await?
          } else {
@@ -52,7 +245,7 @@ diff -ru upstream/src/session.rs patched/src/session.rs
              let port = data.local_addr()?.port();
              self.tasks.push(tokio::spawn(audio_channel(data, "audio")));
              port
-@@ -243,7 +243,7 @@
+@@ -243,7 +251,7 @@
      /// Bind the buffered-audio TCP data channel and start the
      /// receive → decrypt → decode → play pipeline. Returns the bound port.
      async fn start_buffered_audio(&mut self) -> io::Result<u16> {
@@ -61,7 +254,26 @@ diff -ru upstream/src/session.rs patched/src/session.rs
          let port = listener.local_addr()?.port();
  
          let decryptor = self.stream_key.as_deref().and_then(AudioDecryptor::new);
-@@ -1242,3 +1242,14 @@
+@@ -547,11 +555,17 @@
+ 
+ /// Accept the sender's event channel and drain it (we don't emit events for
+ /// basic playback). Keeps the AirPlay session healthy.
+-async fn event_channel(listener: TcpListener, expected: IpAddr) {
++async fn event_channel(listener: TcpListener, expected: IpAddr, shared_secret: Option<[u8; 64]>) {
+     let Some((mut stream, peer)) = accept_from(&listener, expected, "event channel").await else {
+         return;
+     };
+     debug!("event channel connected from {peer}");
++    // Remote for Cider patch: with the pairing secret, the channel is also used to tell the sender the
++    // receiver's volume ([`crate::remote`]).
++    if let Some(secret) = shared_secret {
++        crate::remote::serve(stream, secret).await;
++        return;
++    }
+     let mut buf = [0u8; 4096];
+     use tokio::io::AsyncReadExt;
+     while let Ok(n) = stream.read(&mut buf).await {
+@@ -1242,3 +1256,14 @@
          assert_eq!(parse_rate_anchor(&empty), None);
      }
  }
@@ -76,7 +288,7 @@ diff -ru upstream/src/session.rs patched/src/session.rs
 +        _ => SocketAddr::new(ip, 0),
 +    }
 +}
-diff -ru upstream/src/takeover.rs patched/src/takeover.rs
+diff -ruN upstream/src/takeover.rs patched/src/takeover.rs
 --- upstream/src/takeover.rs	2026-12-06 19:11:05.090597970 -0600
 +++ patched/src/takeover.rs	2026-12-06 19:12:51.158814139 -0600
 @@ -57,6 +57,22 @@

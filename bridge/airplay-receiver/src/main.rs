@@ -13,9 +13,10 @@
 //! - when Cider has been closed for 10 s;
 //! - when the app asks for it (`POST /hang-up` on port 7012, only from the iPhone that is connected).
 //!
-//! Never restart this receiver while an iPhone is connected to it: iOS then stops sending the volume
-//! buttons until the iPhone restarts. Hanging up the connection does not have that problem. The
-//! installer checks `--busy` before replacing it.
+//! Never kill this receiver while an iPhone is connected to it: iOS then stops sending the volume
+//! buttons until the iPhone restarts. Hanging up the connection does not have that problem, so on
+//! SIGTERM (systemd stopping it, the computer shutting down) it hangs up first. The installer still
+//! checks `--busy` before replacing it.
 //!
 //! Volume changes are only applied for devices that have used the bridge (their MAC address was seen on
 //! port 10768), so anyone else on the network who picks this AirPlay output can't change Cider's volume.
@@ -567,6 +568,30 @@ fn sync_loop(state: State, dir: PathBuf) {
 }
 
 // ---------------------------------------------------------------------------------------------------
+// Stopping
+
+/// When systemd stops the receiver (the computer shuts down or restarts, or the service is stopped), the
+/// iPhone is hung up first, so it goes back to its speaker cleanly instead of seeing the receiver vanish:
+/// a receiver that disappears with an iPhone connected leaves its volume buttons dead until it restarts.
+async fn stop_gracefully() {
+    use tokio::signal::unix::{signal, SignalKind};
+    let (Ok(mut term), Ok(mut int)) = (signal(SignalKind::terminate()), signal(SignalKind::interrupt())) else {
+        warn!("Could not watch for the stop signal.");
+        return;
+    };
+    tokio::select! {
+        _ = term.recv() => {}
+        _ = int.recv() => {}
+    }
+    if !established(AIRPLAY_PORT).is_empty() && hang_up("the receiver is stopping") {
+        // Time for the connection to close before the process goes away.
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+    }
+    info!("Stopped.");
+    std::process::exit(0);
+}
+
+// ---------------------------------------------------------------------------------------------------
 // Announcement
 
 /// Announces the receiver over mDNS (Avahi) while Cider is running and withdraws it once Cider has been
@@ -772,6 +797,7 @@ async fn main() -> std::io::Result<()> {
         let (state, dir) = (state.clone(), dir.clone());
         std::thread::spawn(move || sync_loop(state, dir));
     }
+    tokio::spawn(stop_gracefully());
     tokio::spawn(advertise_loop(state.clone(), name.clone(), records));
     tokio::spawn(control_server(state.clone(), name));
 

@@ -9,7 +9,7 @@ publish = false
 [dependencies]
 # Patched copy of st3fan/openairplay2 at 7cf2cce (MIT); the changes are in openairplay2-patches.diff.
 openairplay2 = { path = "openairplay2" }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util", "signal"] }
 log = "0.4"
 env_logger = "0.11"
 
