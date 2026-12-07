@@ -28,6 +28,50 @@ final class AirPlayMode {
     /// Puertos del receptor del puente: AirPlay en 7010 y su API (estado y colgar) en 7012.
     private static let controlPort = 7012
 
+    // MARK: Teclas que no llegan tras instalar o renovar
+
+    /// **Fallo de iOS sin arreglo** (probado en iOS 27.2.1): si la app se instala —o SideStore la renueva, que vuelve
+    /// a firmarla e instalarla (comprobado el 2026-12-07 con «Refresh»)— después del último encendido del iPhone, las
+    /// teclas de volumen no llegan al receptor hasta reiniciarlo; la barra del bloqueo sí. Por eso el aviso solo sale
+    /// en ese caso: instalación (o renovación) posterior al arranque.
+    nonisolated static let installDate: Date? = {
+        var dates: [Date] = []
+        // La firma que deja SideStore dentro de la app: su fecha es la de la última instalación o renovación.
+        if let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+           let data = try? Data(contentsOf: url),
+           let start = data.range(of: Data("<?xml".utf8)),
+           let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
+           let plist = try? PropertyListSerialization.propertyList(from: data[start.lowerBound..<end.upperBound], format: nil) as? [String: Any],
+           let created = plist["CreationDate"] as? Date {
+            dates.append(created)
+        }
+        // La carpeta de la app se crea de nuevo en cada instalación.
+        if let created = try? Bundle.main.bundleURL.resourceValues(forKeys: [.creationDateKey]).creationDate {
+            dates.append(created)
+        }
+        return dates.max()
+    }()
+
+    nonisolated static let bootDate: Date? = {
+        var tv = timeval()
+        var size = MemoryLayout<timeval>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
+        guard sysctl(&mib, 2, &tv, &size, nil, 0) == 0, tv.tv_sec > 0 else { return nil }
+        return Date(timeIntervalSince1970: TimeInterval(tv.tv_sec) + TimeInterval(tv.tv_usec) / 1_000_000)
+    }()
+
+    /// Verdadero si la app se instaló o renovó después del último encendido: las teclas no llegarán a Cider hasta
+    /// reiniciar. En el simulador nunca (salvo `-demoAirPlayRestart YES`, para las capturas).
+    nonisolated static let needsRestart: Bool = {
+        if UserDefaults.standard.bool(forKey: "demoAirPlayRestart") { return true }
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        guard let installed = installDate, let booted = bootDate else { return false }
+        return installed > booted
+        #endif
+    }()
+
     /// Se avisa al encender o apagar el modo (`LockScreenPlayer` vuelve a poner el silencio con la otra política).
     nonisolated static let changedNotification = Notification.Name("AirPlayModeChanged")
 
@@ -101,6 +145,11 @@ final class AirPlayMode {
             }
         }
         refresh()
+        let f = DateFormatter()
+        f.dateFormat = "dd/MM HH:mm"
+        let installed = Self.installDate.map { f.string(from: $0) } ?? "?"
+        let booted = Self.bootDate.map { f.string(from: $0) } ?? "?"
+        note("instalada \(installed), encendido \(booted)\(Self.needsRestart ? " → hace falta reiniciar" : "")")
     }
 
     private func note(_ text: String) {
@@ -339,6 +388,14 @@ struct AirPlayModeSection: View {
                 }
                 Button("Back to iPhone") { mode.disconnect() }
                     .disabled(mode.busy || !mode.onReceiver)
+                if AirPlayMode.needsRestart {
+                    Label {
+                        Text("Restart the iPhone: the app was installed or renewed after it was turned on, and until you restart it the volume buttons won't reach Cider. The lock screen slider still works.")
+                            .font(.footnote)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.orange)
+                    }
+                }
                 Toggle("Connect Automatically", isOn: $mode.auto)
                 Picker("Connect With", selection: $mode.useShortcuts) {
                     Text("AirPlay Menu").tag(false)
@@ -358,7 +415,7 @@ struct AirPlayModeSection: View {
                 }
             }
         } footer: {
-            Text("With the iPhone's audio output on the “Cider” AirPlay receiver, the volume buttons and the lock screen slider change Cider's volume. Needs the Linux bridge installed with --with-airplay. If you close the app, or leave Cider paused for 10 minutes, the sound goes back to the iPhone. If the volume buttons don't reach Cider the first time, restart the iPhone once.")
+            Text("With the iPhone's audio output on the “Cider” AirPlay receiver, the volume buttons and the lock screen slider change Cider's volume. Needs the Linux bridge installed with --with-airplay. If you close the app, or leave Cider paused for 10 minutes, the sound goes back to the iPhone. After installing the app, or when SideStore renews it, restart the iPhone once or the volume buttons won't reach Cider.")
         }
         .task(id: mode.enabled) {
             if mode.enabled { await mode.checkReceiver() }

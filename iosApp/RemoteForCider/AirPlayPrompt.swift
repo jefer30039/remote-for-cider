@@ -17,6 +17,10 @@ struct AirPlayPromptLayer: View {
     @Bindable private var mode = AirPlayMode.shared
     @State private var hint = false
     @State private var drag: CGFloat = 0
+    /// Aviso de reiniciar (solo si la app se instaló o renovó después del último encendido): una vez por conexión
+    /// al receptor.
+    @State private var restartHint = false
+    @State private var restartShown = false
 
     /// Arranque de CI (`-ciderHost …`): el aviso no sale solo (taparía la hoja en las capturas);
     /// `-demoAirPlayHint YES` y `-demoAirPlayIntro YES` lo enseñan a propósito.
@@ -27,8 +31,33 @@ struct AirPlayPromptLayer: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
+                if restartHint {
+                    AirPlayHint(
+                        symbol: "arrow.clockwise",
+                        title: "Restart the iPhone",
+                        subtitle: "So the volume buttons reach Cider",
+                        identifier: "airplayRestartHint"
+                    ) { hideRestart() }
+                        .offset(y: min(drag, 0))
+                        .gesture(
+                            DragGesture()
+                                .onChanged { drag = $0.translation.height }
+                                .onEnded { value in
+                                    if value.translation.height < -12 || value.predictedEndTranslation.height < -40 { hideRestart() } else {
+                                        withAnimation(Motion.noticeSettle) { drag = 0 }
+                                    }
+                                }
+                        )
+                        .padding(.top, geo.safeAreaInsets.top + 6)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 if hint {
-                    AirPlayHint { open() }
+                    AirPlayHint(
+                        symbol: "airplay.audio",
+                        title: "Volume Buttons for Cider",
+                        subtitle: "Try AirPlay Mode (Experimental)",
+                        identifier: "airplayHint"
+                    ) { open() }
                         .offset(y: min(drag, 0))
                         .gesture(
                             DragGesture()
@@ -74,9 +103,24 @@ struct AirPlayPromptLayer: View {
             try? await Task.sleep(for: .seconds(forced ? 60 : 5.6))
             hide()
         }
+        .task(id: sheet.settled && mode.enabled && mode.onReceiver) {
+            let forced = UserDefaults.standard.bool(forKey: "demoAirPlayRestart")
+            guard AirPlayMode.needsRestart, sheet.settled, mode.enabled, forced || mode.onReceiver, !restartShown, !hint, !mode.introOpen else { return }
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, sheet.settled else { return }
+            restartShown = true
+            drag = 0
+            withAnimation(Motion.noticeIn) { restartHint = true }
+            try? await Task.sleep(for: .seconds(forced ? 60 : 5.6))
+            hideRestart()
+        }
+        .onChange(of: mode.onReceiver) { _, on in
+            if !on { restartShown = false }
+        }
         .onChange(of: sheet.settled) { _, settled in
             if !settled {
                 hint = false
+                restartHint = false
                 mode.introOpen = false
             }
         }
@@ -85,6 +129,11 @@ struct AirPlayPromptLayer: View {
     private func hide() {
         guard hint else { return }
         withAnimation(Motion.noticeOut) { hint = false }
+    }
+
+    private func hideRestart() {
+        guard restartHint else { return }
+        withAnimation(Motion.noticeOut) { restartHint = false }
     }
 
     private func open() {
@@ -101,20 +150,24 @@ struct AirPlayPromptLayer: View {
 /// La cápsula del aviso: mismas medidas que la de actualización (mín. 54 de alto, 18/26 a los lados).
 private struct AirPlayHint: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let symbol: String
+    let title: LocalizedStringKey
+    let subtitle: LocalizedStringKey
+    let identifier: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 0) {
-                Image(systemName: "airplay.audio")
+                Image(systemName: symbol)
                     .font(.system(size: 22, weight: .medium))
                     .foregroundStyle(Color.appAccent)
                     .frame(width: 26, height: 26)
                 VStack(spacing: 1) {
-                    Text("Volume Buttons for Cider")
+                    Text(title)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.primary)
-                    Text("Try AirPlay Mode (Experimental)")
+                    Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -134,7 +187,7 @@ private struct AirPlayHint: View {
             .shadow(color: .black.opacity(0.18), radius: 22, y: 6)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("airplayHint")
+        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -174,7 +227,7 @@ private struct AirPlayIntroCard: View {
                 point("airplay.audio", "The bridge adds an AirPlay speaker called “Cider” that plays nothing. Pick it as the iPhone's output with the AirPlay button next to the computer.")
                 point("arrow.uturn.backward", "When you close the app, or leave Cider paused for 10 minutes, the sound goes back to the iPhone on its own.")
                 point("desktopcomputer", "Needs the new bridge for Linux, installed with --with-airplay. Not yet on Windows or macOS.")
-                point("arrow.clockwise", "If the volume buttons don't reach Cider the first time, restart the iPhone once.")
+                point("arrow.clockwise", "After installing the app, or when SideStore renews it, restart the iPhone once or the volume buttons won't reach Cider.")
             }
             .padding(.top, 22)
             .padding(.horizontal, 24)

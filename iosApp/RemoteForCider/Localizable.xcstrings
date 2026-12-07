@@ -1,22 +1,52 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "If the volume buttons don't reach Cider the first time, restart the iPhone once.": {
+    "Restart the iPhone": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si los botones de volumen no llegan a Cider la primera vez, reinicia el iPhone una vez."
+            "value": "Reinicia el iPhone"
           }
         }
       }
     },
-    "With the iPhone's audio output on the “Cider” AirPlay receiver, the volume buttons and the lock screen slider change Cider's volume. Needs the Linux bridge installed with --with-airplay. If you close the app, or leave Cider paused for 10 minutes, the sound goes back to the iPhone. If the volume buttons don't reach Cider the first time, restart the iPhone once.": {
+    "So the volume buttons reach Cider": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Con la salida de audio del iPhone en el receptor AirPlay «Cider», los botones de volumen y la barra de la pantalla de bloqueo cambian el volumen de Cider. Necesita el puente de Linux instalado con --with-airplay. Si cierras la app, o dejas Cider en pausa 10 minutos, el sonido vuelve al iPhone. Si los botones de volumen no llegan a Cider la primera vez, reinicia el iPhone una vez."
+            "value": "Para que los botones de volumen lleguen a Cider"
+          }
+        }
+      }
+    },
+    "Restart the iPhone: the app was installed or renewed after it was turned on, and until you restart it the volume buttons won't reach Cider. The lock screen slider still works.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reinicia el iPhone: la app se instaló o se renovó después de encenderlo y, hasta que lo reinicies, los botones de volumen no llegarán a Cider. La barra de la pantalla de bloqueo sigue funcionando."
+          }
+        }
+      }
+    },
+    "After installing the app, or when SideStore renews it, restart the iPhone once or the volume buttons won't reach Cider.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de instalar la app, o cuando SideStore la renueve, reinicia el iPhone una vez o los botones de volumen no llegarán a Cider."
+          }
+        }
+      }
+    },
+    "With the iPhone's audio output on the “Cider” AirPlay receiver, the volume buttons and the lock screen slider change Cider's volume. Needs the Linux bridge installed with --with-airplay. If you close the app, or leave Cider paused for 10 minutes, the sound goes back to the iPhone. After installing the app, or when SideStore renews it, restart the iPhone once or the volume buttons won't reach Cider.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con la salida de audio del iPhone en el receptor AirPlay «Cider», los botones de volumen y la barra de la pantalla de bloqueo cambian el volumen de Cider. Necesita el puente de Linux instalado con --with-airplay. Si cierras la app, o dejas Cider en pausa 10 minutos, el sonido vuelve al iPhone. Después de instalar la app, o cuando SideStore la renueve, reinicia el iPhone una vez o los botones de volumen no llegarán a Cider."
           }
         }
       }
