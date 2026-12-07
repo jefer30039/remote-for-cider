@@ -22,14 +22,21 @@ import java.io.File
  *   eventos [n]       imprime n eventos del socket (por defecto 20)
  *   nuevo | radio     estanterías de esas pestañas de Apple Music
  *   artista <id>      página de un artista del catálogo
- * Host: variable CIDER_HOST (por defecto 127.0.0.1).
+ *   emparejar         pide un token (Cider muestra su diálogo; no lo guarda)
+ * Host: variable CIDER_HOST (por defecto 127.0.0.1); puerto: CIDER_PORT.
  */
 fun main(args: Array<String>) = runBlocking {
-    val endpoint = CiderEndpoint(System.getenv("CIDER_HOST") ?: "127.0.0.1")
+    val endpoint = CiderEndpoint(System.getenv("CIDER_HOST") ?: "127.0.0.1", System.getenv("CIDER_PORT")?.toIntOrNull() ?: CiderEndpoint.DEFAULT_PORT)
     val token = File(System.getProperty("user.home"), ".config/cider-remote/token-dev").readText().trim()
     val client = ciderHttpClient()
     val api = CiderApi(client, endpoint, token)
     when (args.firstOrNull() ?: "estado") {
+        "emparejar" -> {
+            val t0 = System.currentTimeMillis()
+            val r = cider.remote.CiderPairing().request(endpoint, "Remote for Cider (CLI)", setOf(cider.remote.Scope.Playback))
+            val shown = if (r is cider.remote.PairingResult.Approved) "Approved(token de ${r.token.length} caracteres, ${r.scopes})" else r.toString()
+            println("${(System.currentTimeMillis() - t0) / 1000.0} s: $shown")
+        }
         "estado" -> {
             println(api.clientInfo())
             println(api.playback())

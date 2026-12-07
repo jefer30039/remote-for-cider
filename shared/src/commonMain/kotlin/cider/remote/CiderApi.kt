@@ -473,15 +473,17 @@ internal val RepeatMode.wire: String
     }
 
 /** Cider usa dos formatos: `{error:{code,message}}` y `{error:"CODIGO"}`. */
-internal suspend fun HttpResponse.toCiderException(): CiderException {
-    val text = runCatching { bodyAsText() }.getOrDefault("")
+internal suspend fun HttpResponse.toCiderException(): CiderException =
+    ciderException(status.value, runCatching { bodyAsText() }.getOrDefault(""))
+
+internal fun ciderException(status: Int, text: String): CiderException {
     val error = runCatching { CiderJson.parseToJsonElement(text).jsonObject["error"] }.getOrNull()
     return when (error) {
-        is JsonPrimitive -> CiderException(status.value, error.content, error.content)
+        is JsonPrimitive -> CiderException(status, error.content, error.content)
         is JsonObject -> {
             val e = CiderJson.decodeFromJsonElement(ApiError.serializer(), error)
-            CiderException(status.value, e.code, e.message)
+            CiderException(status, e.code, e.message)
         }
-        else -> CiderException(status.value, "HTTP_${status.value}", text.take(200))
+        else -> CiderException(status, "HTTP_${status}", text.take(200))
     }
 }
