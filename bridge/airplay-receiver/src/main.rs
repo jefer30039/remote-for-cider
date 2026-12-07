@@ -187,6 +187,42 @@ fn cider_playing(state: &State, dir: &Path) -> Option<bool> {
     }
 }
 
+/// `POST /api/v2/auth/request`, which only answers once someone approves Cider's dialog (up to 2 minutes).
+/// Cider closes connections that stay silent for 30 s, so an empty line (allowed before a request line) is
+/// sent every 10 s while waiting.
+fn request_token() -> std::io::Result<(u16, String)> {
+    let addr: SocketAddr = CIDER.parse().expect("address");
+    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(2))?;
+    s.set_write_timeout(Some(Duration::from_secs(2)))?;
+    s.set_read_timeout(Some(Duration::from_secs(10)))?;
+    let body = format!(r#"{{"app_name":"{APP_NAME}","scopes":["playback","audio"]}}"#);
+    let req = format!(
+        "POST /api/v2/auth/request HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    s.write_all(req.as_bytes())?;
+    let start = Instant::now();
+    let mut out = Vec::new();
+    let mut buf = [0u8; 4096];
+    while start.elapsed() < Duration::from_secs(150) {
+        match s.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => out.extend_from_slice(&buf[..n]),
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                if !out.is_empty() {
+                    break;
+                }
+                s.write_all(b"\r\n")?;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    let text = String::from_utf8_lossy(&out).into_owned();
+    let status = text.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
+    let body = text.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default();
+    Ok((status, body))
+}
+
 /// Asks Cider for a token once it is running. Cider shows a dialog that someone must approve on the computer.
 fn pairing_loop(state: State, dir: PathBuf) {
     let mut next_try = Instant::now();
@@ -201,8 +237,7 @@ fn pairing_loop(state: State, dir: PathBuf) {
         }
         info!("Asking Cider for permission: approve \"{APP_NAME}\" in Cider's dialog.");
         state.lock().unwrap().pairing = true;
-        let body = format!(r#"{{"app_name":"{APP_NAME}","scopes":["playback","audio"]}}"#);
-        let answer = http("POST", "/api/v2/auth/request", None, Some(&body), Duration::from_secs(150));
+        let answer = request_token();
         state.lock().unwrap().pairing = false;
         let wait = match answer {
             Ok((200, b)) => match json_str(&b, "token") {
@@ -214,15 +249,18 @@ fn pairing_loop(state: State, dir: PathBuf) {
                 }
                 None => Duration::from_secs(60),
             },
+            // Also when an earlier dialog is still on screen (Cider logs it as denied, reason "busy").
+            // Each denial counts toward Cider's 15-minute ban (3 in 5 minutes), so wait well past that.
             Ok((403, _)) => {
-                warn!("Cider's dialog was declined; asking again in 30 minutes (or restart the service).");
-                Duration::from_secs(1800)
+                warn!("Cider declined (or an earlier dialog is still open); asking again in 15 minutes (or restart the service).");
+                Duration::from_secs(900)
             }
             Ok((408, _)) => {
-                warn!("Nobody answered Cider's dialog; asking again in 10 minutes.");
+                warn!("Nobody answered Cider's dialog in 2 minutes; asking again in 10 minutes.");
                 Duration::from_secs(600)
             }
             Ok((409, _)) => Duration::from_secs(30),
+            Ok((429, _)) => Duration::from_secs(300),
             Ok((status, _)) => {
                 warn!("Cider answered {status} to the permission request; trying again in a minute.");
                 Duration::from_secs(60)
