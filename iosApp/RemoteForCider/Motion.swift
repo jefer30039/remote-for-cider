@@ -36,9 +36,14 @@ enum Motion {
     /// posición amortiguamiento 0,8 y rigidez 439 (respuesta 0,30: se pasa el 1,5 % del recorrido y el pico
     /// llega a los 0,25 s); tamaño crítico de rigidez 400 (respuesta 0,314) desde quieto. Lo medido en Apple
     /// (0,36/0,82) se pasaba menos y era más lento: el usuario lo notaba rígido.
+    ///
+    /// **2026-12-06** (vídeo del usuario con Apple Music y la nuestra; «el rebote es un poco menos pronunciado»
+    /// y «el vidrio no se deforma tanto»): amortiguamiento 0,8 → 0,75 (se pasa ~2,8 % del recorrido en vez de
+    /// 1,5 %) y el tamaño algo más tarde (rigidez 400 → 324): la tarjeta llega más alta al miniplayer y se
+    /// aplasta mientras rebota, como en Apple.
     static let sheetCloseResponse = 2 * Double.pi / 439.0.squareRoot()
-    static let sheetCloseDamping = 0.8
-    static let sheetCloseSizeResponse = 2 * Double.pi / 20.0
+    static let sheetCloseDamping = 0.75
+    static let sheetCloseSizeResponse = 2 * Double.pi / 18.0
     /// Velocidad del dedo al soltar, en recorridos por segundo: como mucho 4 (Android).
     static let sheetCloseMaxVelocity = 4.0
     static let sheetSettleSpring = Spring(response: 0.4, dampingRatio: 0.86)

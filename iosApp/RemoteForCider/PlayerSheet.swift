@@ -279,8 +279,10 @@ final class BarDrag {
 /// - **Tarjeta** (`card`): sus bordes van del miniplayer (`mini`) a la pantalla. El de arriba sigue a
 ///   `progress` (al cerrar se pasa un poco del miniplayer y vuelve) y el tamaño a `shape` (sin rebote).
 ///   Empieza siendo el vidrio del miniplayer y el fondo del reproductor la llena entera.
-/// - **Contenido** (carátula, textos, controles): la hoja a escala **alto de la tarjeta / alto de la
-///   pantalla**, pegada arriba a la izquierda. A la derecha queda tarjeta sin contenido, que se cierra sola.
+/// - **Contenido** (textos, controles): a **tamaño real**, colocado al ancho de la tarjeta y pegado a su borde
+///   de arriba, recortado por ella (vídeo del usuario con Apple Music del 2026-12-06: el título, la estrella y
+///   los botones están desde el principio a su tamaño y a su distancia del borde de arriba). Solo la carátula
+///   crece, desde la miniatura (`ArtFly`). Antes iba todo a escala alto/alto y se veía como una captura rígida.
 /// - **Portada animada** (`hero`): el vídeo a escala es opaco y va en un rectángulo redondeado propio,
 ///   metido en la tarjeta con un margen de ~10 pt que se cierra en la segunda mitad (Apple, fotogramas
 ///   90–95 de su vídeo; lo midió la sesión de Android).
@@ -313,7 +315,15 @@ struct SheetLayout {
         scale = max((card.height - 2 * margin) / max(size.height, 1), 0.01)
         origin = CGPoint(x: card.minX + margin, y: card.minY + margin)
         contentCorner = max(cardCorner - margin, 0)
+        // Apple Music no encoge el reproductor: lo coloca a tamaño real al ancho de la tarjeta (o, con portada
+        // animada, al del rectángulo del vídeo, que sí va a escala) y lo recorta por ella.
+        content = hero
+            ? CGRect(x: origin.x, y: origin.y, width: size.width * scale, height: size.height * scale)
+            : card
     }
+
+    /// Rectángulo (en pantalla) donde va el contenido de la hoja, a tamaño real y recortado.
+    let content: CGRect
 }
 
 enum SheetPhase {
@@ -337,15 +347,15 @@ struct CardShape: Shape {
     }
 }
 
-/// El contenido de la hoja (o el vídeo de la portada animada, `clip`) a escala dentro de la tarjeta.
-struct SheetScaled: ViewModifier, Animatable {
+/// El contenido de la hoja dentro de la tarjeta: a tamaño real, colocado a su ancho y pegado arriba a la
+/// izquierda, recortado por la tarjeta (o por el rectángulo del vídeo con portada animada).
+struct SheetContent: ViewModifier, Animatable {
     var progress: Double
     var shape: Double
     var drag: Double
     let mini: CGRect
     let size: CGSize
     let hero: Bool
-    var clip = false
 
     var animatableData: SheetMotionData {
         get { AnimatablePair(AnimatablePair(progress, shape), drag) }
@@ -363,13 +373,13 @@ struct SheetScaled: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         let g = SheetLayout(progress: progress, shape: shape, drag: drag, mini: mini, size: size, hero: hero)
-        // Una sola capa anota (la del contenido), para no contar cada fotograma dos veces.
-        let _ = clip ? () : Self.logFrame(progress, shape)
+        let _ = Self.logFrame(progress, shape)
+        let box = g.content
         content
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
-            .clipShape(RoundedRectangle(cornerRadius: clip ? g.contentCorner / g.scale : 0, style: .continuous))
-            .scaleEffect(g.scale, anchor: .topLeading)
-            .offset(x: g.origin.x, y: g.origin.y)
+            .frame(width: max(box.width, 1), height: size.height, alignment: .topLeading)
+            .clipShape(CardShape(rect: CGRect(x: 0, y: 0, width: box.width, height: box.height),
+                                 corner: hero ? g.contentCorner : g.cardCorner))
+            .offset(x: box.minX, y: box.minY)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 }
@@ -417,9 +427,10 @@ struct SheetCardGlass: ViewModifier, Animatable {
         // al usuario le molestó que desapareciera justo ahí). Al quitar la hoja, el miniplayer de verdad tiene
         // el mismo vidrio en el mismo sitio.
         let shown = 1 - SheetPhase.smooth(shape, 0.94, 1)
-        // Vidrio transparente (`.clear`), como el de Apple en esta fase: con `.regular` la parte que sobra por
-        // debajo del miniplayer al rebotar tapaba la barra de pestañas esmerilada y, al subir su borde, la
-        // barra pasaba de borrosa a nítida de golpe (vídeo del usuario, 2026-12-05).
+        // Vidrio esmerilado (`.regular`), como el de Apple: desenfoca y aclara la página con sus colores (vídeo del
+        // usuario del 2026-12-06; con `.clear` y un velo negro la página se leía nítida detrás y la tarjeta se
+        // veía oscura). Antes se probó `.regular` y la parte que sobra por debajo del miniplayer al rebotar
+        // tapaba la barra de pestañas esmerilada; Apple hace lo mismo (la barra queda debajo del vidrio).
         //
         // La cápsula de vidrio del miniplayer la pone iOS (`tabViewBottomAccessory`) y sigue debajo aunque su
         // contenido se esconda: con la tarjeta pequeña había dos vidrios superpuestos, la cápsula se veía más
@@ -429,7 +440,7 @@ struct SheetCardGlass: ViewModifier, Animatable {
         let rect = RoundedRectangle(cornerRadius: max(g.cardCorner, 0.1), style: .continuous)
         content
             .frame(width: g.card.width, height: g.card.height)
-            .glassEffect(.clear.tint(.black.opacity(0.18)), in: rect)
+            .glassEffect(.regular, in: rect)
             .opacity(shown)
             .offset(x: g.card.minX, y: g.card.minY)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -498,7 +509,8 @@ struct SheetPiece: ViewModifier, Animatable {
     }
 }
 
-/// Lo que tarda la carátula en llegar desde la miniatura del miniplayer a su sitio en la hoja a escala.
+/// Con portada animada: lo que tarda el vídeo en llegar desde la miniatura del miniplayer a su sitio en la
+/// tarjeta (va a escala, como en Apple Music).
 private let flyEnd = 0.55
 
 /// `true` = la carátula sale de la miniatura y viaja sola a su sitio (variante B, como Android): la que eligió
@@ -512,12 +524,14 @@ private func flight(_ shape: Double) -> CGFloat {
     artFromThumbnail ? CGFloat(min(max(shape / flyEnd, 0), 1)) : 1
 }
 
-/// La carátula fija: sale de la miniatura del miniplayer (`from`, mismo sitio, tamaño y esquinas) y en el
-/// primer 55 % del recorrido llega a su sitio en la hoja a escala (`to`, en coordenadas de la hoja: la
-/// tarjeta grande o la carátula pequeña de la cabecera de la letra, encogida a `pause` en pausa); desde ahí
-/// va con la tarjeta. Las esquinas van de las de la miniatura a las de la tarjeta (con las de la carátula
-/// reducidas a escala salía casi cuadrada). Al cambiar de modo vuela de un sitio al otro. Se dibuja a
-/// tamaño final y se escala (barato).
+/// La carátula fija: sale de la miniatura del miniplayer (`from`, mismo sitio, tamaño y esquinas) y crece a lo
+/// largo de todo el recorrido hasta su sitio en la tarjeta (`to`, en coordenadas de la hoja abierta: la
+/// tarjeta grande o la carátula pequeña de la cabecera de la letra, encogida a `pause` en pausa). Como Apple
+/// Music (vídeo del usuario del 2026-12-06): el tamaño de la carátula avanza casi en línea recta con la
+/// tarjeta y su sitio va con ella (centrada en su ancho, o al margen izquierdo en la cabecera). Al cambiar
+/// de modo vuela de un sitio al otro. Se dibuja a tamaño final y se escala (barato).
+///
+/// Con portada animada (`hero`) espera invisible sobre el cuadrado del vídeo, que va a escala (`HeroFly`).
 struct ArtFly: ViewModifier, Animatable {
     var progress: Double
     var shape: Double
@@ -528,6 +542,9 @@ struct ArtFly: ViewModifier, Animatable {
     let from: CGRect
     let mini: CGRect
     let size: CGSize
+    var hero = false
+    /// En la vista de carátula va centrada en la tarjeta; en la cabecera de letra/cola, al margen izquierdo.
+    var centered = true
 
     var animatableData: AnimatablePair<SheetMotionData, AnimatablePair<AnimatablePair<Double, CGFloat>, CGRect.AnimatableData>> {
         get { AnimatablePair(AnimatablePair(AnimatablePair(progress, shape), drag), AnimatablePair(AnimatablePair(pause, corner), to.animatableData)) }
@@ -542,20 +559,31 @@ struct ArtFly: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        let g = SheetLayout(progress: progress, shape: shape, drag: drag, mini: mini, size: size, hero: false)
+        let g = SheetLayout(progress: progress, shape: shape, drag: drag, mini: mini, size: size, hero: hero)
         let side = max(to.width * pause, 1)
-        let target = CGRect(x: g.origin.x + (to.midX - side / 2) * g.scale,
+        let target: CGRect
+        let a: CGFloat
+        let edge: CGFloat
+        if hero {
+            target = CGRect(x: g.origin.x + (to.midX - side / 2) * g.scale,
                             y: g.origin.y + (to.midY - side / 2) * g.scale,
                             width: side * g.scale, height: side * g.scale)
+            a = flight(shape)
+            edge = max(g.cardCorner, corner * g.scale)
+        } else {
+            let box = g.content
+            let midX = centered ? box.midX + (to.midX - size.width / 2) : box.minX + to.midX
+            target = CGRect(x: midX - side / 2, y: box.minY + to.midY - side / 2, width: side, height: side)
+            a = artFromThumbnail ? CGFloat(min(max(shape, 0), 1)) : 1
+            edge = corner
+        }
         // Lo que la tarjeta se pasa del miniplayer al rebotar: la miniatura baja con ella.
         let below = max(g.card.minY - (mini == .zero ? g.card.minY : mini.minY), 0)
         let start = from == .zero ? target : from.offsetBy(dx: 0, dy: below)
-        let a = flight(shape)
         let rect = CGRect(x: start.minX + (target.minX - start.minX) * a,
                           y: start.minY + (target.minY - start.minY) * a,
                           width: start.width + (target.width - start.width) * a,
                           height: start.height + (target.height - start.height) * a)
-        let edge = max(g.cardCorner, corner * g.scale)
         let radius = MiniPlayer.artCorner + (edge - MiniPlayer.artCorner) * a
         let k = max(rect.width / max(to.width, 1), 0.001)
         content

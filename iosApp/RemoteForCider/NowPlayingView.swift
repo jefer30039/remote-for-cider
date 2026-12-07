@@ -82,8 +82,10 @@ struct NowPlayingView: View {
             let folding = sheet.collapsing
             let controlsIn: (Double, Double) = folding ? (0.85, 1) : (0.45, 0.85)
             // Al cerrar, el fondo se va pronto: con smoothstep(tamaño / 0,6) (Android) el vidrio seguía rojizo
-            // casi hasta el miniplayer y el usuario lo veía «más teñido» que en Apple.
-            let backdropIn: (Double, Double) = folding ? (0.05, 0.35) : (0.55, 0.9)
+            // casi hasta el miniplayer y el usuario lo veía «más teñido» que en Apple. Al abrir, Apple deja ver el
+            // vidrio esmerilado casi hasta el final (a p = 0,95 aún se ve la página desenfocada detrás, vídeo del
+            // usuario del 2026-12-06): el fondo entra despacio de 0,45 a 1.
+            let backdropIn: (Double, Double) = folding ? (0.05, 0.35) : (0.45, 1)
             let echoOut: (Double, Double) = folding ? (0.85, 1) : (0.35, 0.7)
             let systemScheme = SongPreviewCard.systemScheme()
             // Donde arrastrar mueve la letra y no cierra la hoja: bajo la cabecera, hasta donde llega la letra.
@@ -133,6 +135,11 @@ struct NowPlayingView: View {
                     .transition(.opacity)
                 }
 
+                // El contenido va a tamaño real (como Apple Music): colocado al ancho de la tarjeta (`cw`) y pegado a
+                // su borde de arriba, recortado por ella (`SheetContent`). La letra y la cola van siempre al ancho de
+                // la pantalla (recolocarlas en cada fotograma movería sus saltos de línea).
+                GeometryReader { cg in
+                let cw = cg.size.width
                 ZStack(alignment: .topLeading) {
 
                 if lyrics {
@@ -173,7 +180,7 @@ struct NowPlayingView: View {
                     // cabecera (deslizar ahí cierra la hoja, no mueve la letra ni la cola).
                     ZStack(alignment: .topLeading) {
                         Color.clear.contentShape(Rectangle())
-                            .frame(width: w, height: insets.top + 120)
+                            .frame(width: cw, height: insets.top + 120)
                         HStack(spacing: 0) {
                             Color.clear
                                 .frame(width: 74, height: 74)
@@ -197,7 +204,7 @@ struct NowPlayingView: View {
                         }
                         .padding(.leading, edge)
                         .padding(.trailing, edge - 12)
-                        .frame(width: w, height: 74)
+                        .frame(width: cw, height: 74)
                         .offset(y: insets.top + 28)
                     }
                     // Con la cola el cierre no va en la hoja entera (la lista se desplaza): va aquí y en
@@ -211,20 +218,20 @@ struct NowPlayingView: View {
                     if mode == .queue {
                         // Con la cola, los huecos entre los controles también cierran (debajo de la lista).
                         Color.clear.contentShape(Rectangle())
-                            .frame(width: w, height: m.progress + 34)
-                            .position(x: w / 2, y: h - (m.progress + 34) / 2)
+                            .frame(width: cw, height: m.progress + 34)
+                            .position(x: cw / 2, y: h - (m.progress + 34) / 2)
                     }
                     // Asa: 60 × 5 pt, 8 pt bajo la zona segura (medida en Apple Music).
                     Capsule()
                         .fill(.white.opacity(0.25))
                         .frame(width: 60, height: 5)
                         .blendMode(.plusLighter)
-                        .position(x: w / 2, y: insets.top + 8)
+                        .position(x: cw / 2, y: insets.top + 8)
 
                     // El "…" acaba en el margen: la fila va 12 pt más allá (el glifo de 20 pt va centrado en 44).
                     TitleRow(player: player)
-                        .frame(width: w - 2 * edge + 12, height: 44)
-                        .position(x: edge + (w - 2 * edge + 12) / 2, y: titleY)
+                        .frame(width: cw - 2 * edge + 12, height: 44)
+                        .position(x: edge + (cw - 2 * edge + 12) / 2, y: titleY)
                         .opacity(compact ? 0 : 1)
                         .allowsHitTesting(!compact)
 
@@ -233,38 +240,36 @@ struct NowPlayingView: View {
                     // La barra va centrada en los 44 pt de arriba y los tiempos debajo: la caja mide 50 pt
                     // y el centro de la barra queda 3 pt por encima del de la caja.
                     LiveScrubBar(badge: quality)
-                    .frame(width: w - 2 * edge, height: 50)
-                    .position(x: w / 2, y: h - m.progress + 3)
+                    .frame(width: cw - 2 * edge, height: 50)
+                    .position(x: cw / 2, y: h - m.progress + 3)
 
-                    transport(playing: playing, width: w, skip: m.skipOffset, scale: m.transportScale)
-                        .position(x: w / 2, y: h - m.controls)
+                    transport(playing: playing, width: cw, skip: m.skipOffset, scale: m.transportScale)
+                        .position(x: cw / 2, y: h - m.controls)
 
                     LiveVolumeRow()
-                        .frame(width: w - 2 * edge, height: 44)
-                        .position(x: w / 2, y: h - m.volume)
+                        .frame(width: cw - 2 * edge, height: 44)
+                        .position(x: cw / 2, y: h - m.volume)
 
-                    bottomRow(width: w, spacing: m.bottomSpacing)
-                        .position(x: w / 2, y: h - m.bottom)
+                    bottomRow(width: cw, spacing: m.bottomSpacing)
+                        .position(x: cw / 2, y: h - m.bottom)
                     }
                     .opacity(hideControls ? 0 : 1)
                     .offset(y: hideControls ? 30 : 0)
                     .allowsHitTesting(!hideControls)
                 }
-                .frame(width: w, height: h)
+                .frame(width: cw, height: h)
                 .simultaneousGesture(closeDrag(height: h), including: mode == .queue ? .all : .subviews)
                 .modifier(SheetPiece(progress: sheet.shape, from: controlsIn.0, to: controlsIn.1))
 
-                // La carátula, en su sitio de la hoja (va con la tarjeta, ya no vuela sola); en pausa se
-                // encoge a 0,78 con un muelle (iOS). Debajo, la de 120 px del miniplayer mientras carga la grande.
                 }
-                .frame(width: w, height: h, alignment: .topLeading)
-                .modifier(SheetScaled(progress: sheet.progress, shape: sheet.shape, drag: sheet.drag,
-                                      mini: sheet.miniFrame, size: size, hero: hero != nil))
+                .frame(width: cw, height: h, alignment: .topLeading)
+                }
+                .modifier(SheetContent(progress: sheet.progress, shape: sheet.shape, drag: sheet.drag,
+                                       mini: sheet.miniFrame, size: size, hero: hero != nil))
 
-                // La carátula sale de la miniatura del miniplayer (mismo sitio, tamaño y esquinas) y en el
-                // primer 55 % del recorrido llega a su sitio en la hoja a escala (`ArtFly`; lo pidió el usuario
-                // en Android: Apple la cambia de golpe por la carátula diminuta de la hoja). En pausa se encoge
-                // a 0,78 con un muelle (iOS). Debajo, la de 120 px del miniplayer mientras carga la grande.
+                // La carátula sale de la miniatura del miniplayer (mismo sitio, tamaño y esquinas) y crece con la
+                // tarjeta hasta su sitio en ella (`ArtFly`), como en Apple Music. En pausa se encoge a 0,78 con un
+                // muelle (iOS). Debajo, la de 120 px del miniplayer mientras carga la grande.
                 ZStack {
                     CoverImage(artwork: track?.artwork, pixels: 120, corner: 0)
                     CoverImage(artwork: track?.artwork, pixels: 1200, corner: 0, placeholder: false)
@@ -273,7 +278,8 @@ struct NowPlayingView: View {
                                  pause: hero != nil || playing || compact ? 1 : 0.78,
                                  to: hero != nil ? videoSquare : art,
                                  corner: hero != nil ? 0 : compact ? 6 : 10,
-                                 from: sheet.miniArt, mini: sheet.miniFrame, size: size))
+                                 from: sheet.miniArt, mini: sheet.miniFrame, size: size,
+                                 hero: hero != nil, centered: !compact))
                 .opacity(hero == nil ? 1 : 0)
                 .animation(.spring(response: 0.5, dampingFraction: 0.72), value: playing)
                 .allowsHitTesting(false)
