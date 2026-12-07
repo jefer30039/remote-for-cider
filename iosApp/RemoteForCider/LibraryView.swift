@@ -234,6 +234,10 @@ struct CoverTile: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+        // Su alto natural, no el que le proponga la fila: en un carrusel la fila toma el alto de la primera
+        // tarjeta y, si esa tenía un renglón menos (una emisora sin subtítulo), la carátula de las demás
+        // (`aspectRatio(.fit)`) encogía para caber (lo vio el usuario en «Escuchado recientemente»).
+        .fixedSize(horizontal: false, vertical: true)
         .contentShape(Rectangle())
     }
 }
