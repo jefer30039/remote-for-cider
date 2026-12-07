@@ -1,6 +1,66 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Receiver": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receptor"
+          }
+        }
+      }
+    },
+    "Not Found": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encontrado"
+          }
+        }
+      }
+    },
+    "Checking…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando…"
+          }
+        }
+      }
+    },
+    "Approve “Remote for Cider (AirPlay)” in Cider on your computer.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprueba «Remote for Cider (AirPlay)» en Cider, en tu computadora."
+          }
+        }
+      }
+    },
+    "Open Cider on your computer: it will ask for permission once.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Cider en tu computadora: pedirá permiso una vez."
+          }
+        }
+      }
+    },
+    "With the iPhone's audio output on the “Cider” AirPlay receiver, the volume buttons and the lock screen slider change Cider's volume. Needs the Linux bridge installed with --with-airplay. If you close the app, or leave Cider paused for 10 minutes, the sound goes back to the iPhone.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con la salida de audio del iPhone en el receptor AirPlay «Cider», los botones de volumen y la barra de la pantalla de bloqueo cambian el volumen de Cider. Necesita el puente de Linux instalado con --with-airplay. Si cierras la app, o dejas Cider en pausa 10 minutos, el sonido vuelve al iPhone."
+          }
+        }
+      }
+    },
     "Connect With": {
       "localizations": {
         "es": {
@@ -61,16 +121,6 @@
         }
       }
     },
-    "Return to iPhone Automatically": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volver al iPhone automáticamente"
-          }
-        }
-      }
-    },
     "Copy": {
       "localizations": {
         "es": {
@@ -121,32 +171,12 @@
         }
       }
     },
-    "Receiver Name": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nombre del receptor"
-          }
-        }
-      }
-    },
     "Diagnostics": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Diagnóstico"
-          }
-        }
-      }
-    },
-    "Sends the app's silent audio to the AirPlay receiver the bridge runs on your computer, so the iPhone volume buttons and the lock screen slider change Cider's volume.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Envía el audio silencioso de la app al receptor AirPlay que el puente pone en tu computadora, para que los botones de volumen del iPhone y la barra de la pantalla de bloqueo cambien el volumen de Cider."
           }
         }
       }

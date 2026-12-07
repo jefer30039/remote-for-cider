@@ -1,0 +1,47 @@
+# Experimental AirPlay receiver of the Linux bridge (bridge/airplay-receiver): builds it on an older
+# Ubuntu so the binary runs on most distributions (glibc 2.35+), and packs the Linux bridge ZIP with it.
+name: AirPlay bridge (Linux)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios]
+    paths:
+      - "bridge/**"
+      - ".github/workflows/airplay-bridge.yml"
+
+concurrency:
+  group: airplay-bridge-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            bridge/airplay-receiver/target
+          key: airplay-${{ runner.os }}-${{ hashFiles('bridge/airplay-receiver/Cargo.lock') }}
+      - name: Test
+        working-directory: bridge/airplay-receiver
+        run: cargo test --release --locked
+      - name: Build
+        working-directory: bridge/airplay-receiver
+        run: cargo build --release --locked
+      - name: Pack the Linux bridge ZIP
+        run: |
+          cp bridge/airplay-receiver/target/release/remote-for-cider-airplay bridge/linux/
+          ./bridge/linux/remote-for-cider-airplay --version
+          objdump -T bridge/linux/remote-for-cider-airplay | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1
+          python3 bridge/package.py out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridge-linux-airplay
+          path: out/remote-for-cider-bridge-linux.zip

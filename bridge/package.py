@@ -19,7 +19,8 @@ for system in ("windows", "linux", "macos"):
         for f in sorted(os.listdir(folder)):
             info = zipfile.ZipInfo(f"{name}/{f}")
             info.compress_type = zipfile.ZIP_DEFLATED
-            executable = f.endswith((".sh", ".py"))
+            # remote-for-cider-airplay: the experimental AirPlay receiver, built by CI (not in git).
+            executable = f.endswith((".sh", ".py")) or f == "remote-for-cider-airplay"
             info.external_attr = (0o755 if executable else 0o644) << 16
             with open(os.path.join(folder, f), "rb") as src:
                 z.writestr(info, src.read())

@@ -1,0 +1,112 @@
+diff -ru upstream/src/lib.rs patched/src/lib.rs
+--- upstream/src/lib.rs	2026-12-06 19:11:05.090124703 -0600
++++ patched/src/lib.rs	2026-12-06 19:12:38.324348006 -0600
+@@ -78,6 +78,7 @@
+ pub use info::txt_records;
+ pub use receiver::{Receiver, ReceiverBuilder};
+ pub use sink::{AudioSink, SinkFactory};
++pub use takeover::hang_up;
+ 
+ /// Receiver-wide configuration, resolved by [`ReceiverBuilder::build`].
+ #[derive(Debug, Clone)]
+diff -ru upstream/src/receiver.rs patched/src/receiver.rs
+--- upstream/src/receiver.rs	2026-12-06 19:11:05.090597970 -0600
++++ patched/src/receiver.rs	2026-12-06 19:12:51.158944674 -0600
+@@ -17,7 +17,8 @@
+ 
+ const DEFAULT_NAME: &str = "OpenAirPlay2";
+ const DEFAULT_PORT: u16 = 7000;
+-const DEFAULT_MODEL: &str = "OpenAirPlay2,1";
++// Remote for Cider patch: the model tested with iOS 27 (it shows the generic speaker icon).
++const DEFAULT_MODEL: &str = "MacBookPro18,3";
+ const DEFAULT_SOURCE_VERSION: &str = "366.0";
+ /// shairport-sync's known-good AirPlay 2 features (`0x0001_8340_405C_4A00`):
+ /// transient pairing (bit 48) plus AirPlay 2 audio — with the metadata bits
+diff -ru upstream/src/session.rs patched/src/session.rs
+--- upstream/src/session.rs	2026-12-06 19:11:05.090597970 -0600
++++ patched/src/session.rs	2026-12-06 19:12:51.159180016 -0600
+@@ -146,7 +146,7 @@
+             .unwrap_or("(none)");
+         debug!("SETUP phase 1: timingProtocol={timing}");
+ 
+-        let listener = TcpListener::bind(SocketAddr::new(self.local_ip, 0)).await?;
++        let listener = TcpListener::bind(bind_addr(self.local_ip)).await?;
+         let event_port = listener.local_addr()?.port();
+         debug!("SETUP phase 1: event port {event_port}");
+         self.tasks
+@@ -194,7 +194,7 @@
+             self.stream_key.as_ref().map_or(0, Vec::len)
+         );
+ 
+-        let control = UdpSocket::bind(SocketAddr::new(self.local_ip, 0)).await?;
++        let control = UdpSocket::bind(bind_addr(self.local_ip)).await?;
+         let control_port = control.local_addr()?.port();
+         self.tasks
+             .push(tokio::spawn(audio_channel(control, "control")));
+@@ -204,7 +204,7 @@
+         let data_port = if stream_type == Some(TYPE_BUFFERED) {
+             self.start_buffered_audio().await?
+         } else {
+-            let data = UdpSocket::bind(SocketAddr::new(self.local_ip, 0)).await?;
++            let data = UdpSocket::bind(bind_addr(self.local_ip)).await?;
+             let port = data.local_addr()?.port();
+             self.tasks.push(tokio::spawn(audio_channel(data, "audio")));
+             port
+@@ -243,7 +243,7 @@
+     /// Bind the buffered-audio TCP data channel and start the
+     /// receive → decrypt → decode → play pipeline. Returns the bound port.
+     async fn start_buffered_audio(&mut self) -> io::Result<u16> {
+-        let listener = TcpListener::bind(SocketAddr::new(self.local_ip, 0)).await?;
++        let listener = TcpListener::bind(bind_addr(self.local_ip)).await?;
+         let port = listener.local_addr()?.port();
+ 
+         let decryptor = self.stream_key.as_deref().and_then(AudioDecryptor::new);
+@@ -1242,3 +1242,14 @@
+         assert_eq!(parse_rate_anchor(&empty), None);
+     }
+ }
++
++/// Remote for Cider patch: the address to bind the session ports to. A link-local IPv6 address (fe80::…) needs
++/// its interface (scope) id, which `ip()` drops, and binding it fails with EINVAL; bind `::` instead.
++fn bind_addr(ip: std::net::IpAddr) -> SocketAddr {
++    match ip {
++        std::net::IpAddr::V6(v6) if v6.segments()[0] & 0xffc0 == 0xfe80 => {
++            SocketAddr::new(std::net::IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED), 0)
++        }
++        _ => SocketAddr::new(ip, 0),
++    }
++}
+diff -ru upstream/src/takeover.rs patched/src/takeover.rs
+--- upstream/src/takeover.rs	2026-12-06 19:11:05.090597970 -0600
++++ patched/src/takeover.rs	2026-12-06 19:12:51.158814139 -0600
+@@ -57,6 +57,22 @@
+     finished: oneshot::Receiver<()>,
+ }
+ 
++/// Remote for Cider patch: the eviction handle of the last connection that claimed the slot, so the host can
++/// hang it up without stopping the receiver. Restarting the receiver while an iPhone is connected leaves iOS
++/// unable to send volume-key changes until the iPhone restarts; closing just the connection does not.
++static CURRENT: Mutex<Option<Arc<Notify>>> = Mutex::new(None);
++
++/// Close that connection, as when another sender takes the receiver over. Returns whether there was one.
++pub fn hang_up() -> bool {
++    match CURRENT.lock().unwrap().as_ref() {
++        Some(evict) => {
++            evict.notify_one();
++            true
++        }
++        None => false,
++    }
++}
++
+ impl ActiveSlot {
+     /// Claim the slot for connection `id`, interrupting whoever holds it.
+     ///
+@@ -75,6 +91,7 @@
+             if holder.as_ref().is_some_and(|h| h.id == id) {
+                 return None;
+             }
++            *CURRENT.lock().unwrap() = Some(evict.clone());
+             holder.replace(Holder {
+                 id,
+                 evict,
