@@ -133,7 +133,12 @@ final class AirPlayMode {
 
     /// Pregunta al receptor su estado (nombre, si Cider ya le dio permiso).
     func checkReceiver() async {
-        guard let url = controlURL("/status") else { return }
+        guard let url = controlURL("/status") else {
+            // Aún sin la dirección del puente: «no encontrado», no una rueda girando sin fin.
+            receiver = nil
+            receiverChecked = true
+            return
+        }
         var request = URLRequest(url: url, timeoutInterval: 2)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let status: ReceiverStatus?

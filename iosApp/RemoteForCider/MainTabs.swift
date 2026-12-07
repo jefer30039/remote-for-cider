@@ -82,7 +82,7 @@ struct MainTabs: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { AirPlayMode.shared.appBecameReady(foreground: true) }
         }
-        .onChange(of: store.link) { _, link in
+        .onChange(of: store.link, initial: true) { _, link in
             if link == .online {
                 AirPlayMode.shared.bridgeHost = store.connection?.host
                 AirPlayMode.shared.appBecameReady(foreground: false)
