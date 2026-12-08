@@ -13,6 +13,12 @@ enum WhatsNew {
 
     /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
     static let entries: [(version: String, items: [Item])] = [
+        ("0.6.2-beta.1", [
+            Item(symbol: "hand.tap", title: "Mini Player Menu",
+                 text: "Touch and hold the mini player to see the song that's playing and its options."),
+            Item(symbol: "dot.radiowaves.left.and.right", title: "Clearer Live Radio",
+                 text: "The player shows when you're listening to a station, even while it's starting."),
+        ]),
         ("0.6.1-beta.1", [
             Item(symbol: "arrow.up.left.and.arrow.down.right", title: "Smoother Player",
                  text: "Opening and closing the player now looks just like Apple Music."),

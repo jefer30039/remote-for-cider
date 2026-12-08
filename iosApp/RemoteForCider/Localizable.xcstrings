@@ -1,6 +1,46 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Mini Player Menu": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menú desde el miniplayer"
+          }
+        }
+      }
+    },
+    "Touch and hold the mini player to see the song that's playing and its options.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén pulsado el miniplayer para ver la canción que suena y sus opciones."
+          }
+        }
+      }
+    },
+    "Clearer Live Radio": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radio en directo más clara"
+          }
+        }
+      }
+    },
+    "The player shows when you're listening to a station, even while it's starting.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El reproductor muestra bien cuándo escuchas una emisora, también mientras empieza."
+          }
+        }
+      }
+    },
     "Opening and closing the player now looks just like Apple Music.": {
       "localizations": {
         "es": {
