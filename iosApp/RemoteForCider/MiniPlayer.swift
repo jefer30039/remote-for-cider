@@ -45,10 +45,15 @@ struct MiniPlayer: View {
                     PlaylistPicker(items: [PlayRequest(type: Self.songType(id), id: id)], title: track.name)
                 }
             }
-            // La valoración se lee antes, para que el menú ya diga «Favorito» o «Quitar de favoritos».
+            // La valoración se lee antes, para que el menú ya diga «Favorito» o «Quitar de favoritos», y la
+            // carátula de la tarjeta se baja ya (si no, la tarjeta salía en negro casi medio segundo).
             .task(id: track?.playParams?.id) {
                 if let id = track?.playParams?.id, Account.shared.granted {
                     Account.shared.loadRating(store.api, type: Self.songType(id), id: id)
+                }
+                if let url = track?.artwork?.sized(px: SongPreviewCard.artPixels).flatMap({ URL(string: $0) }),
+                   ImageCache.peek(url) == nil {
+                    _ = await ImageCache.load(url)
                 }
             }
             .onTapGesture {

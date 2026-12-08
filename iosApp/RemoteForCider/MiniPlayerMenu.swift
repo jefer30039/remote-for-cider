@@ -130,6 +130,29 @@ struct MiniContextMenu: UIViewRepresentable {
             })
         }
 
+        /// Mientras el menú está abierto. La cápsula de vidrio la pinta iOS aparte (el grupo de vidrio de la barra):
+        /// aunque UIKit esconda la vista de origen, quedaba una cápsula vacía en la barra (CI 48014754838). Apple
+        /// la quita: aquí se funde con la transición al abrir y vuelve justo antes de cerrar, para que la tarjeta
+        /// aterrice en ella. Es lo mismo que hace `SystemCapsuleHider` con la hoja.
+        private var menuOpen = false
+
+        func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
+                                    animator: (any UIContextMenuInteractionAnimating)?) {
+            guard let view = interaction.view else { return }
+            menuOpen = true
+            if let animator {
+                animator.addAnimations { [weak self] in if self?.menuOpen == true { view.alpha = 0 } }
+            } else {
+                view.alpha = 0
+            }
+        }
+
+        func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+                                    animator: (any UIContextMenuInteractionAnimating)?) {
+            menuOpen = false
+            interaction.view?.alpha = 1
+        }
+
         func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
                                     highlightPreviewForItemWithIdentifier identifier: any NSCopying) -> UITargetedPreview? {
             capsule(interaction)

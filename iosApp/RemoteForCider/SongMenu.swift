@@ -110,11 +110,12 @@ struct SongPreviewCard: View {
     let artist: String?
     let album: String?
     let artwork: Shared.Artwork?
+    static let artPixels: Int32 = 300
 
     var body: some View {
         let scheme = Self.systemScheme()
         HStack(spacing: 17) {
-            CoverImage(artwork: artwork, pixels: 300, corner: 14)
+            CoverImage(artwork: artwork, pixels: Self.artPixels, corner: 14)
                 .frame(width: 92, height: 92)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)

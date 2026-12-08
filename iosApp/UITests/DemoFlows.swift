@@ -660,7 +660,9 @@ final class DemoFlows: XCTestCase {
             let queue = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Play Next' OR label CONTAINS[c] 'continuaci'")).firstMatch.exists
             let sheetOpen = app.buttons["lyricsButton"].exists
             lines.append("\(name): menú \(album ? "sí" : "NO") · acciones de cola \(queue ? "SÍ (no deberían)" : "no") · hoja \(sheetOpen ? "ABIERTA" : "cerrada")")
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+            // Cerrar tocando fuera (en la franja de la barra de estado el menú de UIKit no se cerraba y el
+            // deslizamiento siguiente eligió «Ir al álbum»).
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
             sleep(2)
         }
         probe("barra desplegada", "32a-miniplayer-mantener-pulsado")
