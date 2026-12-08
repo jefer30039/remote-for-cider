@@ -327,6 +327,10 @@
     <string name="trouble_do_api">If it\'s open, turn on its API (WebSockets) in Cider\'s connectivity settings.</string>
     <string name="trouble_do_search">Search again.</string>
     <string name="pairing_unreachable_at">Couldn\'t reach Cider at %1$s</string>
+    <string name="news_1610_menu_title">Menu from the Mini Player</string>
+    <string name="news_1610_menu_body">Touch and hold the mini player to see options for the song that\'s playing.</string>
+    <string name="news_1610_radio_title">Live Radio</string>
+    <string name="news_1610_radio_body">Stations are always recognized, even while their songs are playing.</string>
     <string name="news_169_player_title">Player from the Mini Player</string>
     <string name="news_169_player_body">The player now grows out of the mini player and shrinks back into it with a bounce, like Apple Music on iPhone.</string>
     <string name="news_169_notice_title">Queue Confirmation</string>

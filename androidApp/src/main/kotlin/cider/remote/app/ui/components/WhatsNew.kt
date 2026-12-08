@@ -81,6 +81,10 @@ data class NewsItem(val icon: ImageVector, @StringRes val title: Int, @StringRes
 object WhatsNew {
     /** Novedades por versión (`versionName`), la más nueva primero. */
     private val releases: List<Pair<String, List<NewsItem>>> = listOf(
+        "1.6.10" to listOf(
+            NewsItem(Icons.Filled.TouchApp, R.string.news_1610_menu_title, R.string.news_1610_menu_body),
+            NewsItem(Icons.Filled.Radio, R.string.news_1610_radio_title, R.string.news_1610_radio_body),
+        ),
         "1.6.9" to listOf(
             NewsItem(Icons.Filled.OpenInFull, R.string.news_169_player_title, R.string.news_169_player_body),
             NewsItem(Icons.AutoMirrored.Filled.QueueMusic, R.string.news_169_notice_title, R.string.news_169_notice_body),

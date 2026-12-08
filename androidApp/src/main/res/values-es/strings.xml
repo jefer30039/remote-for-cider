@@ -329,6 +329,10 @@
     <string name="trouble_do_api">Si ya está abierto, activa su API (WebSockets) en los ajustes de conectividad de Cider.</string>
     <string name="trouble_do_search">Vuelve a buscar.</string>
     <string name="pairing_unreachable_at">Cider no respondió en %1$s</string>
+    <string name="news_1610_menu_title">Menú desde el miniplayer</string>
+    <string name="news_1610_menu_body">Mantén pulsado el miniplayer para ver las opciones de la canción que suena.</string>
+    <string name="news_1610_radio_title">Radio en directo</string>
+    <string name="news_1610_radio_body">Las emisoras se reconocen siempre, también mientras suenan sus canciones.</string>
     <string name="news_169_player_title">Reproducción desde el miniplayer</string>
     <string name="news_169_player_body">La reproducción ahora crece desde el miniplayer y vuelve a él con un rebote, como en Apple Music en el iPhone.</string>
     <string name="news_169_notice_title">Confirmación de la cola</string>
