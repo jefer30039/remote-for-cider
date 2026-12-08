@@ -655,7 +655,8 @@ final class DemoFlows: XCTestCase {
             mini.press(forDuration: 1.3)
             sleep(2)
             save(shot)
-            let album = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Album' OR label CONTAINS[c] 'álbum'")).firstMatch.exists
+            // Exacto: «Álbumes» de la biblioteca también contiene «álbum».
+            let album = app.buttons.matching(NSPredicate(format: "label ==[c] 'Go to Album' OR label ==[c] 'Ir al álbum'")).firstMatch.exists
             let queue = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Play Next' OR label CONTAINS[c] 'continuaci'")).firstMatch.exists
             let sheetOpen = app.buttons["lyricsButton"].exists
             lines.append("\(name): menú \(album ? "sí" : "NO") · acciones de cola \(queue ? "SÍ (no deberían)" : "no") · hoja \(sheetOpen ? "ABIERTA" : "cerrada")")
@@ -664,8 +665,9 @@ final class DemoFlows: XCTestCase {
         }
         probe("barra desplegada", "32a-miniplayer-mantener-pulsado")
         // Minimizar la barra desplazando la biblioteca hacia abajo.
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -300)), withVelocity: XCUIGestureVelocity(rawValue: 600), thenHoldForDuration: 0.2)
+        // (Un arrastre de 300 pt desde el 70 % no la minimizaba: se desliza la lista entera.)
+        let list = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.scrollViews.firstMatch
+        list.swipeUp(velocity: .slow)
         sleep(2)
         probe("barra minimizada", "32b-miniplayer-minimizado-mantener-pulsado")
         mini.tap()

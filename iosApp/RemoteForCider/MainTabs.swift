@@ -56,6 +56,9 @@ struct MainTabs: View {
         .tabViewBottomAccessory {
             MiniPlayer { sheet.open() }
                 .environment(sheet)
+                // «Ir al álbum/artista» desde el menú de mantener pulsado: en la pestaña actual (el accesorio
+                // está fuera de las pilas y sin esto no hacía nada).
+                .environment(\.openRoute, { route in paths[tab, default: []].append(route) })
         }
         // Sin animación del sistema: la transición desde el miniplayer la hace la hoja (PlayerSheet).
         .fullScreenCover(isPresented: $sheet.presented) {

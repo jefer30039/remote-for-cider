@@ -11,6 +11,8 @@ struct MiniPlayer: View {
     /// El de la cápsula, que iOS cambia según lo que haya detrás (ver `PlayerSheet.capsuleScheme`).
     @Environment(\.colorScheme) private var scheme
     @GestureState private var pullingUp = false
+    @Environment(\.openRoute) private var openRoute
+    @State private var addingToPlaylist = false
     var open: () -> Void
 
     static let artCorner: CGFloat = 6
@@ -34,8 +36,21 @@ struct MiniPlayer: View {
             }
             .contentShape(Rectangle())
             // Mantenerlo pulsado saca la tarjeta de la canción con su menú, como una fila de canción
-            // (Apple Music en iOS 27, grabación del usuario del 2026-12-07).
-            .modifier(MiniSongMenu(track: track, enabled: track != nil && store.link == .online && !sheet.coversMini))
+            // (Apple Music en iOS 27, grabación del usuario del 2026-12-07). Va en la cápsula de iOS, no
+            // en el contenido: así se levanta la cápsula entera (ver `MiniContextMenu`).
+            .background(MiniContextMenu(song: menuSong(track), store: store,
+                                        addToPlaylist: { addingToPlaylist = true }, openRoute: openRoute))
+            .sheet(isPresented: $addingToPlaylist) {
+                if let track, let id = track.playParams?.id {
+                    PlaylistPicker(items: [PlayRequest(type: Self.songType(id), id: id)], title: track.name)
+                }
+            }
+            // La valoración se lee antes, para que el menú ya diga «Favorito» o «Quitar de favoritos».
+            .task(id: track?.playParams?.id) {
+                if let id = track?.playParams?.id, Account.shared.granted {
+                    Account.shared.loadRating(store.api, type: Self.songType(id), id: id)
+                }
+            }
             .onTapGesture {
                 // Sin conexión, tocarlo abre el diagnóstico (y además busca el PC en la red), como Android.
                 if store.unreachable {
@@ -69,22 +84,17 @@ struct MiniPlayer: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("miniPlayer")
     }
-}
 
-/// El menú de mantener pulsado del miniplayer: el de una canción, para la que suena.
-private struct MiniSongMenu: ViewModifier {
-    let track: Track?
-    let enabled: Bool
-
-    func body(content: Content) -> some View {
-        if let track, let id = track.playParams?.id, !id.hasPrefix("live:"), enabled {
-            content.songMenu(type: id.hasPrefix("i.") ? "library-songs" : "songs", id: id, name: track.name,
-                             artist: track.artistName, album: track.albumName, artwork: track.artwork,
-                             nowPlaying: true)
-        } else {
-            content
-        }
+    /// La canción del menú de mantener pulsado; sin canción, sin conexión, con una emisora o con la hoja
+    /// puesta no hay menú.
+    private func menuSong(_ track: Track?) -> MiniContextMenu.Song? {
+        guard let track, let id = track.playParams?.id, !id.hasPrefix("live:"),
+              store.link == .online, !sheet.coversMini else { return nil }
+        return MiniContextMenu.Song(type: Self.songType(id), id: id, name: track.name, artist: track.artistName,
+                                    album: track.albumName, artwork: track.artwork)
     }
+
+    static func songType(_ id: String) -> String { id.hasPrefix("i.") ? "library-songs" : "songs" }
 }
 
 /// Lo que se ve dentro del miniplayer. Lo dibujan el miniplayer y, mientras la hoja vuela, la propia hoja
