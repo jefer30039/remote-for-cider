@@ -399,7 +399,8 @@ internal fun MorphMenu(
                     // La copia del botón y el contenido, centrados en la forma (con ella en forma de botón, la copia
                     // cae justo sobre el de verdad; en la esquina, al crecer redonda, el icono asomaba por el borde).
                     button.place((r.width - button.width) / 2, (r.height - button.height) / 2)
-                    column.place((r.width - column.width) / 2, (r.height - column.height) / 2)
+                    // Desde la tarjeta, el contenido se descubre desde arriba a la izquierda, como el panel.
+                    if (card) column.place(0, 0) else column.place((r.width - column.width) / 2, (r.height - column.height) / 2)
                 }
             }
         }
@@ -577,6 +578,14 @@ private class MorphState {
         val pw = panel.width; val ph = panel.height
         val t = target(o)
         if (lite || pw == 0 || ph == 0) return t
+        if (card) {
+            // Pegado debajo de la tarjeta tal como está en este fotograma, y se despliega desde su esquina de arriba a
+            // la izquierda (una gota redonda creciendo en el centro se veía como una burbuja que tapaba la tarjeta).
+            val c = cardRect(anchor, den, false)
+            val k = 0.55f + 0.45f * smooth(0.15f, 0.8f, g.value)
+            val top = c.bottom + with(den) { HeaderGap.roundToPx() }
+            return IntRect(c.left, top, c.left + (pw * k).roundToInt(), top + (ph * k).roundToInt())
+        }
         val p = g.value
         val up = t.top < o.top.roundToInt()
         val fall = drift(den).roundToInt() * if (up) -1 else 1
@@ -644,6 +653,7 @@ private class MorphState {
     fun radius(anchor: MenuMorphAnchor, den: Density, corner: Float, lite: Boolean): Float {
         if (lite) return corner
         val r = rect(anchor, den, false)
+        if (card) return minOf(corner, minOf(r.width, r.height) / 2f)
         val round = minOf(r.width, r.height) / 2f
         val p = g.value
         val square = if (opening) smooth(0.55f, 1f, p) else 1f - smooth(0f, 0.45f, 1f - p)

@@ -85,6 +85,9 @@ private val linksCache = ConcurrentHashMap<String, SongLinks>()
 @Composable
 fun rememberSongLinks(remote: CiderRemote, id: String?, expanded: Boolean): SongLinks? {
     val links by produceState(id?.let { linksCache[it] }, expanded, id) {
+        // El valor inicial solo se usa la primera vez: al cambiar de canción (el menú del miniplayer y el «…» de la
+        // hoja siguen compuestos) se quedaba el álbum de la anterior e «Ir al álbum» abría ese.
+        value = id?.let { linksCache[it] }
         if (expanded && value == null && id != null) value = runCatching { remote.api.songLinks(id) }.getOrNull()?.also { linksCache[id] = it }
     }
     return links
@@ -135,7 +138,10 @@ fun SongMenu(
     // el usuario, que propuso esto en vez de esperar). Lo mismo el álbum de la tarjeta.
     // La valoración también se pide al pulsar (no al aparecer el menú), para que la estrella salga ya bien.
     val account = AccountGate.access == cider.remote.AccountAccess.Granted
+    val ratedId = remember { arrayOf<String?>(null) }
     val rating by produceState<cider.remote.Rating?>(null, expanded, id, account) {
+        // Otra canción (el menú del miniplayer sigue compuesto): no enseñar la valoración de la anterior.
+        if (ratedId[0] != id) { value = null; ratedId[0] = id }
         if (expanded && account) value = runCatching { remote.api.account.rating(type, id) }.getOrNull()
     }
     // Con tarjeta, el ancho de los menús contextuales de iOS (250 pt en las capturas).
