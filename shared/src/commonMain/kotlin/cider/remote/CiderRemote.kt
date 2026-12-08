@@ -412,7 +412,7 @@ class CiderRemote(
                     it.copy(
                         queuePosition = obj["position"]?.jsonPrimitive?.intOrNull ?: it.queuePosition,
                         queueTotal = obj["total"]?.jsonPrimitive?.intOrNull ?: it.queueTotal,
-                    ).markedLive()
+                    ).markedLive(canMark = false)
                 }
                 // Cola vacía: la canción actual también se fue (el miniplayer pasa a "Nada sonando").
                 if (obj["total"]?.jsonPrimitive?.intOrNull == 0) loadSnapshot()
@@ -425,10 +425,13 @@ class CiderRemote(
 /**
  * Radio en directo con una canción sonando: Cider la da como una canción normal y la cola está vacía (una canción
  * normal siempre está en la cola). Visto el 2026-12-07 con la cola en `position 0, total 0`.
+ * Con [canMark] falso solo se quita la marca: al borrar la cola (`DELETE /queue`) llega `queueChanged` con total 0
+ * mientras la app aún tiene la canción de antes, y la marcaba «en vivo» ~2 s hasta que el resumen decía que ya no
+ * hay canción (visto el mismo día). Ese caso lo decide `loadSnapshot`, que lee la cola y la canción a la vez.
  */
-private fun PlayerState.markedLive(): PlayerState {
+private fun PlayerState.markedLive(canMark: Boolean = true): PlayerState {
     val t = track ?: return this
-    val live = queueTotal == 0 && t.name.isNotBlank() && t.durationInMillis > 0
+    val live = queueTotal == 0 && t.name.isNotBlank() && t.durationInMillis > 0 && (canMark || t.onLiveRadio)
     return if (t.onLiveRadio == live) this else copy(track = t.copy(onLiveRadio = live))
 }
 
