@@ -322,12 +322,27 @@ class CiderRemote(
                 inLibrary = status?.inLibrary ?: snap.nowPlaying?.inLibrary,
                 queuePosition = queue?.position ?: it.queuePosition,
                 queueTotal = queue?.total ?: it.queueTotal,
-            ) }
+            ).markedLive() }
         } catch (e: CiderException) {
             if (e.isUnauthorized) _signals.emit(RemoteSignal.Unauthorized(e))
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             throw e
         } catch (_: Throwable) {
+        }
+    }
+
+    private var liveJob: Job? = null
+
+    /**
+     * Al cambiar de canción el evento de la cola puede llegar después (o no llegar): se vuelve a mirar el total
+     * un momento después para no dejar marcada como radio una canción normal, ni al revés.
+     */
+    private fun verifyLive() {
+        liveJob?.cancel()
+        liveJob = scope.launch {
+            delay(1_200)
+            val total = runCatching { api.queuePosition().total }.getOrNull() ?: return@launch
+            _state.update { it.copy(queueTotal = total).markedLive() }
         }
     }
 
@@ -355,9 +370,10 @@ class CiderRemote(
                         inLibrary = track.inLibrary,
                         inFavorites = (data as? JsonObject)?.get("inFavorites")?.jsonPrimitive?.booleanOrNull,
                         progress = Progress(durationSec = track.durationInMillis / 1000.0, playing = it.isPlaying),
-                    )
+                    ).markedLive()
                 }
                 _signals.emit(RemoteSignal.TrackChanged)
+                verifyLive()
             }
             "playbackStatus.playbackStateDidChange" -> {
                 val obj = data as? JsonObject ?: return
@@ -396,7 +412,7 @@ class CiderRemote(
                     it.copy(
                         queuePosition = obj["position"]?.jsonPrimitive?.intOrNull ?: it.queuePosition,
                         queueTotal = obj["total"]?.jsonPrimitive?.intOrNull ?: it.queueTotal,
-                    )
+                    ).markedLive()
                 }
                 // Cola vacía: la canción actual también se fue (el miniplayer pasa a "Nada sonando").
                 if (obj["total"]?.jsonPrimitive?.intOrNull == 0) loadSnapshot()
@@ -404,6 +420,16 @@ class CiderRemote(
             }
         }
     }
+}
+
+/**
+ * Radio en directo con una canción sonando: Cider la da como una canción normal y la cola está vacía (una canción
+ * normal siempre está en la cola). Visto el 2026-12-07 con la cola en `position 0, total 0`.
+ */
+private fun PlayerState.markedLive(): PlayerState {
+    val t = track ?: return this
+    val live = queueTotal == 0 && t.name.isNotBlank() && t.durationInMillis > 0
+    return if (t.onLiveRadio == live) this else copy(track = t.copy(onLiveRadio = live))
 }
 
 private fun Progress.rebased(playing: Boolean) =

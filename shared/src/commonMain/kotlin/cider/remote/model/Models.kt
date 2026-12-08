@@ -66,15 +66,23 @@ data class Track(
     /** "explicit" o "clean"; Apple no lo envía en las canciones sin clasificar. */
     val contentRating: String? = null,
     val genreNames: List<String> = emptyList(),
+    /**
+     * Lo pone [cider.remote.CiderRemote], no Cider: mientras una emisora en directo pone una canción, Cider la
+     * da como una canción normal (con su duración y el tiempo parado en 0) y solo se nota en que la cola está
+     * vacía.
+     */
+    @kotlinx.serialization.Transient val onLiveRadio: Boolean = false,
 ) {
     val isExplicit: Boolean get() = contentRating == "explicit"
 
     /**
-     * Radio en directo (Apple Music 1, "Charli xcx: Apple Music Live"…): Cider la da con id `live:ra.…`, duración 0
-     * y género "Live Radio" (visto el 2026-12-02). Sin progreso ni anterior/siguiente: solo detener.
+     * Radio en directo (Apple Music 1, "Charli xcx: Apple Music Live"…). Entre canciones (locutor) Cider la da con
+     * id `live:ra.…`, duración 0 y género "Live Radio" (visto el 2026-12-02); mientras suena una canción, como esa
+     * canción ([onLiveRadio], visto el 2026-12-07). Sin progreso ni anterior/siguiente: solo detener.
      */
     val isLive: Boolean
-        get() = playParams?.id?.startsWith("live:") == true || (durationInMillis == 0L && "Live Radio" in genreNames)
+        get() = onLiveRadio || playParams?.id?.startsWith("live:") == true ||
+            (durationInMillis == 0L && "Live Radio" in genreNames)
 
     /** Id del catálogo; las canciones de la biblioteca traen uno `i.…` en `id` y el bueno en `catalogId`. */
     val catalogId: String?

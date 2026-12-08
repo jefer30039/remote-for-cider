@@ -20,6 +20,7 @@ import java.io.File
  *   biblioteca        primeras playlists, álbumes, artistas y canciones
  *   letra [silabas]   resumen de la letra actual
  *   eventos [n]       imprime n eventos del socket (por defecto 20)
+ *   remoto [s]        estado de CiderRemote (lo que ven las apps) durante s segundos
  *   nuevo | radio     estanterías de esas pestañas de Apple Music
  *   artista <id>      página de un artista del catálogo
  * Host: variable CIDER_HOST (por defecto 127.0.0.1).
@@ -90,6 +91,20 @@ fun main(args: Array<String>) = runBlocking {
         "buscar" -> api.search(args.drop(1).joinToString(" "), 3).let { r ->
             listOf("canciones" to r.songs, "álbumes" to r.albums, "artistas" to r.artists, "playlists" to r.playlists)
                 .forEach { (k, v) -> println("$k: ${v?.data?.map { it.name }}") }
+        }
+        "remoto" -> {
+            // Estado de CiderRemote (lo que ven las apps) cada 2 s durante n segundos.
+            val seconds = args.getOrNull(1)?.toIntOrNull() ?: 10
+            val scope = kotlinx.coroutines.CoroutineScope(coroutineContext + kotlinx.coroutines.SupervisorJob())
+            val remote = cider.remote.CiderRemote(api, CiderEvents(client, endpoint), scope)
+            remote.start()
+            repeat(seconds / 2) {
+                kotlinx.coroutines.delay(2_000)
+                val s = remote.state.value
+                println("${s.link} | ${s.track?.name} | vivo=${s.track?.isLive} | cola ${s.queuePosition}/${s.queueTotal} | ${"%.1f".format(s.progress.positionSec)}/${s.progress.durationSec}")
+            }
+            remote.stop()
+            scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
         }
         "eventos" -> {
             val n = args.getOrNull(1)?.toIntOrNull() ?: 20
