@@ -641,6 +641,40 @@ final class DemoFlows: XCTestCase {
         save("30f-desplazada-desde-una-fila")
     }
 
+    /// Mantener pulsado el miniplayer saca la tarjeta de la canción que suena con su menú, como Apple Music
+    /// en iOS 27 (grabación del usuario del 2026-12-07), con la barra desplegada y minimizada; un toque
+    /// sigue abriendo la hoja.
+    func testMiniPlayerMenu() {
+        record("32-recorrido-menu-miniplayer")
+        let app = launch(["-demoTab", "library"])
+        let mini = app.otherElements["miniPlayer"]
+        guard mini.waitForExistence(timeout: 10) else { return }
+        sleep(3)
+        var lines: [String] = []
+        func probe(_ name: String, _ shot: String) {
+            mini.press(forDuration: 1.3)
+            sleep(2)
+            save(shot)
+            let album = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Album' OR label CONTAINS[c] 'álbum'")).firstMatch.exists
+            let queue = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Play Next' OR label CONTAINS[c] 'continuaci'")).firstMatch.exists
+            let sheetOpen = app.buttons["lyricsButton"].exists
+            lines.append("\(name): menú \(album ? "sí" : "NO") · acciones de cola \(queue ? "SÍ (no deberían)" : "no") · hoja \(sheetOpen ? "ABIERTA" : "cerrada")")
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+            sleep(2)
+        }
+        probe("barra desplegada", "32a-miniplayer-mantener-pulsado")
+        // Minimizar la barra desplazando la biblioteca hacia abajo.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -300)), withVelocity: XCUIGestureVelocity(rawValue: 600), thenHoldForDuration: 0.2)
+        sleep(2)
+        probe("barra minimizada", "32b-miniplayer-minimizado-mantener-pulsado")
+        mini.tap()
+        sleep(2)
+        save("32c-toque-abre-la-hoja")
+        lines.append("toque: hoja \(app.buttons["lyricsButton"].exists ? "abierta" : "NO abierta")")
+        write("32-menu-miniplayer.txt", lines.joined(separator: "\n"))
+    }
+
     /// La sombra de arriba de un álbum desplazado, antes y después de pasar por segundo plano y de cambiar
     /// de aspecto claro/oscuro: iOS rehacía el desenfoque y quedaba un bloque gris cortado en recto.
     func testShadeAfterBackground() {

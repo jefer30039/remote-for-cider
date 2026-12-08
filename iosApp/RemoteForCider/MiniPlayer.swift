@@ -1,3 +1,4 @@
+import Shared
 import SwiftUI
 
 /// Miniplayer en el accesorio inferior del `TabView`: con la barra minimizada (`.inline`) lleva
@@ -32,6 +33,9 @@ struct MiniPlayer: View {
                 sheet.capsuleScheme = scheme
             }
             .contentShape(Rectangle())
+            // Mantenerlo pulsado saca la tarjeta de la canción con su menú, como una fila de canción
+            // (Apple Music en iOS 27, grabación del usuario del 2026-12-07).
+            .modifier(MiniSongMenu(track: track, enabled: track != nil && store.link == .online && !sheet.coversMini))
             .onTapGesture {
                 // Sin conexión, tocarlo abre el diagnóstico (y además busca el PC en la red), como Android.
                 if store.unreachable {
@@ -64,6 +68,22 @@ struct MiniPlayer: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("miniPlayer")
+    }
+}
+
+/// El menú de mantener pulsado del miniplayer: el de una canción, para la que suena.
+private struct MiniSongMenu: ViewModifier {
+    let track: Track?
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if let track, let id = track.playParams?.id, !id.hasPrefix("live:"), enabled {
+            content.songMenu(type: id.hasPrefix("i.") ? "library-songs" : "songs", id: id, name: track.name,
+                             artist: track.artistName, album: track.albumName, artwork: track.artwork,
+                             nowPlaying: true)
+        } else {
+            content
+        }
     }
 }
 

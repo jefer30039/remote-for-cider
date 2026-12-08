@@ -18,9 +18,11 @@ enum SongLinksCache {
 extension View {
     /// Menú de canción de Apple Music (mantener pulsado): arriba la tarjeta de la canción (carátula,
     /// título, artista y álbum, si se dan) y debajo las opciones (`SongMenuItems`).
+    /// `nowPlaying`: es la canción que suena (miniplayer): sin «Reproducir» ni las acciones de la cola.
     func songMenu(type: String, id: String, name: String, artist: String? = nil, album: String? = nil,
-                  artwork: Shared.Artwork? = nil, enabled: Bool = true) -> some View {
-        modifier(SongMenuModifier(type: type, id: id, name: name, artist: artist, album: album, artwork: artwork, enabled: enabled))
+                  artwork: Shared.Artwork? = nil, enabled: Bool = true, nowPlaying: Bool = false) -> some View {
+        modifier(SongMenuModifier(type: type, id: id, name: name, artist: artist, album: album, artwork: artwork,
+                                  enabled: enabled, nowPlaying: nowPlaying))
     }
 
     /// Deslizar a la derecha dentro de un `List`: al final (naranja, la primera: es la que se ejecuta al
@@ -65,6 +67,7 @@ private struct SongMenuModifier: ViewModifier {
     let album: String?
     let artwork: Shared.Artwork?
     let enabled: Bool
+    let nowPlaying: Bool
     @State private var addingToPlaylist = false
 
     /// Iconos del menú del color del texto, como Apple Music (sin esto salen del acento azul de la app).
@@ -78,14 +81,14 @@ private struct SongMenuModifier: ViewModifier {
                 content
             } else if artwork != nil || artist != nil {
                 content.contextMenu {
-                    SongMenuItems(type: type, id: id, addToPlaylist: { addingToPlaylist = true })
+                    SongMenuItems(type: type, id: id, nowPlaying: nowPlaying, addToPlaylist: { addingToPlaylist = true })
                 } preview: {
                     SongPreviewCard(name: name, artist: artist, album: album, artwork: artwork)
                 }
                 .tint(Self.iconTint)
             } else {
                 content.contextMenu {
-                    SongMenuItems(type: type, id: id, addToPlaylist: { addingToPlaylist = true })
+                    SongMenuItems(type: type, id: id, nowPlaying: nowPlaying, addToPlaylist: { addingToPlaylist = true })
                 }
                 .tint(Self.iconTint)
             }
@@ -182,6 +185,9 @@ struct SongMenuItems: View {
     @Environment(\.openRoute) private var openRoute
     let type: String
     let id: String
+    /// La canción que suena (mantener pulsado el miniplayer): Apple Music no ofrece ahí reproducirla ni
+    /// las acciones de la cola.
+    var nowPlaying = false
     let addToPlaylist: () -> Void
     private let account = Account.shared
 
@@ -197,7 +203,7 @@ struct SongMenuItems: View {
                 } else {
                     Button("Favorite", systemImage: "star.fill") { account.setRating(store.api, type: type, id: id, .favorite) }
                 }
-            } else {
+            } else if !nowPlaying {
                 Button("Play", systemImage: "play.fill") { store.play(type: type, id: id) }
             }
             Button("Share", systemImage: "square.and.arrow.up.fill") {
@@ -208,10 +214,12 @@ struct SongMenuItems: View {
         Section {
             Button("Add to a Playlist…", systemImage: "text.badge.plus", action: addToPlaylist)
         }
-        Section {
-            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { store.playNext(type: type, id: id) }
-            if store.hasUpNext {
-                Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { store.playLast(type: type, id: id) }
+        if !nowPlaying {
+            Section {
+                Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { store.playNext(type: type, id: id) }
+                if store.hasUpNext {
+                    Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { store.playLast(type: type, id: id) }
+                }
             }
         }
         Section {
