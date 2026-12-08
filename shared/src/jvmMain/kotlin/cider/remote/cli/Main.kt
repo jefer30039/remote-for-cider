@@ -109,7 +109,7 @@ fun main(args: Array<String>) = runBlocking {
             val start = kotlin.time.TimeSource.Monotonic.markNow()
             fun line(s: cider.remote.PlayerState) =
                 "${"%6.1f".format(start.elapsedNow().inWholeMilliseconds / 1000.0)} s | ${s.link} | ${s.track?.name} | " +
-                    "vivo=${s.track?.isLive} | cola ${s.queuePosition}/${s.queueTotal} | " +
+                    "vivo=${s.track?.isLive} hueco=${s.liveGap} | cola ${s.queuePosition}/${s.queueTotal} | " +
                     "${"%.1f".format(s.progress.positionSec)}/${s.progress.durationSec} ${if (s.isPlaying) "sonando" else "parado"}"
             remote.start()
             val watcher = scope.launch {
@@ -117,7 +117,7 @@ fun main(args: Array<String>) = runBlocking {
                 var lastPrint = start.elapsedNow()
                 while (true) {
                     val s = remote.state.value
-                    val key = listOf(s.link, s.track?.name, s.track?.isLive, s.queueTotal, s.isPlaying)
+                    val key = listOf(s.link, s.track?.name, s.track?.isLive, s.liveGap, s.queueTotal, s.isPlaying)
                     if (key != last || (start.elapsedNow() - lastPrint).inWholeSeconds >= 5) {
                         println(line(s)); last = key; lastPrint = start.elapsedNow()
                     }
