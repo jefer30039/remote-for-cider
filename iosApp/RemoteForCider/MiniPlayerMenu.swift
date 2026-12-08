@@ -66,7 +66,7 @@ struct MiniContextMenu: UIViewRepresentable {
 
         func attach() {
             guard window != nil, let target = Self.container(above: self) else { return }
-            if target === host, interaction.map({ target.interactions.contains($0) }) == true { return }
+            if target === host, let mine = interaction, target.interactions.contains(where: { $0 === mine }) { return }
             detach()
             // Si el miniplayer se rehízo (barra minimizada ↔ desplegada), el de antes deja de mandar.
             for old in target.interactions where old is Interaction { target.removeInteraction(old) }
