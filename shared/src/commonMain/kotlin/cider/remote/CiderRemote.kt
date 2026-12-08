@@ -317,11 +317,16 @@ class CiderRemote(
             val snap = api.playback()
             val status = runCatching { api.nowPlayingStatus() }.getOrNull()
             val queue = runCatching { api.queuePosition() }.getOrNull()
-            _state.update { it.applySnapshot(snap).copy(
-                inLibrary = status?.inLibrary ?: snap.nowPlaying?.inLibrary,
-                queuePosition = queue?.position ?: it.queuePosition,
-                queueTotal = queue?.total ?: it.queueTotal,
-            ).markedLive() }
+            _state.update {
+                // Solo sigue «en vivo» lo que ya lo estaba; marcarlo de nuevo lo decide verifyLive.
+                val wasLive = it.track?.onLiveRadio == true
+                it.applySnapshot(snap).copy(
+                    inLibrary = status?.inLibrary ?: snap.nowPlaying?.inLibrary,
+                    queuePosition = queue?.position ?: it.queuePosition,
+                    queueTotal = queue?.total ?: it.queueTotal,
+                ).markedLive(canMark = wasLive)
+            }
+            if (snap.nowPlaying != null) verifyLive()
         } catch (e: CiderException) {
             if (e.isUnauthorized) _signals.emit(RemoteSignal.Unauthorized(e))
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
@@ -340,8 +345,17 @@ class CiderRemote(
         liveJob?.cancel()
         liveJob = scope.launch {
             delay(1_200)
-            val total = runCatching { api.queuePosition().total }.getOrNull() ?: return@launch
-            _state.update { it.copy(queueTotal = total).markedLive() }
+            val first = runCatching { api.queuePosition().total }.getOrNull() ?: return@launch
+            if (first > 0) {
+                _state.update { it.copy(queueTotal = first).markedLive(canMark = false) }
+                return@launch
+            }
+            // Cola vacía: puede ser una emisora o que Cider aún no haya llenado la cola de lo que se acaba de
+            // poner (desde «Nada sonando» salía «en vivo» un momento, lo vio el usuario el 2026-12-07). Se
+            // marca solo si sigue vacía un rato después.
+            delay(1_500)
+            val second = runCatching { api.queuePosition().total }.getOrNull() ?: return@launch
+            _state.update { it.copy(queueTotal = second).markedLive(canMark = second == 0) }
         }
     }
 
@@ -364,12 +378,15 @@ class CiderRemote(
                 // Sin canción (cola vaciada): Cider manda atributos vacíos; el resumen da `nowPlaying: null`.
                 if (track.name.isBlank()) { loadSnapshot(); return }
                 _state.update {
+                    // Cambio de canción dentro de una emisora: sigue en vivo sin esperar. Si no, lo decide
+                    // verifyLive (la cola que conoce la app puede ser vieja: la de «Nada sonando», 0).
+                    val wasLive = it.track?.onLiveRadio == true
                     it.copy(
                         track = track,
                         inLibrary = track.inLibrary,
                         inFavorites = (data as? JsonObject)?.get("inFavorites")?.jsonPrimitive?.booleanOrNull,
                         progress = Progress(durationSec = track.durationInMillis / 1000.0, playing = it.isPlaying),
-                    ).markedLive()
+                    ).markedLive(canMark = wasLive)
                 }
                 _signals.emit(RemoteSignal.TrackChanged)
                 verifyLive()
