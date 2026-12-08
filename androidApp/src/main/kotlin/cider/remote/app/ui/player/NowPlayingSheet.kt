@@ -1274,11 +1274,17 @@ private fun PlayPause(remote: CiderRemote, state: PlayerState, size: Dp, touch: 
 )
 
 /** Pausa, o detener con una radio en directo; reproducir si no suena. */
+/**
+ * Radio en directo: la canción de una emisora o el rato en que Cider ya la hace sonar pero aún no la nombra
+ * (`liveGap`, sin canción). Solo detener; sin anterior ni siguiente.
+ */
+internal val PlayerState.isLiveNow: Boolean get() = track?.isLive == true || liveGap
+
 internal fun playIcon(state: PlayerState): ImageVector =
-    if (!state.isPlaying) AppleIcons.Play else if (state.track?.isLive == true) AppleIcons.Stop else AppleIcons.Pause
+    if (!state.isPlaying) AppleIcons.Play else if (state.isLiveNow) AppleIcons.Stop else AppleIcons.Pause
 
 internal fun playLabel(state: PlayerState): Int =
-    if (!state.isPlaying) R.string.action_play else if (state.track?.isLive == true) R.string.action_stop else R.string.action_pause
+    if (!state.isPlaying) R.string.action_play else if (state.isLiveNow) R.string.action_stop else R.string.action_pause
 
 /** Anterior/siguiente de iOS 26: el glifo, a 46 dp, sale 42 × 29 dp; Apple lo dibuja 38 × 22. */
 private val SkipSquash = Offset(0.91f, 0.76f)

@@ -151,7 +151,7 @@ fun MiniPlayer(
             enabled = status.active, onClick = remote::togglePlay,
         )
         // Radio en directo: no hay siguiente (atenuado, como sin canción).
-        val live = state.track?.isLive == true
+        val live = state.isLiveNow
         val next: () -> Color = if (status.active && !live) primary else ({ primary().copy(alpha = 0.3f) })
         // Minimizado: el botón de siguiente se estrecha y desvanece.
         Box(
@@ -265,7 +265,7 @@ fun WideMiniPlayer(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Radio en directo: solo detener; lo demás atenuado y sin efecto.
-        val skip = on && state.track?.isLive != true
+        val skip = on && !state.isLiveNow
         val shuffle = state.shuffle
         MiniButton(Icons.Filled.Shuffle, stringResource(R.string.action_shuffle), tint = { if (!skip) off() else if (shuffle) accent else dim() }, size = 22.dp, enabled = skip) { remote.toggleShuffle() }
         MiniButton(AppleIcons.Backward, stringResource(R.string.action_previous), tint = if (skip) main else ({ off() }), size = 30.dp, enabled = skip, onClick = remote::previous)
@@ -346,6 +346,8 @@ private fun rememberMiniStatus(state: PlayerState, onOpen: () -> Unit): MiniStat
         )
         offline -> MiniStatus(offlineTitle, offlineSubtitle, Icons.Filled.WifiOff, active = false, onTap = diagnose, loading = searching)
         state.link == Link.Connecting || linkOffline -> MiniStatus(stringResource(R.string.status_connecting), null, Icons.Filled.MusicNote, active = false, onTap = {}, loading = true)
+        // Emisora puesta que Cider aún no nombra (15–35 s): suena, pero no hay canción que abrir. Solo detener.
+        state.liveGap -> MiniStatus(stringResource(R.string.status_live_radio), null, AppleIcons.TabRadio, active = true, onTap = {})
         else -> MiniStatus(stringResource(R.string.status_not_playing), null, Icons.Filled.MusicNote, active = false, onTap = {})
     }
 }
