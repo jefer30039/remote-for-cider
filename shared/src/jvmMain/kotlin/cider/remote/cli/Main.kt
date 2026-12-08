@@ -10,6 +10,7 @@ import cider.remote.albumExtras
 import cider.remote.browse
 import cider.remote.home
 import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.File
 
@@ -20,7 +21,7 @@ import java.io.File
  *   biblioteca        primeras playlists, álbumes, artistas y canciones
  *   letra [silabas]   resumen de la letra actual
  *   eventos [n]       imprime n eventos del socket (por defecto 20)
- *   remoto [s]        estado de CiderRemote (lo que ven las apps) durante s segundos
+ *   remoto [s]        cambios del estado de CiderRemote (lo que ven las apps) durante s segundos
  *   nuevo | radio     estanterías de esas pestañas de Apple Music
  *   artista <id>      página de un artista del catálogo
  *   emparejar         pide un token (Cider muestra su diálogo; no lo guarda)
@@ -100,16 +101,31 @@ fun main(args: Array<String>) = runBlocking {
                 .forEach { (k, v) -> println("$k: ${v?.data?.map { it.name }}") }
         }
         "remoto" -> {
-            // Estado de CiderRemote (lo que ven las apps) cada 2 s durante n segundos.
+            // Estado de CiderRemote (lo que ven las apps): una línea por cada cambio de canción, vivo o cola,
+            // y cada 5 s, durante s segundos.
             val seconds = args.getOrNull(1)?.toIntOrNull() ?: 10
             val scope = kotlinx.coroutines.CoroutineScope(coroutineContext + kotlinx.coroutines.SupervisorJob())
             val remote = cider.remote.CiderRemote(api, CiderEvents(client, endpoint), scope)
+            val start = kotlin.time.TimeSource.Monotonic.markNow()
+            fun line(s: cider.remote.PlayerState) =
+                "${"%6.1f".format(start.elapsedNow().inWholeMilliseconds / 1000.0)} s | ${s.link} | ${s.track?.name} | " +
+                    "vivo=${s.track?.isLive} | cola ${s.queuePosition}/${s.queueTotal} | " +
+                    "${"%.1f".format(s.progress.positionSec)}/${s.progress.durationSec} ${if (s.isPlaying) "sonando" else "parado"}"
             remote.start()
-            repeat(seconds / 2) {
-                kotlinx.coroutines.delay(2_000)
-                val s = remote.state.value
-                println("${s.link} | ${s.track?.name} | vivo=${s.track?.isLive} | cola ${s.queuePosition}/${s.queueTotal} | ${"%.1f".format(s.progress.positionSec)}/${s.progress.durationSec}")
+            val watcher = scope.launch {
+                var last: Any? = null
+                var lastPrint = start.elapsedNow()
+                while (true) {
+                    val s = remote.state.value
+                    val key = listOf(s.link, s.track?.name, s.track?.isLive, s.queueTotal, s.isPlaying)
+                    if (key != last || (start.elapsedNow() - lastPrint).inWholeSeconds >= 5) {
+                        println(line(s)); last = key; lastPrint = start.elapsedNow()
+                    }
+                    kotlinx.coroutines.delay(100)
+                }
             }
+            kotlinx.coroutines.delay(seconds * 1000L)
+            watcher.cancel()
             remote.stop()
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
         }
