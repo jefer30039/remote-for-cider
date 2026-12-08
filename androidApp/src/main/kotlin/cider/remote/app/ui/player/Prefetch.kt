@@ -29,6 +29,9 @@ internal const val HeroArtworkPx = 1200
 internal const val SheetBackgroundPx = 64
 /** El del miniplayer: casi siempre ya está en memoria y sirve de anticipo. */
 internal const val PreviewArtworkPx = 120
+
+/** Carátula de la tarjeta de canción (SongPreviewCard, `px = 300`). */
+internal const val SongCardArtworkPx = 300
 /** Ancho con que se pide el fotograma fijo del vídeo vertical (3:4). */
 private const val HeroPreviewPx = 1200
 
@@ -140,6 +143,8 @@ private suspend fun prefetch(context: Context, remote: CiderRemote, track: Track
     enqueue(if (wide) WideSheetArtworkPx else SheetArtworkPx)
     enqueue(SheetBackgroundPx)
     enqueue(PreviewArtworkPx)
+    // La de la tarjeta de mantener pulsado el miniplayer (SongPreviewCard): sin esto salía negra un momento (iOS).
+    enqueue(SongCardArtworkPx)
     // Con portada animada (teléfono): la carátula grande, el fotograma fijo del vídeo y dónde cae en él la carátula.
     val cover = if (wide) null else AnimatedCovers.load(remote, track.catalogId)
     if (cover?.tall != null) {

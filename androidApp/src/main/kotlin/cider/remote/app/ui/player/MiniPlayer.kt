@@ -71,6 +71,7 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.shapes.Capsule
+import kotlinx.coroutines.launch
 import cider.remote.app.ui.components.GlassBackdrop
 import cider.remote.app.ui.components.combinedClickableCompat
 
@@ -92,10 +93,14 @@ fun MiniPlayer(
     thumb: Modifier = Modifier,
     /** Solo el contenido, sin vidrio ni toques: el que va arriba de la tarjeta mientras la hoja crece o se encoge. */
     bare: Boolean = false,
+    /** Mantener pulsado: la tarjeta y el menú de la canción (Apple Music en iOS 27). Ver [rememberMiniPress]. */
+    menu: cider.remote.app.ui.components.MenuMorphAnchor? = null,
+    onLongPress: (() -> Unit)? = null,
 ) {
     val shape = CircleShape
     val openDescription = stringResource(R.string.action_open_now_playing)
     val status = rememberMiniStatus(state, onOpen)
+    val press = rememberMiniPress(state, status, bare, menu, onLongPress)
     androidx.compose.runtime.CompositionLocalProvider(LocalMiniInert provides bare) {
     // El mismo vidrio que la barra de pestañas (Kyant): vibrancia, desenfoque 8 dp, lente 24 dp,
     // brillo del canto y sombra propia, sobre la misma capa de la página.
@@ -109,6 +114,7 @@ fun MiniPlayer(
     val secondary: () -> Color = { label?.invoke()?.copy(alpha = 0.6f) ?: themeSecondary }
     Row(
         modifier.fillMaxWidth()
+            .then(press.scale)
             .then(
                 if (bare) Modifier
                 else if (backdrop != null && !cider.remote.app.ui.Appearance.lite) Modifier.drawBackdrop(
@@ -125,7 +131,7 @@ fun MiniPlayer(
             )
             .then(
                 if (bare) Modifier.clearAndSetSemantics { }
-                else Modifier.combinedClickableCompat(onClick = status.onTap)
+                else Modifier.combinedClickableCompat(onClick = status.onTap, onLongClick = press.onLongClick, interactionSource = press.source)
                     .semantics { contentDescription = if (state.track != null) openDescription else listOfNotNull(status.title, status.subtitle).joinToString(". ") },
             )
             .padding(start = 12.dp, end = 8.dp),
@@ -225,9 +231,13 @@ fun WideMiniPlayer(
     thumb: Modifier = Modifier,
     /** Solo el contenido, sin vidrio ni toques (ver MiniPlayer). */
     bare: Boolean = false,
+    /** Mantener pulsada la canción: la tarjeta y el menú (ver MiniPlayer). */
+    menu: cider.remote.app.ui.components.MenuMorphAnchor? = null,
+    onLongPress: (() -> Unit)? = null,
 ) {
     val openDescription = stringResource(R.string.action_open_now_playing)
     val status = rememberMiniStatus(state) { onOpen(null) }
+    val press = rememberMiniPress(state, status, bare, menu, onLongPress)
     androidx.compose.runtime.CompositionLocalProvider(LocalMiniInert provides bare) {
     // El mismo vidrio que el miniplayer y la barra del teléfono (Kyant): vibrancia, desenfoque
     // 8 dp, lente 24 dp, brillo del canto y sombra propia, sobre la misma capa de la página.
@@ -245,6 +255,7 @@ fun WideMiniPlayer(
     val main: () -> Color = if (on) primary else off
     Row(
         modifier.height(63.dp)
+            .then(press.scale)
             .then(
                 // Modo rendimiento: superficie lisa del tema, como el miniplayer sin vidrio.
                 if (bare) Modifier.clearAndSetSemantics { }
@@ -280,7 +291,7 @@ fun WideMiniPlayer(
         ) { remote.cycleRepeat() }
         Row(
             Modifier.weight(1f).padding(horizontal = 10.dp).clip(RoundedCornerShape(8.dp))
-                .then(if (bare) Modifier else Modifier.combinedClickableCompat(onClick = status.onTap))
+                .then(if (bare) Modifier else Modifier.combinedClickableCompat(onClick = status.onTap, onLongClick = press.onLongClick, interactionSource = press.source))
                 .semantics { contentDescription = if (state.track != null) openDescription else listOfNotNull(status.title, status.subtitle).joinToString(". ") },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -297,6 +308,44 @@ fun WideMiniPlayer(
         MiniButton(Icons.AutoMirrored.Filled.FormatListBulleted, stringResource(R.string.up_next), tint = if (hasTrack) primary else off, size = 26.dp, enabled = hasTrack) { onOpen(SheetMode.Queue) }
     }
     }
+}
+
+/**
+ * Mantener pulsado el miniplayer (Apple Music en iOS 27): mientras se pulsa, la pieza entera se hincha un poco y, al
+ * cumplirse la pulsación larga, sale de ella la tarjeta de la canción con su menú ([menu] es el ancla del menú, que
+ * lee de aquí lo hinchada que está). Solo con canción, conexión y sin radio en directo; si el dedo se mueve (deslizar
+ * hacia arriba abre la hoja) la pulsación se cancela y vuelve a su tamaño.
+ */
+private class MiniPress(val source: androidx.compose.foundation.interaction.MutableInteractionSource?, val onLongClick: (() -> Unit)?, val scale: Modifier)
+
+/** Cuánto se hincha la pieza bajo el dedo antes de convertirse en la tarjeta. */
+private const val MiniPressScale = 1.04f
+
+@Composable
+private fun rememberMiniPress(
+    state: PlayerState, status: MiniStatus, bare: Boolean,
+    menu: cider.remote.app.ui.components.MenuMorphAnchor?, onLongPress: (() -> Unit)?,
+): MiniPress {
+    val enabled = !bare && menu != null && onLongPress != null && state.track != null && status.active && !state.isLiveNow
+    val source = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val inflate = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(source, enabled) {
+        if (!enabled) { inflate.snapTo(1f); return@LaunchedEffect }
+        source.interactions.collect { i ->
+            when (i) {
+                is androidx.compose.foundation.interaction.PressInteraction.Press -> launch {
+                    inflate.animateTo(MiniPressScale, androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                }
+                is androidx.compose.foundation.interaction.PressInteraction.Release,
+                is androidx.compose.foundation.interaction.PressInteraction.Cancel -> launch {
+                    inflate.animateTo(1f, androidx.compose.animation.core.spring(0.7f, 500f))
+                }
+            }
+        }
+    }
+    if (menu != null && !bare) menu.pressScale = { inflate.value }
+    val scale = androidx.compose.runtime.remember(inflate) { Modifier.graphicsLayer { scaleX = inflate.value; scaleY = inflate.value } }
+    return MiniPress(if (enabled) source else null, if (enabled) onLongPress else null, scale)
 }
 
 /**

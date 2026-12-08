@@ -296,14 +296,25 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
     // sitio y la tarjeta la tapa al crecer.
     // Lo minimizada que está la barra (se decide dentro de la página): el miniplayer de encima de la tarjeta lo copia.
     val miniCompact = remember { arrayOf<() -> Float>({ 0f }) }
-    val miniModifier = remember(sheet) {
+    // Mantener pulsado el miniplayer (Apple Music en iOS 27): su pieza de vidrio crece hasta ser la tarjeta de la
+    // canción y el menú sale de ella. Mientras el menú está a la vista el miniplayer de verdad no se dibuja.
+    val miniMenuAnchor = remember { cider.remote.app.ui.components.MenuMorphAnchor().apply { card = true } }
+    var miniMenu by remember { mutableStateOf(false) }
+    val darkMiniNow by androidx.compose.runtime.rememberUpdatedState(darkMini)
+    miniMenuAnchor.dark = { darkMiniNow }
+    val miniModifier = remember(sheet, miniMenuAnchor) {
         Modifier.onGloballyPositioned { c ->
             if (!sheet.visible) {
                 val at = c.positionInRoot()
                 sheet.measureMini(Rect(at.x, at.y, at.x + c.size.width, at.y + c.size.height))
             }
-        }.graphicsLayer { alpha = if (sheet.visible) 0f else 1f }
+            if (!miniMenuAnchor.active) {
+                val at = c.positionOnScreen()
+                miniMenuAnchor.bounds = Rect(at.x, at.y, at.x + c.size.width, at.y + c.size.height)
+            }
+        }.graphicsLayer { alpha = if (sheet.visible || miniMenuAnchor.replaced) 0f else 1f }
     }
+    val openMiniMenu: () -> Unit = { if (!sheet.visible) miniMenu = true }
     // De dónde sale la carátula dentro de la tarjeta: la miniatura del miniplayer en reposo.
     val thumbModifier = remember(sheet) {
         Modifier.onGloballyPositioned { c ->
@@ -976,6 +987,7 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
             if (showMini) WideMiniPlayer(
                 remote, state, haze, onOpen = openSheet,
                 label = { miniLabel.value }, container = { miniVeil.value }, thumb = thumbModifier,
+                menu = miniMenuAnchor, onLongPress = openMiniMenu,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = barBottom)
                     .widthIn(max = WideMiniMaxWidth).fillMaxWidth().padding(horizontal = SideMargin)
                     .then(miniModifier)
@@ -1002,7 +1014,7 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
                 if (showMini) MiniPlayer(
                     remote, state, onOpen = { openSheet(SheetMode.Artwork) }, haze = haze,
                     compact = { minimize.value }, label = { miniLabel.value }, container = { miniVeil.value },
-                    thumb = thumbModifier,
+                    thumb = thumbModifier, menu = miniMenuAnchor, onLongPress = openMiniMenu,
                     modifier = Modifier.height(MiniHeight).layout { measurable, constraints ->
                         val p = minimize.value.coerceIn(0f, 1f)
                         val shift = (pillShift.toPx() * p).roundToInt()
@@ -1053,6 +1065,30 @@ fun MainScreen(remote: CiderRemote, connection: SavedConnection, onForget: () ->
         // Compuesta desde que se apoya el dedo en el miniplayer (SheetState.warm) y mientras se ve; el vidrio de la tarjeta
         // y el miniplayer de encima siguen compuestos con la hoja quieta (sin dibujarse): crearlos al empezar a cerrar
         // costaba los primeros fotogramas del gesto.
+        // Menú de la canción que suena al mantener pulsado el miniplayer. «Ir al álbum/artista» abre en la pestaña actual.
+        val menuTrack = state.track
+        if (menuTrack != null) {
+            val pid = menuTrack.playParams?.id
+            val menuId = menuTrack.catalogId ?: pid
+            miniMenuAnchor.replica = {
+                if (wide) WideMiniPlayer(remote, state, haze, onOpen = {}, label = { miniLabel.value }, bare = true)
+                else MiniPlayer(remote, state, onOpen = {}, compact = { miniCompact[0]() }, label = { miniLabel.value }, bare = true)
+            }
+            if (menuId != null) CompositionLocalProvider(
+                cider.remote.app.ui.components.LocalMenuMorph provides miniMenuAnchor,
+                LocalOpenRoute provides { r -> pages.push(r) },
+            ) {
+                cider.remote.app.ui.components.SongMenu(
+                    remote, miniMenu, { miniMenu = false },
+                    type = if (menuId.startsWith("i.")) "library-songs" else "songs", id = menuId,
+                    preview = cider.remote.app.ui.components.SongPreview(menuTrack.name, menuTrack.artistName, menuTrack.albumName.takeIf { it.isNotBlank() }, menuTrack.artwork),
+                    nowPlaying = true,
+                )
+            }
+        }
+        // Si la canción se va (o se abre la hoja) con el menú abierto, se cierra.
+        LaunchedEffect(menuTrack == null || sheet.visible) { if (menuTrack == null || sheet.visible) miniMenu = false }
+
         val sheetComposed by remember(sheet) { derivedStateOf { sheet.visible || sheet.warm } }
         if (sheetComposed && hasTrack) SheetCardGlass(sheet, haze, darkMini)
 

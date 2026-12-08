@@ -100,6 +100,15 @@ class MenuMorphAnchor {
      * tono de golpe.
      */
     var dark: (() -> Boolean)? = null
+    /**
+     * La tarjeta de la canción ([MorphMenu] con `header`) sale de este ancla, que es una pieza de vidrio entera (el
+     * miniplayer, Apple Music en iOS 27): el vidrio del ancla crece hasta ser la tarjeta y el menú sale de ella. Con
+     * [replica] = el contenido del ancla sin vidrio, que se funde al empezar. Mientras el menú está a la vista,
+     * [replaced] es verdadero y el ancla de verdad no se dibuja (si no, quedaba debajo una cápsula vacía).
+     */
+    var card = false
+    /** Lo hinchada que está el ancla al abrirse el menú (la pulsación la agranda un poco, como iOS). */
+    var pressScale: () -> Float = { 1f }
 }
 
 /**
@@ -155,9 +164,12 @@ internal fun MorphMenu(
             // Con tarjeta: no se anima hasta saber su alto (si no, el panel se coloca sin ella y salta).
             if (header != null) androidx.compose.runtime.snapshotFlow { morph.head }.first { it > 0 }
             anchor.active = true
-            if (!lite && anchor.replica != null) anchor.replaced = true
+            if (anchor.card && header != null) morph.startScale = anchor.pressScale()
+            if (anchor.card || (!lite && anchor.replica != null)) anchor.replaced = true
             morph.run(open = true, lite = lite)
         } else if (shown) {
+            // Al cerrar, el ancla vuelve sin hinchar: la tarjeta aterriza a su tamaño.
+            morph.startScale = 1f
             morph.run(open = false, lite = lite)
             // Primero vuelve el botón de verdad y, cuando ya se ha dibujado, se va la ventana con su copia.
             if (anchor.replaced) { anchor.replaced = false; repeat(2) { withFrameNanos { } } }
@@ -174,7 +186,9 @@ internal fun MorphMenu(
         }
     }
     if (!shown) return
+    val card = header != null && anchor.card
     morph.row = if (header != null) anchor.bounds else null
+    morph.card = card
     // En tablet las filas ocupan todo el ancho: la tarjeta sale donde estaba el dedo, no en el centro (pedido del usuario).
     val wide = cider.remote.app.ui.LocalWindowLayout.current.expanded
     morph.touchX = if (header != null && wide) LastTouch.x.takeUnless { it.isNaN() } else null
@@ -223,8 +237,59 @@ internal fun MorphMenu(
                     .then(if (header != null) Modifier.drawBehind { drawRect(Color.Black.copy(alpha = 0.35f * morph.grown())) } else Modifier)
                     .pointerInput(Unit) { detectTapGestures { onDismiss() } },
             )
+            // La tarjeta sale del vidrio del ancla (el miniplayer): crece desde su rectángulo, con su vidrio, y pasa
+            // a ser la tarjeta opaca mientras el contenido del ancla se funde y el de la tarjeta aparece.
+            if (header != null && card) {
+                val cardBg = songCardColor(androidx.compose.foundation.isSystemInDarkTheme())
+                val gapPx = with(density) { HeaderGap.roundToPx() }
+                val maxW = with(density) { (LocalConfiguration.current.screenWidthDp - 40).dp.roundToPx() }
+                val miniFlat = Apple.colors.miniPlayer
+                val chrome = if (backdrop != null) Modifier.drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { RoundedRectangle(with(density) { morph.cardRadius(anchor, density, lite).toDp() }) },
+                    effects = {
+                        vibrancy()
+                        blur(8.dp.toPx())
+                        lens(24.dp.toPx(), 24.dp.toPx())
+                    },
+                    onDrawSurface = {
+                        val from = anchor.dark?.invoke()?.let { if (it) darkVeil else lightVeil } ?: surface
+                        drawRect(androidx.compose.ui.graphics.lerp(from, cardBg, morph.cardSolid()))
+                    },
+                ) else Modifier.graphicsLayer {
+                    alpha = if (lite) morph.grown() else 1f
+                    shape = RoundedCornerShape(morph.cardRadius(anchor, density, lite))
+                    clip = true
+                    shadowElevation = 12.dp.toPx()
+                }.drawBehind { drawRect(androidx.compose.ui.graphics.lerp(miniFlat, cardBg, morph.cardSolid())) }
+                Layout(
+                    content = {
+                        Box { if (!lite) anchor.replica?.invoke() }
+                        Box { androidx.compose.runtime.CompositionLocalProvider(LocalCardChrome provides false) { header() } }
+                    },
+                    modifier = Modifier
+                        .offset { val c = morph.cardRect(anchor, this, lite); IntOffset(c.left - root.x.roundToInt(), c.top - root.y.roundToInt()) }
+                        .graphicsLayer { val k = morph.cardScale(); scaleX = k; scaleY = k }
+                        .then(chrome)
+                        .graphicsLayer { clip = true; shape = RoundedCornerShape(morph.cardRadius(anchor, density, lite)) },
+                ) { measurables, _ ->
+                    val content = measurables[1].measure(Constraints(maxWidth = maxW))
+                    val h = content.height + gapPx
+                    if (morph.head != h) morph.head = h
+                    if (morph.headW != content.width) morph.headW = content.width
+                    val b = anchor.bounds
+                    val face = measurables[0].measure(
+                        Constraints.fixed(b.width.roundToInt().coerceAtLeast(1), b.height.roundToInt().coerceAtLeast(1)),
+                    )
+                    val c = morph.cardRect(anchor, this, lite)
+                    layout(c.width, c.height) {
+                        face.placeWithLayer(0, (c.height - face.height) / 2) { alpha = morph.faceAlpha(lite) }
+                        content.placeWithLayer(0, 0) { alpha = morph.cardContentAlpha(lite) }
+                    }
+                }
+            }
             // Tarjeta de la canción encima del panel abierto, alineada a su izquierda (Apple Music en iOS 27).
-            if (header != null) {
+            if (header != null && !card) {
                 val gapPx = with(density) { HeaderGap.roundToPx() }
                 Box(
                     Modifier
@@ -292,7 +357,7 @@ internal fun MorphMenu(
             Layout(
                 content = {
                     // 0: la copia del botón, que se funde mientras el vidrio crece (debajo del contenido: no le quita toques).
-                    Box(Modifier.graphicsLayer { alpha = morph.buttonAlpha(lite) }) { if (!lite) anchor.replica?.invoke() }
+                    Box(Modifier.graphicsLayer { alpha = morph.buttonAlpha(lite) }) { if (!lite && !card) anchor.replica?.invoke() }
                     // 1: el contenido, siempre a su tamaño.
                     Column(
                         Modifier
@@ -384,6 +449,10 @@ private class MorphState {
     var headW by mutableIntStateOf(0)
     /** En tablet, la x (px de pantalla) del dedo que mantuvo pulsada la fila: la tarjeta se centra ahí y no en la pantalla. */
     var touchX by mutableStateOf<Float?>(null)
+    /** La tarjeta sale del vidrio del ancla (ver [MenuMorphAnchor.card]). */
+    var card by mutableStateOf(false)
+    /** Escala del ancla al abrirse (hinchada por la pulsación); 1 al cerrar. */
+    var startScale by mutableFloatStateOf(1f)
 
     /** Las filas atienden toques: solo con el menú abierto o casi. */
     val interactive: Boolean get() = opening && g.value > 0.6f
@@ -439,6 +508,12 @@ private class MorphState {
      * nace de una gota pequeña en su centro.
      */
     private fun origin(anchor: MenuMorphAnchor, den: Density): Rect = with(den) {
+        if (card) {
+            // El panel sale de debajo de la tarjeta tal como está en este fotograma.
+            val c = cardRect(anchor, den, false)
+            val y = c.bottom + HeaderGap.toPx()
+            return Rect(c.left.toFloat(), y, c.left + panel.width * 0.45f, y + panel.height * 0.2f)
+        }
         row?.let { r ->
             // El panel nace pequeño justo debajo de donde empieza la tarjeta (sobre la fila, a 16 dp de su borde),
             // así la tarjeta, que va siempre pegada encima del panel, sale de la fila.
@@ -521,7 +596,46 @@ private class MorphState {
      * Opacidad del vidrio. Desde un botón de vidrio (con copia) es siempre 1: el botón no deja de verse. Desde un
      * botón sin vidrio (el ⋮ de una fila) o un punto, el vidrio se materializa en el primer tramo y se va al final.
      */
-    fun glassAlpha(anchor: MenuMorphAnchor): Float = if (anchor.replica != null) 1f else smooth(0f, 0.1f, g.value)
+    fun glassAlpha(anchor: MenuMorphAnchor): Float =
+        if (card) smooth(0.2f, 0.45f, g.value) else if (anchor.replica != null) 1f else smooth(0f, 0.1f, g.value)
+
+    /**
+     * La tarjeta que sale del ancla, en píxeles de pantalla: del rectángulo del ancla al de la tarjeta abierta (encima
+     * del panel, alineada a su izquierda). Algo por delante del panel, que sale de ella.
+     */
+    fun cardRect(anchor: MenuMorphAnchor, den: Density, lite: Boolean): IntRect = with(den) {
+        val t = target(Rect.Zero)
+        val gap = HeaderGap.roundToPx()
+        val to = IntRect(t.left, t.top - head, t.left + maxOf(headW, 1), t.top - gap)
+        val b = anchor.bounds
+        if (lite || head == 0) return if (head == 0) IntRect(b.left.roundToInt(), b.top.roundToInt(), b.right.roundToInt(), b.bottom.roundToInt()) else to
+        val p = g.value.coerceAtLeast(0f)
+        fun mix(a: Float, b: Int) = (a + (b - a) * p).roundToInt()
+        val left = mix(b.left, to.left); val right = maxOf(left + 1, mix(b.right, to.right))
+        val top = mix(b.top, to.top); val bottom = maxOf(top + 1, mix(b.bottom, to.bottom))
+        IntRect(left, top, right, bottom)
+    }
+
+    /** Esquinas de la tarjeta: las de la cápsula del ancla al principio, las de la tarjeta al llegar. */
+    fun cardRadius(anchor: MenuMorphAnchor, den: Density, lite: Boolean): Float = with(den) {
+        val end = SongCardCorner.toPx()
+        if (lite) return end
+        val r = cardRect(anchor, den, false)
+        val round = minOf(r.width, r.height) / 2f
+        (round + (end - round) * smooth(0f, 0.6f, g.value)).coerceIn(0f, round)
+    }
+
+    /** Cuánto ha pasado la tarjeta del vidrio del ancla a su fondo opaco. */
+    fun cardSolid(): Float = smooth(0.05f, 0.5f, g.value)
+
+    /** El contenido del ancla (la copia del miniplayer): entero al principio, fundido enseguida. */
+    fun faceAlpha(lite: Boolean): Float = if (lite) 0f else 1f - smooth(0.04f, 0.3f, g.value)
+
+    /** El contenido de la tarjeta: aparece mientras crece. */
+    fun cardContentAlpha(lite: Boolean): Float = if (lite) 1f else smooth(0.2f, 0.6f, g.value)
+
+    /** La hinchazón de la pulsación, que se deshace mientras la tarjeta crece. */
+    fun cardScale(): Float = 1f + (startScale - 1f) * (1f - smooth(0f, 0.35f, g.value.coerceAtLeast(0f)))
 
     /**
      * Radio de las esquinas (px): redondo del todo (el círculo o la cápsula del botón) hasta pasada la mitad de

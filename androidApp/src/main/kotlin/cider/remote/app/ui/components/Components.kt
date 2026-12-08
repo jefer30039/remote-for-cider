@@ -213,12 +213,15 @@ fun ListRow(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-fun Modifier.combinedClickableCompat(onClick: (() -> Unit)?, onLongClick: (() -> Unit)? = null, ripple: Boolean = true): Modifier =
+fun Modifier.combinedClickableCompat(
+    onClick: (() -> Unit)?, onLongClick: (() -> Unit)? = null, ripple: Boolean = true,
+    interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
+): Modifier =
     if (onClick == null && onLongClick == null) this
     // Sin onda ([ripple] = false): la onda del sistema se anima en el hilo de render y ensucia la página
     // en cada fotograma mientras dura (ver ZoomAnchor.flying).
-    else if (!ripple) combinedClickable(interactionSource = null, indication = null, onClick = onClick ?: {}, onLongClick = onLongClick)
-    else combinedClickable(interactionSource = null, indication = QuietRipple, onClick = onClick ?: {}, onLongClick = onLongClick)
+    else if (!ripple) combinedClickable(interactionSource = interactionSource, indication = null, onClick = onClick ?: {}, onLongClick = onLongClick)
+    else combinedClickable(interactionSource = interactionSource, indication = QuietRipple, onClick = onClick ?: {}, onLongClick = onLongClick)
 
 /**
  * La onda de pulsación de siempre (la de Material del tema), que **desaparece mientras hay un menú de vidrio a la

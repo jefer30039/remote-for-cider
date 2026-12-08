@@ -97,7 +97,11 @@ fun rememberSongLinks(remote: CiderRemote, id: String?, expanded: Boolean): Song
  * "sugerir menos" ([AccountRows]). Crear emisora y créditos no aparecen.
  */
 @Composable
-fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type: String, id: String, preview: SongPreview? = null) {
+fun SongMenu(
+    remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type: String, id: String, preview: SongPreview? = null,
+    /** La canción que suena (mantener pulsado el miniplayer, iOS 27): sin «Reproducir» ni acciones de la cola. */
+    nowPlaying: Boolean = false,
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val open = LocalOpenRoute.current
@@ -170,7 +174,7 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
                         remote.api.account.setRating(type, id, if (favorite) null else cider.remote.Rating.Favorite)
                     }
                 }
-            } else {
+            } else if (!nowPlaying) {
                 QuickAction(MenuIcons.Play, stringResource(R.string.action_play)) { run { remote.api.playItem(type, id) } }
             }
             QuickAction(MenuIcons.Share, stringResource(R.string.action_share), enabled = url != null) { url?.let { onDismiss(); shareLink(context, it) } }
@@ -182,11 +186,13 @@ fun SongMenu(remote: CiderRemote, expanded: Boolean, onDismiss: () -> Unit, type
                 playlists = runCatching { remote.api.playlists(limit = 100).items.filter { it.canEdit } }.getOrDefault(emptyList())
             }
         }
-        HorizontalDivider(color = Apple.colors.separator)
-        MenuRow(MenuIcons.PlayNext, stringResource(R.string.action_play_next)) { run { remote.api.queueAddNext(type, id) }; QueueNotice.show(QueueNotice.Kind.Next); OwnQueue.refreshSoon(scope, remote) }
-        // Sin cola propia, "al final" sería lo mismo que "a continuación" (como iOS): no se enseña.
-        if (OwnQueue.hasItems) MenuRow(MenuIcons.PlayLast, stringResource(R.string.action_play_last)) {
-            run { remote.api.queueAddLater(type, id) }; QueueNotice.show(QueueNotice.Kind.Last); OwnQueue.refreshSoon(scope, remote)
+        if (!nowPlaying) {
+            HorizontalDivider(color = Apple.colors.separator)
+            MenuRow(MenuIcons.PlayNext, stringResource(R.string.action_play_next)) { run { remote.api.queueAddNext(type, id) }; QueueNotice.show(QueueNotice.Kind.Next); OwnQueue.refreshSoon(scope, remote) }
+            // Sin cola propia, "al final" sería lo mismo que "a continuación" (como iOS): no se enseña.
+            if (OwnQueue.hasItems) MenuRow(MenuIcons.PlayLast, stringResource(R.string.action_play_last)) {
+                run { remote.api.queueAddLater(type, id) }; QueueNotice.show(QueueNotice.Kind.Last); OwnQueue.refreshSoon(scope, remote)
+            }
         }
         val album = links?.album
         val artist = links?.artist
@@ -365,13 +371,19 @@ data class SongPreview(val title: String, val artist: String?, val album: String
 @Composable
 private fun SongPreviewCard(p: SongPreview, albumName: String?) {
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
-    val bg = if (dark) Color(0xFF19181B) else Color.White
+    val bg = songCardColor(dark)
     val fg = if (dark) Color.White else Color.Black
     val gray = Color(0xFF868686)
     val maxW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 40).dp
+    // Sin fondo propio cuando la pinta el menú (sale del miniplayer: ver MorphMenu y MenuMorphAnchor.card).
+    val chrome = LocalCardChrome.current
     Row(
-        Modifier.widthIn(max = maxW).shadow(18.dp, RoundedCornerShape(26.dp), ambientColor = Color.Black.copy(0.3f), spotColor = Color.Black.copy(0.3f))
-            .clip(RoundedCornerShape(26.dp)).background(bg)
+        Modifier.widthIn(max = maxW)
+            .then(
+                if (chrome) Modifier.shadow(18.dp, RoundedCornerShape(SongCardCorner), ambientColor = Color.Black.copy(0.3f), spotColor = Color.Black.copy(0.3f))
+                    .clip(RoundedCornerShape(SongCardCorner)).background(bg)
+                else Modifier,
+            )
             .padding(start = 16.dp, top = 16.dp, bottom = 15.dp, end = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -384,3 +396,12 @@ private fun SongPreviewCard(p: SongPreview, albumName: String?) {
         }
     }
 }
+
+/** Fondo de la tarjeta de canción: blanca en claro y (25, 24, 27) en oscuro, según el tema del sistema. */
+internal fun songCardColor(dark: Boolean) = if (dark) Color(0xFF19181B) else Color.White
+
+/** Esquinas de la tarjeta de canción (iOS 27). */
+internal val SongCardCorner = 26.dp
+
+/** Falso cuando el fondo, la sombra y el recorte de la tarjeta los pone quien la aloja (el menú que sale del miniplayer). */
+internal val LocalCardChrome = androidx.compose.runtime.staticCompositionLocalOf { true }
