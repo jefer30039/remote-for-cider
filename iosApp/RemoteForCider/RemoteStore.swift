@@ -143,7 +143,7 @@ final class RemoteStore {
     /// Id para el `.task` de las páginas: cambia con el PC y cada vez que se recupera la conexión.
     /// Suena una radio en directo: sin progreso ni anterior/siguiente, solo detener (como Apple Music).
     /// `-demoLive YES` (CI) lo fuerza con la canción de demostración.
-    var isLive: Bool { player?.track?.isLive == true || Self.demoLive }
+    var isLive: Bool { player?.track?.isLive == true || player?.liveGap == true || Self.demoLive }
     private static let demoLive = UserDefaults.standard.bool(forKey: "demoLive")
 
     /// "Reintentar" de una pantalla que no cargó: las páginas recargan con el mismo contador con el que

@@ -116,16 +116,26 @@ struct MiniPlayerFace: View {
     var body: some View {
         let track = store.player?.track
         let playing = store.player?.isPlaying ?? false
-        let enabled = track != nil && store.link == .online
+        // Emisora que Cider aún no sabe nombrar (sus primeros ~20–35 s): «Radio en directo», con detener.
+        let gap = track == nil && store.player?.liveGap == true && store.link == .online
+        let enabled = (track != nil || gap) && store.link == .online
         // Sin enlace: mientras hay algo que esperar (conectando o buscando el PC) va la rueda en el cuadro
         // de la carátula, también si quedaba una canción; cuando ya no, el wifi tachado (como Android).
         let offline = store.link != .online
         let waiting = offline && (!store.unreachable || store.searching)
         HStack(spacing: 10) {
             CoverImage(artwork: track?.artwork, pixels: 120, corner: MiniPlayer.artCorner)
-                .opacity(offline ? 0 : 1)
+                .opacity(offline || gap ? 0 : 1)
                 .background {
-                    if offline {
+                    if gap {
+                        RoundedRectangle(cornerRadius: MiniPlayer.artCorner, style: .continuous)
+                            .fill(Color(.tertiarySystemFill))
+                            .overlay {
+                                Image(systemName: "dot.radiowaves.left.and.right")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                            }
+                    } else if offline {
                         RoundedRectangle(cornerRadius: MiniPlayer.artCorner, style: .continuous)
                             .fill(Color(.tertiarySystemFill))
                             .overlay {
@@ -143,7 +153,7 @@ struct MiniPlayerFace: View {
                 .opacity(echo ? 0 : 1)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onArt?($0) }
             VStack(alignment: .leading, spacing: 0) {
-                Text(track?.name ?? status)
+                Text(track?.name ?? (gap ? String(localized: "Live Radio") : status))
                     .font(.footnote.weight(.semibold))
                     .lineLimit(1)
                     // El estado (sin canción) se encoge un poco antes de cortarse; el título de una canción, no.

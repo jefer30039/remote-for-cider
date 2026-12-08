@@ -61,6 +61,12 @@ data class PlayerState(
     val inFavorites: Boolean? = null,
     val queuePosition: Int = 0,
     val queueTotal: Int = 0,
+    /**
+     * Suena una emisora que Cider aún no sabe nombrar: al ponerla pasa ~20–35 s sin canción (`nowPlaying: null`)
+     * o con la anterior congelada, mientras se oye la radio. La app enseña «Radio en directo» en vez de «Nada
+     * sonando» (pedido del usuario, 2026-12-08). Va siempre con `track == null`.
+     */
+    val liveGap: Boolean = false,
 ) {
     val isPlaying: Boolean get() = progress.playing
 }
@@ -308,6 +314,7 @@ class CiderRemote(
                 it.copy(
                     link = Link.Offline(socket.cause?.message),
                     progress = it.progress.rebased(playing = false),
+                    liveGap = false,
                 )
             }
         }
@@ -318,16 +325,22 @@ class CiderRemote(
             val snap = api.playback()
             val status = runCatching { api.nowPlayingStatus() }.getOrNull()
             val queue = runCatching { api.queuePosition() }.getOrNull()
+            // En el hueco de una emisora el resumen puede seguir dando la canción de antes: no se vuelve a ella.
+            val stale = snap.nowPlaying != null && _state.value.liveGap &&
+                snap.nowPlaying.playParams?.id == gapStaleId
             _state.update {
                 // Solo sigue «en vivo» lo que ya lo estaba; marcarlo de nuevo lo decide verifyLive.
-                val wasLive = it.track?.onLiveRadio == true
-                it.applySnapshot(snap).copy(
+                val wasLive = it.track?.onLiveRadio == true || it.liveGap
+                val next = if (stale) it.copy(progress = it.progress.rebased(playing = snap.isPlaying)) else
+                    it.applySnapshot(snap).copy(liveGap = it.liveGap && snap.nowPlaying == null)
+                next.copy(
                     inLibrary = status?.inLibrary ?: snap.nowPlaying?.inLibrary,
                     queuePosition = queue?.position ?: it.queuePosition,
                     queueTotal = queue?.total ?: it.queueTotal,
                 ).markedLive(canMark = wasLive)
             }
-            if (snap.nowPlaying != null) verifyLive()
+            if (snap.nowPlaying != null && !stale) verifyLive()
+            if (snap.nowPlaying == null && snap.isPlaying) verifyGap()
         } catch (e: CiderException) {
             if (e.isUnauthorized) _signals.emit(RemoteSignal.Unauthorized(e))
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
@@ -360,11 +373,58 @@ class CiderRemote(
         }
     }
 
+    private var gapJob: Job? = null
+    /** Id de la canción congelada que se quitó al entrar en el hueco (el resumen la puede seguir dando). */
+    private var gapStaleId: String? = null
+    /** Duración del último evento de tiempo: en el hueco de una emisora es 0 aunque la canción tenga duración. */
+    private var lastEventDuration: Double? = null
+    private var lastGapCheck: TimeSource.Monotonic.ValueTimeMark? = null
+
+    /**
+     * ¿Suena una emisora sin canción conocida? Se mira un momento después (al poner una canción desde «Nada
+     * sonando» hay un instante sin canción y con la cola vacía) y solo si la cola sigue vacía y Cider sigue
+     * sonando: una canción normal siempre está en la cola.
+     */
+    private fun verifyGap() {
+        if (_state.value.liveGap || gapJob?.isActive == true) return
+        // Como mucho una comprobación cada 5 s (los eventos de tiempo llegan cada segundo).
+        lastGapCheck?.let { if (it.elapsedNow().inWholeMilliseconds < 5_000) return }
+        lastGapCheck = TimeSource.Monotonic.markNow()
+        gapJob = scope.launch {
+            delay(1_500)
+            val total = runCatching { api.queuePosition().total }.getOrNull() ?: return@launch
+            val snap = runCatching { api.playback() }.getOrNull() ?: return@launch
+            if (total != 0 || !snap.isPlaying) return@launch
+            val np = snap.nowPlaying
+            val frozen = np != null && lastEventDuration == 0.0 && np.durationInMillis > 0 &&
+                np.playParams?.id?.startsWith("live:") != true
+            if (np != null && !frozen) return@launch
+            gapStaleId = np?.playParams?.id
+            _state.update {
+                if (it.link != Link.Online) it else it.copy(
+                    track = null, liveGap = true, queuePosition = 0, queueTotal = 0,
+                    inLibrary = null, inFavorites = null,
+                    progress = it.progress.rebased(playing = true).copy(durationSec = 0.0),
+                )
+            }
+            _signals.emit(RemoteSignal.TrackChanged)
+        }
+    }
+
+    private fun endGap(s: PlayerState) = if (s.liveGap) s.copy(liveGap = false) else s
+
     private suspend fun onEvent(event: RawEvent) {
         val data = event.data
         when (event.type) {
             "playbackStatus.playbackTimeDidChange" -> {
                 val t = CiderJson.decodeFromJsonElement<PlaybackTimeEvent>(data)
+                lastEventDuration = t.currentPlaybackDuration
+                // Duración 0 sonando algo que no es de una emisora: puede ser una emisora arrancando (sin
+                // canción, o con la de antes congelada; en ese caso Cider no manda ningún otro evento).
+                val cur = _state.value.track
+                if (t.isPlaying && t.currentPlaybackDuration == 0.0 && !_state.value.liveGap &&
+                    (cur == null || (cur.durationInMillis > 0 && cur.playParams?.id?.startsWith("live:") != true))
+                ) verifyGap()
                 _state.update {
                     it.copy(progress = Progress(
                         positionSec = t.currentPlaybackTime,
@@ -381,9 +441,10 @@ class CiderRemote(
                 _state.update {
                     // Cambio de canción dentro de una emisora: sigue en vivo sin esperar. Si no, lo decide
                     // verifyLive (la cola que conoce la app puede ser vieja: la de «Nada sonando», 0).
-                    val wasLive = it.track?.onLiveRadio == true
+                    val wasLive = it.track?.onLiveRadio == true || it.liveGap
                     it.copy(
                         track = track,
+                        liveGap = false,
                         inLibrary = track.inLibrary,
                         inFavorites = (data as? JsonObject)?.get("inFavorites")?.jsonPrimitive?.booleanOrNull,
                         progress = Progress(durationSec = track.durationInMillis / 1000.0, playing = it.isPlaying),
@@ -396,7 +457,7 @@ class CiderRemote(
                 val obj = data as? JsonObject ?: return
                 val stateName = obj["state"]?.jsonPrimitive?.content
                 // Parado: puede que ya no haya canción (cola vaciada); el resumen lo dice.
-                if (stateName == "stopped") { loadSnapshot(); return }
+                if (stateName == "stopped") { _state.update(::endGap); loadSnapshot(); return }
                 val playing = stateName == "playing"
                 val anchor = obj["anchor"] as? JsonObject
                 val position = anchor?.get("currentTime")?.jsonPrimitive?.doubleOrNull
@@ -429,7 +490,7 @@ class CiderRemote(
                     it.copy(
                         queuePosition = obj["position"]?.jsonPrimitive?.intOrNull ?: it.queuePosition,
                         queueTotal = obj["total"]?.jsonPrimitive?.intOrNull ?: it.queueTotal,
-                    ).markedLive(canMark = false)
+                    ).markedLive(canMark = false).let { s -> if (s.queueTotal > 0) endGap(s) else s }
                 }
                 // Cola vacía: la canción actual también se fue (el miniplayer pasa a "Nada sonando").
                 if (obj["total"]?.jsonPrimitive?.intOrNull == 0) loadSnapshot()
