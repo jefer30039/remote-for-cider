@@ -553,7 +553,8 @@ struct NowPlayingView: View {
                 .position(x: w / 2, y: 16.75)
 
             if mode == .lyrics {
-                LyricsPanel(player: player, anchorTop: 40)
+                // La línea activa y las cápsulas de la cola, por debajo del asa.
+                LyricsPanel(player: player, anchorTop: 52)
                     .frame(width: cw, height: panelBottom)
                     .mask {
                         LinearGradient(stops: [.init(color: .clear, location: 0),
@@ -565,11 +566,11 @@ struct NowPlayingView: View {
                     .offset(x: left)
                     .transition(.opacity)
             } else if mode == .queue {
-                QueuePanel(player: player, top: 24)
+                QueuePanel(player: player, top: 48)
                     .frame(width: cw, height: panelBottom)
                     .mask {
                         LinearGradient(stops: [.init(color: .clear, location: 0),
-                                               .init(color: .black, location: 20 / panelBottom),
+                                               .init(color: .black, location: 30 / panelBottom),
                                                .init(color: .black, location: 0.92),
                                                .init(color: .clear, location: 1)],
                                        startPoint: .top, endPoint: .bottom)
