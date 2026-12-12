@@ -47,8 +47,9 @@ enum OrientationGate {
                 try? await Task.sleep(for: .milliseconds(50))
                 if !isLandscape { break }
             }
-            // El giro del sistema acaba de colocar la vista: un respiro para que la hoja se recoloque en vertical.
-            try? await Task.sleep(for: .milliseconds(60))
+            // La orientación cambia al EMPEZAR el giro del sistema (~0,3–0,4 s): si la hoja se recoge ya,
+            // lo que se ve girar es la página de debajo. Se espera a que el giro termine (aviso de Android).
+            try? await Task.sleep(for: .milliseconds(420))
             done()
         }
     }
