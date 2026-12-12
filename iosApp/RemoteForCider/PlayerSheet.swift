@@ -162,6 +162,18 @@ final class PlayerSheet {
     /// luego volvía a acelerar (el «rebote» que vio el usuario comparando con Apple Music).
     func close(velocity: CGFloat = 0) {
         guard presented, !closing else { return }
+        // En horizontal, primero vuelve a vertical (el miniplayer, al que vuelve la tarjeta, solo existe ahí) y
+        // luego cierra como siempre.
+        if OrientationGate.isLandscape {
+            guard !rotatingToClose else { return }
+            rotatingToClose = true
+            OrientationGate.toPortrait { [weak self] in
+                self?.rotatingToClose = false
+                self?.close()
+            }
+            return
+        }
+        OrientationGate.landscapeAllowed = false
         sheetLog.notice("cerrar desde \(self.progress, privacy: .public) arrastre \(self.drag, privacy: .public) v \(velocity, privacy: .public)")
         closing = true
         collapsing = shape > 0.9
@@ -207,6 +219,8 @@ final class PlayerSheet {
 
     /// Mueve la hoja en cada fotograma de la pantalla (cierre).
     @ObservationIgnored private let ticker = FrameTicker()
+    /// Cerrando desde horizontal: esperando a que la pantalla vuelva a vertical.
+    @ObservationIgnored private var rotatingToClose = false
 
     /// Borde de arriba del miniplayer (el mismo valor que usa `SheetLayout` si aún no se ha medido).
     static func miniTop(_ mini: CGRect) -> CGFloat {

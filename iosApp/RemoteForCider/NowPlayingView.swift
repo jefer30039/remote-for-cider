@@ -56,6 +56,11 @@ struct NowPlayingView: View {
             let insets = geo.safeAreaInsets
             let w = geo.size.width + insets.leading + insets.trailing
             let h = geo.size.height + insets.top + insets.bottom
+            if w > h {
+                // iPhone en horizontal (solo con la hoja abierta del todo, ver `OrientationGate`).
+                landscape(size: CGSize(width: w, height: h), insets: insets, player: player, playing: playing)
+                    .offset(x: -insets.leading, y: -insets.top)
+            } else {
             let edge = M.edge
             let m = M(height: h)
             let titleY = h - m.title
@@ -316,12 +321,18 @@ struct NowPlayingView: View {
             // cabecera y los controles.
             .simultaneousGesture(closeDrag(height: h, blocked: lyricsArea), including: mode == .queue ? .subviews : .all)
             .offset(x: -insets.leading, y: -insets.top)
+            }
         }
         // Al acabar de cerrar, un fotograma sin dibujarse antes de quitarla (relevo con la cápsula de iOS).
         .opacity(sheet.handedOff ? 0 : 1)
         // Modo AirPlay: el aviso de una sola vez y la tarjeta que lo explica, encima de todo y sin escalar.
         .overlay { AirPlayPromptLayer() }
         .onAppear { sheet.appeared() }
+        // Abierta del todo, el iPhone ya puede girar a horizontal; al cerrar lo quita `PlayerSheet.close`.
+        .onChange(of: sheet.settled, initial: true) { _, settled in
+            if settled, !sheet.closing { OrientationGate.landscapeAllowed = true }
+        }
+        .onDisappear { OrientationGate.landscapeAllowed = false }
         .onChange(of: closeDragging) { _, on in
             if !on, sheet.drag != 0 { sheet.settle() }
         }
@@ -484,6 +495,120 @@ struct NowPlayingView: View {
                 .offset(x: -6, y: 8)
                 .allowsHitTesting(false)
         }
+    }
+
+    /// La hoja en horizontal (iPhone), copiada de dos capturas de Apple Music en un iPhone 11 (896 × 414 pt,
+    /// `~/cider-remote-encargos/hoja-horizontal-ios/`): la carátula a la izquierda y, a la derecha, una columna con
+    /// título, progreso, controles, volumen y la fila de abajo, todo al tamaño de la vertical.
+    ///
+    /// Medidas: carátula de alto − 82 pt centrada en (ancho / 4, alto / 2) con esquinas de 10; columna desde
+    /// ancho / 2 − 19,5 hasta el área segura de la derecha; centros desde el centro de la pantalla: título −106,5,
+    /// barra −49,75, controles +10,75 (anterior/siguiente a 106,5), volumen +71 y fila de abajo +146,75; asa a
+    /// 16,75 pt del borde de arriba, centrada en la pantalla. Con portada animada el vídeo cuadrado ocupa el alto
+    /// entero pegado a la izquierda y se funde hacia la derecha en su reflejo (`HeroLandscape`).
+    ///
+    /// Letra y cola (sin referencia de Apple): van en la columna, en lugar del título y los controles, con la fila
+    /// de abajo para volver.
+    @ViewBuilder
+    private func landscape(size: CGSize, insets: EdgeInsets, player: PlayerState?, playing: Bool) -> some View {
+        let w = size.width, h = size.height
+        let track = player?.track
+        let hero = store.covers.current.flatMap { $0.image == nil ? nil : $0 }
+        let cy = h / 2
+        // En pantallas anchas (iPad) la carátula no pasa de la mitad izquierda.
+        let side = max(160, min(h - 82, w / 2 - 60))
+        let left = w / 2 - 19.5
+        let right = w - max(insets.trailing, 20)
+        let cw = max(right - left, 200)
+        let compact = mode != .artwork
+        let panelBottom = cy + 146.75 - 34
+        let panelArea = CGRect(x: left, y: 0, width: cw, height: panelBottom)
+        ZStack(alignment: .topLeading) {
+            if let hero {
+                HeroLandscape(hero: hero, size: size)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            } else {
+                ColorField(artwork: track?.artwork)
+                    .frame(width: w, height: h)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                ZStack {
+                    CoverImage(artwork: track?.artwork, pixels: 120, corner: 10)
+                    CoverImage(artwork: track?.artwork, pixels: 1200, corner: 10, placeholder: false)
+                }
+                .frame(width: side, height: side)
+                .shadow(color: .black.opacity(0.25), radius: 20, y: 8)
+                .scaleEffect(playing ? 1 : 0.78)
+                .animation(.spring(response: 0.5, dampingFraction: 0.72), value: playing)
+                .position(x: w / 4, y: cy)
+                .allowsHitTesting(false)
+            }
+
+            // Asa: 60 × 5 pt, centrada en la pantalla.
+            Capsule()
+                .fill(.white.opacity(0.25))
+                .frame(width: 60, height: 5)
+                .blendMode(.plusLighter)
+                .position(x: w / 2, y: 16.75)
+
+            if mode == .lyrics {
+                LyricsPanel(player: player, anchorTop: 40)
+                    .frame(width: cw, height: panelBottom)
+                    .mask {
+                        LinearGradient(stops: [.init(color: .clear, location: 0),
+                                               .init(color: .black, location: 24 / panelBottom),
+                                               .init(color: .black, location: 0.88),
+                                               .init(color: .clear, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
+                    .offset(x: left)
+                    .transition(.opacity)
+            } else if mode == .queue {
+                QueuePanel(player: player, top: 24)
+                    .frame(width: cw, height: panelBottom)
+                    .mask {
+                        LinearGradient(stops: [.init(color: .clear, location: 0),
+                                               .init(color: .black, location: 20 / panelBottom),
+                                               .init(color: .black, location: 0.92),
+                                               .init(color: .clear, location: 1)],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
+                    .offset(x: left)
+                    .transition(.opacity)
+            }
+
+            Group {
+                // El "…" acaba en el borde de la columna (la fila va 6 pt más allá).
+                TitleRow(player: player)
+                    .frame(width: cw + 6, height: 44)
+                    .position(x: left + (cw + 6) / 2, y: cy - 106.5)
+
+                LiveScrubBar(badge: quality)
+                    .frame(width: cw, height: 50)
+                    .position(x: left + cw / 2, y: cy - 49.75 + 3)
+
+                transport(playing: playing, width: cw, skip: 106.5, scale: 1)
+                    .position(x: left + cw / 2, y: cy + 10.75)
+
+                LiveVolumeRow()
+                    .frame(width: cw, height: 44)
+                    .position(x: left + cw / 2, y: cy + 71)
+            }
+            .opacity(compact ? 0 : 1)
+            .allowsHitTesting(!compact)
+
+            bottomRow(width: cw, spacing: cw / 2 - 19)
+                .position(x: left + cw / 2, y: cy + 146.75)
+        }
+        .frame(width: w, height: h, alignment: .topLeading)
+        .animation(Self.modeChange, value: mode)
+        .animation(.easeInOut(duration: 0.4), value: store.covers.current?.video)
+        // La hoja baja entera con el dedo; al soltar, `PlayerSheet.close` vuelve antes a vertical.
+        .offset(y: max(sheet.drag, 0))
+        .contentShape(Rectangle())
+        .simultaneousGesture(closeDrag(height: h, blocked: compact ? panelArea : nil),
+                             including: mode == .queue ? .subviews : .all)
     }
 
     /// Medidas (pt). Centros desde el borde inferior de la pantalla.

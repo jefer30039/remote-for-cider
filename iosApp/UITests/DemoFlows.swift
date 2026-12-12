@@ -398,6 +398,51 @@ final class DemoFlows: XCTestCase {
         write("21-cerrar-hoja.txt", lines.joined(separator: "\n"))
     }
 
+    /// Hoja en horizontal (iPhone): abrirla, girar el teléfono, pasar a la letra y a la cola y cerrarla deslizando
+    /// (vuelve a vertical y la tarjeta se recoge en el miniplayer). Con portada animada y con la carátula fija.
+    func testLandscapePlayer() {
+        record("29-recorrido-horizontal")
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (tag, extra) in [("video", [String]()), ("fija", ["-demoNoAnimatedCover", "YES"])] {
+            XCUIDevice.shared.orientation = .portrait
+            let app = launch(["-demoTab", "library"] + extra)
+            let mini = app.otherElements["miniPlayer"]
+            XCTAssertTrue(mini.waitForExistence(timeout: 10))
+            sleep(3)
+            // Con la app en la biblioteca no gira (solo la hoja puede).
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(2)
+            save("60-horizontal-\(tag)-biblioteca-sigue-vertical")
+            XCUIDevice.shared.orientation = .portrait
+            sleep(1)
+            mini.tap()
+            sleep(3)
+            XCUIDevice.shared.orientation = .landscapeLeft
+            sleep(4)
+            save("61-horizontal-\(tag)")
+            let lyrics = app.buttons["lyricsButton"]
+            if lyrics.waitForExistence(timeout: 3) {
+                lyrics.tap()
+                sleep(5)
+                save("62-horizontal-\(tag)-letra")
+            }
+            let queue = app.buttons["queueButton"]
+            if queue.waitForExistence(timeout: 3) {
+                queue.tap()
+                sleep(3)
+                save("63-horizontal-\(tag)-cola")
+                queue.tap()
+                sleep(2)
+            }
+            // Cerrar deslizando hacia abajo: vuelve a vertical y se recoge en el miniplayer.
+            let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.15))
+            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 300)), withVelocity: 1500, thenHoldForDuration: 0)
+            sleep(4)
+            save("64-horizontal-\(tag)-cerrada")
+            app.terminate()
+        }
+    }
+
     /// Letra: abrir la hoja, pasar a la letra y dejarla correr (barrido por sílaba, cambio de línea),
     /// arrastrarla, esperar a que vuelva sola, tocar una línea y volver a la carátula.
     func testLyrics() {

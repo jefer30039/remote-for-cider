@@ -47,6 +47,10 @@ final class AnimatedCovers {
     private static let previewPx: Int32 = 1200
 
     func track(_ catalogId: String?, artwork: Shared.Artwork?, api: CiderApi?) {
+        #if DEBUG
+        // `-demoNoAnimatedCover YES`: la hoja con la carátula fija (la canción de demostración tiene portada animada).
+        if UserDefaults.standard.bool(forKey: "demoNoAnimatedCover") { current = nil; return }
+        #endif
         guard catalogId != currentId else { return }
         // Misma carátula que la canción anterior (el mismo álbum): casi siempre es el mismo vídeo. Se deja
         // el que hay hasta saberlo, en vez de fundir a la tarjeta y volver (y de reiniciar el vídeo).
@@ -372,6 +376,95 @@ struct HeroArtwork: View {
         RadialGradient(colors: [.white, .white.opacity(0)],
                        center: UnitPoint(x: 0.5, y: center / size.height),
                        startRadius: from, endRadius: to)
+            .frame(width: size.width, height: size.height)
+    }
+}
+
+/// Portada animada en la hoja horizontal del iPhone (captura de Apple Music con "Really Hard" de Cobrah en un
+/// iPhone 11): el vídeo **cuadrado** ocupa el alto entero pegado a la izquierda y hacia la derecha sigue su reflejo,
+/// estirado y desenfocado, como el de debajo del vídeo en vertical pero girado. Medido en la captura: nítido hasta
+/// el ~89 % del ancho del vídeo y borroso del todo hacia el 94 %. Sin vídeo cuadrado, el vertical recortado al centro.
+struct HeroLandscape: View {
+    let hero: AnimatedCovers.Hero
+    let size: CGSize
+
+    @State private var video: CoverVideo?
+    @State private var still: UIImage?
+
+    /// Los reflejos se dibujan a 1/4 y se amplían, como en vertical.
+    private static let reduce: CGFloat = 4
+
+    private var url: URL { hero.squareVideo ?? hero.video }
+
+    var body: some View {
+        let w = size.width, side = size.height
+        ZStack(alignment: .topLeading) {
+            Color.black
+            reflection(blur: 0.22 * side)
+            reflection(blur: 0.035 * side)
+                .mask(alignment: .topLeading) { band(from: 0.65 * side, to: 1.0 * side) }
+            frame
+                .frame(width: side, height: side)
+                .mask(alignment: .topLeading) { band(from: 0.86 * side, to: 0.95 * side) }
+            // Velo solo a la derecha del vídeo, bajo la columna de texto (Apple no oscurece el vídeo).
+            LinearGradient(colors: [.black.opacity(0), .black.opacity(0.3)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: max(w - side, 1), height: side)
+                .offset(x: side)
+        }
+        .frame(width: w, height: side, alignment: .topLeading)
+        .clipped()
+        .task(id: url) { if video?.url != url { video = CoverVideo(url: url) } }
+        .task(id: hero.squarePreview) {
+            guard let preview = hero.squarePreview else { still = nil; return }
+            if let (data, _) = try? await URLSession.shared.data(from: preview), let image = UIImage(data: data) {
+                still = await image.byPreparingForDisplay() ?? image
+            }
+        }
+    }
+
+    /// El fotograma fijo y, encima, el vídeo en cuanto tiene imagen.
+    private var frame: some View {
+        ZStack {
+            if hero.squareVideo == nil, let image = hero.image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else if let still {
+                Image(uiImage: still).resizable().scaledToFill()
+            }
+            if let video {
+                VideoLayer(player: video.player)
+            }
+        }
+        .clipped()
+    }
+
+    /// Vídeo y su reflejo hacia la derecha (estirado × 1,8), a 1/4 de tamaño, desenfocados y ampliados.
+    private func reflection(blur sigma: CGFloat) -> some View {
+        let k = Self.reduce
+        let w = size.width / k, side = size.height / k
+        return ZStack(alignment: .topLeading) {
+            frame.frame(width: side, height: side)
+            frame.frame(width: side, height: side)
+                .scaleEffect(x: -1, y: 1)
+                .scaleEffect(x: 1.8, y: 1, anchor: .leading)
+                .offset(x: side)
+            Color.black.opacity(0.18)
+                .frame(width: max(w - side, 1), height: side)
+                .offset(x: side)
+        }
+        .frame(width: w, height: side, alignment: .topLeading)
+        .clipped()
+        .saturation(1.3)
+        .blur(radius: sigma / k, opaque: true)
+        .scaleEffect(k, anchor: .topLeading)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .allowsHitTesting(false)
+    }
+
+    /// Opaco hasta `from` y transparente desde `to`, de izquierda a derecha.
+    private func band(from: CGFloat, to: CGFloat) -> some View {
+        LinearGradient(stops: [.init(color: .white, location: from / size.width),
+                               .init(color: .white.opacity(0), location: to / size.width)],
+                       startPoint: .leading, endPoint: .trailing)
             .frame(width: size.width, height: size.height)
     }
 }
