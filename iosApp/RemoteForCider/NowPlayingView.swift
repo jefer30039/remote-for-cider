@@ -525,7 +525,7 @@ struct NowPlayingView: View {
         let panelArea = CGRect(x: left, y: 0, width: cw, height: panelBottom)
         ZStack(alignment: .topLeading) {
             if let hero {
-                HeroLandscape(hero: hero, size: size)
+                HeroLandscape(hero: hero, size: size, column: compact ? left : nil)
                     .allowsHitTesting(false)
                     .transition(.opacity)
             } else {

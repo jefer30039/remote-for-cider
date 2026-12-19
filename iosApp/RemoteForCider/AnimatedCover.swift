@@ -387,6 +387,8 @@ struct HeroArtwork: View {
 struct HeroLandscape: View {
     let hero: AnimatedCovers.Hero
     let size: CGSize
+    /// Con letra o cola: borde izquierdo de la columna, bajo la que va una franja oscura.
+    var column: CGFloat? = nil
 
     @State private var video: CoverVideo?
     @State private var still: UIImage?
@@ -399,17 +401,26 @@ struct HeroLandscape: View {
     var body: some View {
         let w = size.width, side = size.height
         ZStack(alignment: .topLeading) {
+            // Igual que Android (rama `hoja-horizontal`, medido en la captura 01 de Apple con «Really Hard»): la capa
+            // suave sigue entera hasta 0,85 del vídeo y se va en 1,2 (el hombro aún se reconoce borroso a ~1,1).
             Color.black
             reflection(blur: 0.22 * side)
             reflection(blur: 0.035 * side)
-                .mask(alignment: .topLeading) { band(from: 0.65 * side, to: 1.0 * side) }
+                .mask(alignment: .topLeading) { band(from: 0.85 * side, to: 1.2 * side) }
             frame
                 .frame(width: side, height: side)
                 .mask(alignment: .topLeading) { band(from: 0.86 * side, to: 0.95 * side) }
-            // Velo solo a la derecha del vídeo, bajo la columna de texto (Apple no oscurece el vídeo).
-            LinearGradient(colors: [.black.opacity(0), .black.opacity(0.3)], startPoint: .leading, endPoint: .trailing)
-                .frame(width: max(w - side, 1), height: side)
-                .offset(x: side)
+            // Velo desde donde el vídeo empieza a fundirse hasta el borde derecho (Apple no oscurece el vídeo).
+            LinearGradient(stops: Self.ramp(to: 0.3), startPoint: .leading, endPoint: .trailing)
+                .frame(width: max(w - 0.86 * side, 1), height: side)
+                .offset(x: 0.86 * side)
+            if let column {
+                // Con letra o cola, franja bajo la columna: de transparente a 0,3 en el primer 12 % y luego 0,3.
+                let start = column - 24, width = max(w - start, 1)
+                LinearGradient(stops: Self.ramp(to: 0.3, over: 0.12), startPoint: .leading, endPoint: .trailing)
+                    .frame(width: width, height: side)
+                    .offset(x: start)
+            }
         }
         .frame(width: w, height: side, alignment: .topLeading)
         .clipped()
@@ -447,24 +458,34 @@ struct HeroLandscape: View {
                 .scaleEffect(x: -1, y: 1)
                 .scaleEffect(x: 1.8, y: 1, anchor: .leading)
                 .offset(x: side)
-            Color.black.opacity(0.18)
-                .frame(width: max(w - side, 1), height: side)
-                .offset(x: side)
         }
         .frame(width: w, height: side, alignment: .topLeading)
         .clipped()
+        // `MirrorColor` de Android: saturación × 1,3 y luego RGB × 0,82, en toda la capa.
         .saturation(1.3)
+        .colorMultiply(Color(white: 0.82))
         .blur(radius: sigma / k, opaque: true)
         .scaleEffect(k, anchor: .topLeading)
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .allowsHitTesting(false)
     }
 
-    /// Opaco hasta `from` y transparente desde `to`, de izquierda a derecha.
+    /// Opaco hasta `from` y transparente desde `to`, de izquierda a derecha, con smoothstep (en recta se ve una línea).
     private func band(from: CGFloat, to: CGFloat) -> some View {
-        LinearGradient(stops: [.init(color: .white, location: from / size.width),
-                               .init(color: .white.opacity(0), location: to / size.width)],
-                       startPoint: .leading, endPoint: .trailing)
+        let a = from / size.width, b = to / size.width
+        let stops = (0...16).map { i -> Gradient.Stop in
+            let t = CGFloat(i) / 16
+            return .init(color: .white.opacity(1 - t * t * (3 - 2 * t)), location: a + (b - a) * t)
+        }
+        return LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing)
             .frame(width: size.width, height: size.height)
+    }
+
+    /// Negro de 0 a `alpha` con smoothstep en la fracción `over` del ancho; después, `alpha`.
+    private static func ramp(to alpha: Double, over: CGFloat = 1) -> [Gradient.Stop] {
+        (0...12).map { i in
+            let t = Double(i) / 12
+            return .init(color: .black.opacity(alpha * t * t * (3 - 2 * t)), location: over * t)
+        } + (over < 1 ? [.init(color: .black.opacity(alpha), location: 1)] : [])
     }
 }
