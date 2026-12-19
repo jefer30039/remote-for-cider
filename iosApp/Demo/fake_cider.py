@@ -342,6 +342,30 @@ def make_app(fx: Fixtures, player: Player) -> web.Application:
     return app
 
 
+def make_companion():
+    """Servicio auxiliar del puente de Linux (puerto 10769): volumen de la computadora y EasyEffects."""
+    state = {"volume": 62, "muted": False, "output": "Speakers"}
+
+    async def system_volume(request):
+        if request.method == "POST":
+            body = await request.json()
+            if "volume" in body:
+                state["volume"] = max(0, min(100, int(body["volume"])))
+                state["muted"] = False
+            if "muted" in body:
+                state["muted"] = bool(body["muted"])
+            log(f"VOLUMEN-PC {state}")
+        return web.json_response(state)
+
+    async def easyeffects(request):
+        return web.json_response({"bass": False, "preset": "", "available": False})
+
+    app = web.Application()
+    app.router.add_route("*", "/system-volume", system_volume)
+    app.router.add_route("*", "/easyeffects", easyeffects)
+    return app
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", default="127.0.0.1")
@@ -350,6 +374,7 @@ def main():
     ap.add_argument("--paused", action="store_true")
     ap.add_argument("--bridge-port", type=int, default=10768)
     ap.add_argument("--strict-host", action="store_true")
+    ap.add_argument("--companion-port", type=int, default=10769)
     ap.add_argument("--position", type=float, default=float(os.environ.get("DEMO_POSITION", 47)))
     args = ap.parse_args()
     fx = Fixtures(args.fixtures)
@@ -368,6 +393,11 @@ def main():
             await web.TCPSite(runner, args.host, args.bridge_port).start()
             log(f"Puente de demostración en {args.host}:{args.bridge_port} (Host 127.0.0.1"
                 f"{':10767' if args.strict_host else ''} obligatoria, como Cider 4.1)")
+        if args.companion_port:
+            companion = web.AppRunner(make_companion())
+            await companion.setup()
+            await web.TCPSite(companion, args.host, args.companion_port).start()
+            log(f"Servicio auxiliar de demostración en {args.host}:{args.companion_port}")
         await asyncio.Event().wait()
 
     asyncio.run(serve())

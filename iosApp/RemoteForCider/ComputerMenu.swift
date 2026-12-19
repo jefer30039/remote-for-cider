@@ -10,6 +10,15 @@ final class AudioSettingsModel {
     private(set) var speaker: SpeakerMode?
     var seconds: Double = 5
 
+    /// Volumen de la propia computadora (servicio auxiliar del puente de Linux, como Android 0a2e068).
+    /// Nil si el puente no lo da (Windows, macOS o un puente viejo): entonces no sale nada.
+    private(set) var pc: SystemVolume?
+    /// Valor de la barra (0–100), aparte para que la relectura no la mueva mientras se arrastra.
+    var pcValue: Double = 0
+    var pcDragging = false
+    @ObservationIgnored private var pcPending: Int?
+    @ObservationIgnored private var pcSending = false
+
     func load(_ api: CiderApi?) async {
         guard let api else { return }
         if let fresh = try? await api.audioState() {
@@ -35,6 +44,39 @@ final class AudioSettingsModel {
 
     func setListeningMode(_ mode: String, _ api: CiderApi?) {
         run(api) { try await $0.setListeningMode(mode: mode) }
+    }
+
+    /// Relee el volumen de la computadora cada 2 s mientras la hoja está abierta (sigue lo que cambie allí).
+    func watchPc(_ api: CiderApi?) async {
+        guard let api else { return }
+        while !Task.isCancelled {
+            if let fresh = try? await api.systemVolume() {
+                if !pcDragging && pcPending == nil && !pcSending {
+                    pc = fresh
+                    pcValue = fresh.muted ? 0 : Double(fresh.volume)
+                }
+            } else {
+                pc = nil
+            }
+            try? await Task.sleep(for: .seconds(2))
+        }
+    }
+
+    /// Manda solo el último valor: mientras una orden va de camino, las siguientes se juntan en una.
+    func setPc(_ value: Double, _ api: CiderApi?) {
+        guard let api else { return }
+        pcPending = Int(value.rounded())
+        guard !pcSending else { return }
+        pcSending = true
+        Task {
+            while let v = pcPending {
+                pcPending = nil
+                if let fresh = try? await api.setSystemVolume(volume: KotlinInt(int: Int32(v)), muted: nil) {
+                    pc = fresh
+                }
+            }
+            pcSending = false
+        }
     }
 
     func setBass(_ on: Bool, _ api: CiderApi?) {
@@ -71,6 +113,10 @@ struct ComputerButton: View {
                     .presentationDetents([.medium, .large])
                     .presentationBackground(.thinMaterial)
             }
+            .onAppear {
+                // Capturas del CI: abre la hoja del equipo al montar el botón.
+                if UserDefaults.standard.bool(forKey: "demoComputerSheet") { open = true }
+            }
     }
 }
 
@@ -91,6 +137,32 @@ private struct ComputerSheet: View {
                         }
                     } icon: {
                         Image(systemName: "laptopcomputer")
+                    }
+                }
+                if let pc = model.pc {
+                    Section {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if pc.muted {
+                                Text("\(pc.output.isEmpty ? "\(pc.volume) %" : pc.output) · Muted")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            } else if !pc.output.isEmpty {
+                                Text(verbatim: pc.output).font(.footnote).foregroundStyle(.secondary)
+                            }
+                            HStack(spacing: 10) {
+                                Image(systemName: "speaker.fill").font(.footnote).foregroundStyle(.secondary)
+                                Slider(value: $model.pcValue, in: 0...100, onEditingChanged: { editing in
+                                    model.pcDragging = editing
+                                    if !editing { model.setPc(model.pcValue, store.api) }
+                                })
+                                .onChange(of: model.pcValue) { _, v in
+                                    if model.pcDragging { model.setPc(v, store.api) }
+                                }
+                                .accessibilityLabel("Computer Volume")
+                                Image(systemName: "speaker.wave.3.fill").font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    } header: {
+                        Text("Computer Volume")
                     }
                 }
                 if let s = model.state {
@@ -138,6 +210,7 @@ private struct ComputerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .task { await model.load(store.api) }
+        .task { await model.watchPc(store.api) }
     }
 }
 

@@ -108,6 +108,7 @@ shot 04c-modo-airplay-aviso-es 14 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPla
 shot 04d-modo-airplay-tarjeta-es 14 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES -demoAirPlayIntro YES
 shot 04e-modo-airplay-capsula-es 14 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES -airplayMode YES
 shot 04f-modo-airplay-reiniciar-es 14 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES -airplayMode YES -demoAirPlayRestart YES
+shot 04g-hoja-equipo-es 14 "${CONNECTED[@]}" "${SPANISH[@]}" -demoOpenPlayer YES -demoComputerSheet YES
 shot 09-buscar-es 8 "${CONNECTED[@]}" "${SPANISH[@]}" -demoTab search
 shot 05-conectar-en 5
 xcrun simctl ui "$UDID" appearance dark

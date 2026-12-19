@@ -3656,6 +3656,26 @@
           }
         }
       }
+    },
+    "Computer Volume": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volumen de la computadora"
+          }
+        }
+      }
+    },
+    "%@ · Muted": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Silenciada"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
