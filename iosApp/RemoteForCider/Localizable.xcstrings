@@ -3616,6 +3616,46 @@
           }
         }
       }
+    },
+    "Works with Cider 4.1": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compatible con Cider 4.1"
+          }
+        }
+      }
+    },
+    "The app connects to the new version of Cider again. You'll need to pair it once more.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La app vuelve a conectarse con la versión nueva de Cider. Hay que emparejarla otra vez."
+          }
+        }
+      }
+    },
+    "Landscape Player": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproductor en horizontal"
+          }
+        }
+      }
+    },
+    "Turn your iPhone with the player open to see the cover large on one side and the controls on the other.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gira el iPhone con el reproductor abierto para ver la portada grande a un lado y los controles al otro."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

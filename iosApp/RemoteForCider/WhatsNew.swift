@@ -13,6 +13,12 @@ enum WhatsNew {
 
     /// Por versión (la etiqueta sin "ios-v"), de la más nueva a la más vieja.
     static let entries: [(version: String, items: [Item])] = [
+        ("0.7.0-beta.1", [
+            Item(symbol: "checkmark.circle", title: "Works with Cider 4.1",
+                 text: "The app connects to the new version of Cider again. You'll need to pair it once more."),
+            Item(symbol: "iphone.landscape", title: "Landscape Player",
+                 text: "Turn your iPhone with the player open to see the cover large on one side and the controls on the other."),
+        ]),
         ("0.6.2-beta.1", [
             Item(symbol: "hand.tap", title: "Mini Player Menu",
                  text: "Touch and hold the mini player to see the song that's playing and its options."),
