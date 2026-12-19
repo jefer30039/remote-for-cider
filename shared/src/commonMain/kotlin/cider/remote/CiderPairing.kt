@@ -3,7 +3,9 @@ package cider.remote
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.timeout
+import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.http.HttpHeaders
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
@@ -56,6 +58,7 @@ class CiderPairing(private val client: HttpClient) {
         scopes: Set<Scope>,
     ): PairingResult = try {
         val response = client.post("${endpoint.httpBase}/api/v2/auth/request") {
+            header(HttpHeaders.Host, CiderEndpoint.LOOPBACK_HOST) // Cider 4.1: ver LOOPBACK_HOST
             contentType(ContentType.Application.Json)
             setBody(Request(appName, scopes.map { it.wire }))
             timeout { requestTimeoutMillis = 150_000; socketTimeoutMillis = 150_000 }

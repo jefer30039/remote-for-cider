@@ -32,7 +32,7 @@ final class DemoFlows: XCTestCase {
 
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-ciderHost", "127.0.0.1", "-ciderPort", "10767", "-ciderToken", "demo",
+        app.launchArguments = ["-ciderHost", "127.0.0.1", "-ciderPort", "10768", "-ciderToken", "demo",
                                "-AppleLanguages", "(es)", "-AppleLocale", "es_ES"] + extra
         app.launch()
         return app

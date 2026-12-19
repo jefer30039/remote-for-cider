@@ -3,6 +3,10 @@ import Darwin
 import Foundation
 import Network
 
+/// Cabecera `Host` de las sondas a Cider (la misma que `CiderEndpoint.LOOPBACK_HOST` de shared): Cider 4.1
+/// responde 403 `FORBIDDEN_HOST` a lo que le llega por el puente con otra `Host`.
+let ciderLoopbackHost = "127.0.0.1:10767"
+
 /// Busca el PC con Cider en la red del iPhone probando el puerto del puente en cada dirección de la
 /// subred (como Android): así la app sigue funcionando si cambia la IP del PC. Wi-Fi (`en0`),
 /// hotspot del iPhone (`bridge*`) y Ethernet o USB (`en*`); nunca datos móviles (`pdp_ip*`) ni VPN
@@ -140,10 +144,13 @@ enum PcFinder {
         guard let url = URL(string: "http://\(ip):\(port)/api/v2/client/info") else { return nil }
         var request = URLRequest(url: url)
         request.timeoutInterval = 1.2
+        request.setValue(ciderLoopbackHost, forHTTPHeaderField: "Host") // Cider 4.1
         request.setValue(token, forHTTPHeaderField: "apptoken")
-        guard let (_, response) = try? await session.data(for: request),
+        guard let (data, response) = try? await session.data(for: request),
               let status = (response as? HTTPURLResponse)?.statusCode else { return nil }
         if status == 200 { return true }
+        // FORBIDDEN_HOST (Cider 4.1 por el puente) no dice nada del token: no es «Cider no acepta esta app».
+        if String(decoding: data, as: UTF8.self).contains("FORBIDDEN_HOST") { return nil }
         return status == 401 || status == 403 ? false : nil
     }
 
@@ -196,7 +203,7 @@ enum PcFinder {
         // Tailscale acepta y cierra las que van a direcciones que no existen, igual que el puente con
         // Cider cerrado (en Android salían puentes falsos).
         if let interface { parameters.requiredInterface = interface }
-        let request = Data("GET /api/v2/client/info HTTP/1.0\r\nHost: \(ip):\(port)\r\nConnection: close\r\n\r\n".utf8)
+        let request = Data("GET /api/v2/client/info HTTP/1.0\r\nHost: \(ciderLoopbackHost)\r\nConnection: close\r\n\r\n".utf8)
         let probe = HostProbe(NWConnection(host: NWEndpoint.Host(ip), port: p, using: parameters), request: request)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
@@ -276,7 +283,7 @@ enum PcFinder {
         /// Con lo leído: Cider, otra cosa o, si no llegó ni un byte y cerró, el puente.
         private func verdict(closed: Bool) -> Seen {
             let text = String(decoding: received, as: UTF8.self)
-            if text.contains("UNAUTHORIZED_APP_TOKEN") || text.contains("\"framework\"") { return .cider }
+            if text.contains("UNAUTHORIZED_APP_TOKEN") || text.contains("FORBIDDEN_HOST") || text.contains("\"framework\"") { return .cider }
             return received.isEmpty && closed ? .bridge : .other
         }
 
@@ -352,6 +359,7 @@ enum PcFinder {
         guard let url = URL(string: "http://\(ip):\(port)/api/v2/client/info") else { return false }
         var request = URLRequest(url: url)
         request.timeoutInterval = 1.2
+        request.setValue(ciderLoopbackHost, forHTTPHeaderField: "Host") // Cider 4.1
         if let token { request.setValue(token, forHTTPHeaderField: "apptoken") }
         guard let (data, response) = try? await session.data(for: request),
               let status = (response as? HTTPURLResponse)?.statusCode else { return false }

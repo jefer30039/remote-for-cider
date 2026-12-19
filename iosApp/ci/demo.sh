@@ -25,7 +25,7 @@ for i in 1 2 3 4 5; do
   "$WORK/venv/bin/pip" install -q aiohttp && break
   echo "pip falló (intento $i), reintento en 15 s"; sleep 15
 done
-"$WORK/venv/bin/python" -I "$DEMO/fake_cider.py" --fixtures "$WORK/fixtures" >> "$OUT/fake-cider.log" 2>&1 &
+"$WORK/venv/bin/python" -I "$DEMO/fake_cider.py" --fixtures "$WORK/fixtures" --strict-host >> "$OUT/fake-cider.log" 2>&1 &
 SERVER=$!
 trap 'kill $SERVER 2>/dev/null || true' EXIT
 for _ in $(seq 1 30); do curl -sf -H "apptoken: demo" http://127.0.0.1:10767/api/v2/client/info >/dev/null && break; sleep 0.5; done
@@ -46,7 +46,7 @@ xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiMo
 xcrun simctl install "$UDID" "$APP"
 echo "::endgroup::"
 
-CONNECTED=(-ciderHost 127.0.0.1 -ciderPort 10767 -ciderToken demo)
+CONNECTED=(-ciderHost 127.0.0.1 -ciderPort 10768 -ciderToken demo)  # por el «puente» (FORBIDDEN_HOST como Cider 4.1)
 SPANISH=(-AppleLanguages "(es)" -AppleLocale es_ES)
 
 reset_demo() {
@@ -272,3 +272,5 @@ cp ~/Library/Logs/DiagnosticReports/RemoteForCider* "$OUT/cierres/" 2>/dev/null 
 echo "Cierres de la app: $(ls "$OUT/cierres" | wc -l) (tres son los provocados para probar el informe de cierres)"
 grep FALTA "$OUT/fake-cider.log" | sort -u > "$OUT/rutas-sin-grabar.txt" || true
 echo "Rutas sin grabar: $(wc -l < "$OUT/rutas-sin-grabar.txt")"
+grep FORBIDDEN_HOST "$OUT/fake-cider.log" > "$OUT/forbidden-host.txt" || true
+echo "Peticiones rechazadas por FORBIDDEN_HOST (Cider 4.1): $(wc -l < "$OUT/forbidden-host.txt")"

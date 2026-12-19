@@ -57,6 +57,9 @@ suspend fun CiderApi.addToPlaylist(playlistId: String, items: List<PlayRequest>)
 /** `repeat` es palabra reservada en Swift. */
 val PlayerState.repeatMode: cider.remote.model.RepeatMode get() = repeat
 
+private val AtmosModes = setOf("off", "passthrough", "standard", "binaural")
+private val ListeningModes = setOf("off", "game", "antifatigue")
+
 /** Ajustes de audio del menú del equipo (null = Cider no lo da). */
 data class AudioState(
     val crossfade: Boolean?,
@@ -73,14 +76,26 @@ data class AudioState(
 suspend fun CiderApi.audioState(): AudioState {
     val c = runCatching { audioSetting("crossfade") }.getOrNull()
     val a = runCatching { audioSetting("atmos") }.getOrNull()
+    // Como Cider (getAtmosModeForDevice): si la preferencia del dispositivo no es uno de los cuatro modos (Cider 4.1
+    // importa `false` desde la 4.0), mandan `enabled`/`binaural`. Igual que Android (fba949f).
     val pref = (a?.get("devicePreferences") as? kotlinx.serialization.json.JsonObject)?.get("default")?.jsonPrimitive?.content
+        ?.takeIf { it in AtmosModes }
+    val effective = a?.let {
+        pref ?: when {
+            it["enabled"]?.jsonPrimitive?.content != "true" -> "off"
+            it["binaural"]?.jsonPrimitive?.content == "true" -> "binaural"
+            else -> "passthrough"
+        }
+    }
     val l = runCatching { audioSetting("listening-mode") }.getOrNull()
     return AudioState(
         crossfade = c?.get("enabled")?.jsonPrimitive?.content?.let { it == "true" },
         crossfadeSeconds = c?.get("durationSec")?.jsonPrimitive?.content?.toDoubleOrNull()?.toInt() ?: 5,
-        atmos = a?.let { it["enabled"]?.jsonPrimitive?.content == "true" && pref != "off" },
-        atmosMode = pref?.takeIf { it != "off" } ?: "binaural",
-        listeningMode = l?.takeIf { it["available"]?.jsonPrimitive?.content != "false" }?.get("mode")?.jsonPrimitive?.content,
+        atmos = effective?.let { it != "off" },
+        atmosMode = effective?.takeIf { it != "off" } ?: "binaural",
+        // Cualquier valor que no sea uno de los tres (Cider 4.1 importa `false` desde la 4.0) es apagado.
+        listeningMode = l?.takeIf { it["available"]?.jsonPrimitive?.content != "false" }?.get("mode")?.jsonPrimitive?.content
+            ?.let { if (it in ListeningModes) it else "off" },
     )
 }
 

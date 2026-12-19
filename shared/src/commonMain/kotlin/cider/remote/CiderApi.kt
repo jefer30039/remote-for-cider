@@ -33,6 +33,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -504,6 +505,7 @@ class CiderApi(
     ): HttpResponse {
         val response = client.request(base + path) {
             this.method = method
+            header(HttpHeaders.Host, CiderEndpoint.LOOPBACK_HOST) // Cider 4.1: ver LOOPBACK_HOST
             header("apptoken", token)
             block()
         }

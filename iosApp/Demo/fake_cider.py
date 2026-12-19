@@ -13,6 +13,10 @@ Cider de casa, así que este servidor hace de Cider con respuestas reales grabad
   con record.py.
 - Acepta cualquier token; /api/v2/auth/request aprueba a los 3 s con el token "demo".
 - POST /demo/reset vuelve a la canción y el segundo del arranque (demo.sh lo llama antes de cada captura).
+- Como el puente de verdad, también escucha en --bridge-port (10768) y ahí se porta como Cider 4.1 cuando
+  la conexión le llega reenviada desde el propio PC: si la cabecera Host no es 127.0.0.1/localhost responde
+  403 {"error":"FORBIDDEN_HOST"}. Con --strict-host exige además el puerto 10767 (el de LOOPBACK_HOST de
+  shared): así se ve si la app manda su Host o si el sistema (URLSession) pone el suyo.
 """
 import argparse
 import asyncio
@@ -210,6 +214,14 @@ def make_app(fx: Fixtures, player: Player) -> web.Application:
     @web.middleware
     async def auth(request, handler):
         path = request.path
+        sock = request.transport.get_extra_info("sockname") if request.transport else None
+        if sock and sock[1] == request.app["bridge_port"]:
+            host = request.headers.get("Host", "")
+            name = host.rsplit(":", 1)[0] if not host.startswith("[") else host.split("]")[0] + "]"
+            ok = name in ("127.0.0.1", "localhost", "[::1]") and (not request.app["strict_host"] or host == "127.0.0.1:10767")
+            if not ok:
+                log(f"{request.method:6} 403 {request.path_qs} FORBIDDEN_HOST (Host: {host!r})")
+                return web.json_response({"error": "FORBIDDEN_HOST"}, status=403)
         if path.startswith("/api/") and path not in PUBLIC and not request.headers.get("apptoken"):
             return web.json_response({"error": "UNAUTHORIZED_APP_TOKEN"}, status=403)
         response = await handler(request)
@@ -318,6 +330,8 @@ def make_app(fx: Fixtures, player: Player) -> web.Application:
         return web.json_response({"error": {"code": "NOT_FOUND", "message": "demo: no grabado"}}, status=404)
 
     app = web.Application(middlewares=[auth])
+    app["bridge_port"] = 0
+    app["strict_host"] = False
     app.router.add_get("/socket.io/", socket)
     app.router.add_route("*", "/{tail:.*}", handle)
 
@@ -334,13 +348,29 @@ def main():
     ap.add_argument("--port", type=int, default=10767)
     ap.add_argument("--fixtures", default=os.path.join(HERE, "fixtures"))
     ap.add_argument("--paused", action="store_true")
+    ap.add_argument("--bridge-port", type=int, default=10768)
+    ap.add_argument("--strict-host", action="store_true")
     ap.add_argument("--position", type=float, default=float(os.environ.get("DEMO_POSITION", 47)))
     args = ap.parse_args()
     fx = Fixtures(args.fixtures)
     player = Player(fx, playing=not args.paused, position=args.position)
     log(f"Cider de demostración en http://{args.host}:{args.port} · {player.track.get('name')} · "
         f"cola {player.index + 1}/{len(player.queue)}")
-    web.run_app(make_app(fx, player), host=args.host, port=args.port, print=None)
+    app = make_app(fx, player)
+    app["bridge_port"] = args.bridge_port
+    app["strict_host"] = args.strict_host
+
+    async def serve():
+        runner = web.AppRunner(app)
+        await runner.setup()
+        await web.TCPSite(runner, args.host, args.port).start()
+        if args.bridge_port:
+            await web.TCPSite(runner, args.host, args.bridge_port).start()
+            log(f"Puente de demostración en {args.host}:{args.bridge_port} (Host 127.0.0.1"
+                f"{':10767' if args.strict_host else ''} obligatoria, como Cider 4.1)")
+        await asyncio.Event().wait()
+
+    asyncio.run(serve())
 
 
 if __name__ == "__main__":
