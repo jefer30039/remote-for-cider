@@ -377,9 +377,18 @@ fn hang_up(why: &str) -> bool {
 fn watch_loop(state: State, dir: PathBuf) {
     let mut away_since: Option<Instant> = None;
     let mut cider_down_since: Option<Instant> = None;
+    let mut was_up = false;
     loop {
         std::thread::sleep(Duration::from_secs(1));
         let up = cider_up();
+        if up && !was_up {
+            // Check the saved token as soon as Cider opens: Cider 4.1 drops every app token when it imports the
+            // 4.0 settings, and otherwise we would only notice (and show Cider's dialog) once an iPhone connects
+            // and its volume keys silently do nothing.
+            state.lock().unwrap().cider_up = true;
+            let _ = cider_playing(&state, &dir);
+        }
+        was_up = up;
         let neigh = neighbors();
         let clients = established(BRIDGE_PORT);
         let senders = established(AIRPLAY_PORT);
