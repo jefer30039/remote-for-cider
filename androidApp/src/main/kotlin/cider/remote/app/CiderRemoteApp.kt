@@ -22,6 +22,7 @@ class CiderRemoteApp : Application() {
         super.onCreate()
         cider.remote.app.data.CrashReports.install(this)
         cider.remote.app.ui.Appearance.init(this)
+        cider.remote.app.data.PcVolume.init(this)
         // El token de versiones anteriores estaba en claro: se cifra con Keystore (ConnectionStore).
         @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
         kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { connections.migrate() } }

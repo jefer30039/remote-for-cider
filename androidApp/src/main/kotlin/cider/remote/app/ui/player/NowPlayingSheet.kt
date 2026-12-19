@@ -116,6 +116,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import cider.remote.app.data.PcVolume
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -1343,6 +1345,7 @@ private fun OutputButton(remote: CiderRemote) {
                         Icon(cider.remote.app.ui.components.MenuIcons.Laptop, null, tint = Apple.colors.label, modifier = Modifier.size(22.dp))
                         Text(deviceName, style = Apple.type.headline, color = Apple.colors.label, modifier = Modifier.padding(start = 10.dp))
                     }
+                    PcVolumeRows(remote, open)
                     SpeakerBassRow(remote, open)
                     AudioSettingsRows(remote, open)
                 }
@@ -1453,6 +1456,42 @@ private fun SettingSwitch(title: String, subtitle: String?, checked: Boolean, on
         }
         cider.remote.app.ui.liquid.LiquidToggle(checked = checked, onCheckedChange = onChange)
     }
+}
+
+/**
+ * Volumen de la propia computadora (servicio auxiliar del puente, hoy solo en Linux) y a qué apuntan los botones de
+ * volumen del teléfono. No aparece si el puente de esa computadora no lo da. Con el menú abierto se relee cada 2 s,
+ * para seguir lo que cambie en la computadora o con los botones.
+ */
+@Composable
+private fun PcVolumeRows(remote: CiderRemote, visible: Boolean) {
+    val api = remote.api
+    LaunchedEffect(visible, api) { if (visible) PcVolume.watch(api, 2_000) }
+    val current = PcVolume.state.collectAsState().value ?: return
+    val keys by PcVolume.keysControlPc.collectAsState()
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Text(stringResource(R.string.pc_volume), style = Apple.type.body, color = Apple.colors.label)
+        val output = current.output.ifBlank { null }
+        val subtitle = if (current.muted) stringResource(R.string.pc_volume_muted, output ?: "${current.volume} %") else output
+        subtitle?.let { Text(it, style = Apple.type.footnote, color = Apple.colors.secondaryLabel) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Rounded.VolumeMute, null, tint = Apple.colors.secondaryLabel, modifier = Modifier.size(18.dp))
+            ThinSlider(
+                value = if (current.muted) 0f else current.volume / 100f,
+                onValueChange = { PcVolume.set(api, (it * 100).roundToInt()) },
+                activeColor = Apple.colors.accent,
+                inactiveColor = Apple.colors.label.copy(alpha = 0.18f),
+                description = stringResource(R.string.pc_volume_description, current.volume),
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+            Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = Apple.colors.secondaryLabel, modifier = Modifier.size(18.dp))
+        }
+    }
+    SettingSwitch(
+        stringResource(R.string.pc_volume_keys),
+        stringResource(if (keys) R.string.pc_volume_keys_pc else R.string.pc_volume_keys_cider),
+        keys,
+    ) { PcVolume.setKeysControlPc(it) }
 }
 
 /**

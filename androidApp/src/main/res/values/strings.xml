@@ -82,6 +82,12 @@
     <string name="device_computer">Computer</string>
     <string name="device_mac">Mac</string>
     <string name="device_description">Playing on %1$s. Volume and output</string>
+    <string name="pc_volume">Computer Volume</string>
+    <string name="pc_volume_muted">%1$s · Muted</string>
+    <string name="pc_volume_description">Computer volume %1$d%%</string>
+    <string name="pc_volume_keys">Volume Buttons</string>
+    <string name="pc_volume_keys_pc">Change the computer\'s volume</string>
+    <string name="pc_volume_keys_cider">Change Cider\'s volume</string>
     <string name="speaker_bass">Bass for speaker</string>
     <string name="speaker_changing">Changing…</string>
     <string name="speaker_preset">EasyEffects · preset %1$s</string>

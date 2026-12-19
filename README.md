@@ -89,9 +89,14 @@ Open the app. It looks for Cider on your network and fills in the address. Tap *
 - Traffic between the app and the bridge is plain HTTP on your local network.
 - The app talks only to your computer. Artwork and videos load from Apple's servers. The daily update check asks GitHub for the latest release (your IP is visible to GitHub, nothing else is sent); it can be disabled in **About**.
 
-## Optional: EasyEffects bass toggle (Linux)
+## Computer volume and EasyEffects (Linux)
 
-`./install.sh --with-easyeffects` (from the Linux bridge download) installs a small helper on port 10769 that lets the app switch EasyEffects between two output presets you create: **Bocina** (bass on) and **Normal**. The switch appears in the app under the playback device button. The helper only accepts requests with a token Cider accepts.
+On Linux the bridge also installs a small helper on port **10769** (allow it in your firewall too). It only accepts requests with a token Cider accepts. In the app, under the playback device button:
+
+- **Computer volume**: a slider for the computer's own output volume (needs `wpctl` or `pactl`, present on most desktops), and a switch to make the phone's volume buttons control it instead of Cider's volume.
+- **EasyEffects bass toggle**: switches between two output presets you create, **Bocina** (bass on) and **Normal**. It only appears if both exist.
+
+Not available yet on Windows and macOS: there the app hides these options.
 
 ## Troubleshooting
 

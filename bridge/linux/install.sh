@@ -6,26 +6,29 @@
 # Port 10767 can't be reused: Cider checks it on every interface at startup and
 # moves to a random port if anything holds it.
 #
-# Usage: ./install.sh [--interface IFACE] [--with-easyeffects]
+# It also installs a small helper on port 10769 (python3) for what Cider doesn't
+# expose: the computer's volume (wpctl or pactl) and the EasyEffects presets
+# "Bocina" (bass on) / "Normal". It only answers with a token Cider accepts.
+#
+# Usage: ./install.sh [--interface IFACE]
 #   --interface IFACE    only listen on that network interface (e.g. wlp3s0)
 #                        instead of all of them. Recommended on laptops that join
 #                        public Wi-Fi.
-#   --with-easyeffects   also install the optional helper that lets the app switch
-#                        EasyEffects presets "Bocina" (bass on) / "Normal".
+#   --with-easyeffects   accepted for compatibility (the helper is always installed).
 set -euo pipefail
 
 IFACE=""
-WITH_EE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --interface) IFACE="${2:?missing interface name}"; shift 2 ;;
-    --with-easyeffects) WITH_EE=1; shift ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    --with-easyeffects) shift ;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 1 ;;
   esac
 done
 
 command -v socat >/dev/null || { echo "socat is required (e.g. sudo apt install socat)." >&2; exit 1; }
+command -v python3 >/dev/null || { echo "python3 is required (e.g. sudo apt install python3)." >&2; exit 1; }
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$UNIT_DIR"
 
@@ -48,29 +51,28 @@ UNIT
 
 SERVICES="remote-for-cider-bridge.service"
 
-if [ "$WITH_EE" = 1 ]; then
-  DATA="${XDG_DATA_HOME:-$HOME/.local/share}/remote-for-cider"
-  mkdir -p "$DATA"
-  cp "$(dirname "$0")/companion.py" "$DATA/companion.py"
-  cat > "$UNIT_DIR/remote-for-cider-companion.service" <<UNIT
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}/remote-for-cider"
+mkdir -p "$DATA"
+cp "$(dirname "$0")/companion.py" "$DATA/companion.py"
+cat > "$UNIT_DIR/remote-for-cider-companion.service" <<UNIT
 [Unit]
-Description=Remote for Cider: optional helper (EasyEffects presets, port 10769)
+Description=Remote for Cider: helper for the computer's volume and EasyEffects presets (port 10769)
 After=network-online.target
 
 [Service]
-ExecStart=/usr/bin/python3 $DATA/companion.py 0.0.0.0 10769 $IFACE
+ExecStart=$(command -v python3) $DATA/companion.py 0.0.0.0 10769 $IFACE
 Restart=always
 RestartSec=5
 
 [Install]
 WantedBy=default.target
 UNIT
-  SERVICES="$SERVICES remote-for-cider-companion.service"
-fi
+SERVICES="$SERVICES remote-for-cider-companion.service"
 
 systemctl --user daemon-reload
 # shellcheck disable=SC2086
 systemctl --user enable --now $SERVICES
+# A new helper version only takes effect after a restart.
+systemctl --user restart remote-for-cider-companion.service
 echo "Done. Listening on port 10768${IFACE:+ (interface $IFACE)}."
-PORTS="10768"; [ "$WITH_EE" = 1 ] && PORTS="10768 and 10769"
-echo "If you use a firewall (e.g. ufw), allow TCP $PORTS from your local network."
+echo "If you use a firewall (e.g. ufw), allow TCP 10768 and 10769 from your local network."

@@ -82,6 +82,12 @@
     <string name="device_computer">Computadora</string>
     <string name="device_mac">Mac</string>
     <string name="device_description">Sonando en %1$s. Volumen y salida</string>
+    <string name="pc_volume">Volumen de la computadora</string>
+    <string name="pc_volume_muted">%1$s · Silenciada</string>
+    <string name="pc_volume_description">Volumen de la computadora %1$d %%</string>
+    <string name="pc_volume_keys">Botones de volumen</string>
+    <string name="pc_volume_keys_pc">Cambian el volumen de la computadora</string>
+    <string name="pc_volume_keys_cider">Cambian el volumen de Cider</string>
     <string name="speaker_bass">Graves para la bocina</string>
     <string name="speaker_changing">Cambiando…</string>
     <string name="speaker_preset">EasyEffects · preset %1$s</string>

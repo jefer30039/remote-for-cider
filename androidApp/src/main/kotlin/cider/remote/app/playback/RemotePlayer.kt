@@ -20,6 +20,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import cider.remote.app.data.PcVolume
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -59,7 +62,24 @@ class RemotePlayer(
                     invalidateState()
                 }
         }
+        // Teclas de volumen hacia la computadora: su volumen se relee cada pocos segundos (también cambia desde la
+        // propia computadora) y cada cambio se refleja en el panel de volumen del sistema.
+        scope.launch {
+            // Solo con Cider conectado: sin conexión el servicio tampoco respondería.
+            val online = remoteFlow.flatMapLatest { r ->
+                r?.state?.map { st -> r.takeIf { st.link is Link.Online } }?.distinctUntilChanged() ?: flowOf(null)
+            }
+            kotlinx.coroutines.flow.combine(online, PcVolume.keysControlPc) { r, on -> r?.takeIf { on } }
+                .collectLatest { r -> if (r != null) PcVolume.watch(r.api, PC_POLL_MS) }
+        }
+        scope.launch {
+            kotlinx.coroutines.flow.combine(PcVolume.keysControlPc, PcVolume.state) { on, v -> on to v }
+                .collect { invalidateState() }
+        }
     }
+
+    /** Volumen de la computadora si las teclas la controlan y su puente lo da; si no, null (volumen de Cider). */
+    private fun pcVolume(): cider.remote.SystemVolume? = PcVolume.state.value?.takeIf { PcVolume.keysControlPc.value }
 
     override fun getState(): State {
         val s = current
@@ -103,7 +123,7 @@ class RemotePlayer(
                 },
             )
             .setShuffleModeEnabled(s.shuffle)
-            .setDeviceVolume((s.volume * MAX_VOLUME).roundToInt())
+            .setDeviceVolume(pcVolume()?.let { if (it.muted) 0 else it.volume } ?: (s.volume * MAX_VOLUME).roundToInt())
             .build()
     }
 
@@ -155,7 +175,9 @@ class RemotePlayer(
         // viejo, subir el volumen podía acabar bajándolo (46 % → tecla arriba → 41 %, visto en el registro de
         // MiuiSystemUI). Tras una tecla se ignoran esos valores durante la animación.
         if (lastKeyStep?.let { it.elapsedNow() < PANEL_ECHO_WINDOW } == true) return Futures.immediateVoidFuture()
-        remote?.setVolume(deviceVolume.coerceIn(0, MAX_VOLUME) / MAX_VOLUME.toDouble())
+        val r = remote ?: return Futures.immediateVoidFuture()
+        val v = deviceVolume.coerceIn(0, MAX_VOLUME)
+        if (pcVolume() != null) PcVolume.set(r.api, v) else r.setVolume(v / MAX_VOLUME.toDouble())
         return Futures.immediateVoidFuture()
     }
 
@@ -170,13 +192,14 @@ class RemotePlayer(
 
     private fun stepVolume(direction: Int): ListenableFuture<*> {
         val r = remote ?: return Futures.immediateVoidFuture()
-        val confirmed = ((current?.volume ?: 0.0) * MAX_VOLUME).roundToInt()
+        val pc = pcVolume()
+        val confirmed = pc?.volume ?: ((current?.volume ?: 0.0) * MAX_VOLUME).roundToInt()
         // Pulsaciones seguidas: desde lo que se pidió, no desde lo que Cider ha confirmado hasta ahora.
         val now = pendingVolume?.takeIf { lastKeyStep?.let { it.elapsedNow() < PANEL_ECHO_WINDOW } == true } ?: confirmed
         val next = (now + direction * VOLUME_STEP).coerceIn(0, MAX_VOLUME)
         lastKeyStep = kotlin.time.TimeSource.Monotonic.markNow()
         pendingVolume = next
-        r.setVolume(next / MAX_VOLUME.toDouble())
+        if (pc != null) PcVolume.set(r.api, next) else r.setVolume(next / MAX_VOLUME.toDouble())
         return Futures.immediateVoidFuture()
     }
 
@@ -196,6 +219,8 @@ class RemotePlayer(
         const val VOLUME_STEP = 5
         /** Lo que dura la animación de la barra del panel de volumen de HyperOS tras una tecla. */
         val PANEL_ECHO_WINDOW = 900.milliseconds
+        /** Cada cuánto se relee el volumen de la computadora con las teclas apuntando a ella. */
+        const val PC_POLL_MS = 4_000L
 
         val DEVICE_INFO: DeviceInfo = DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
             .setMinVolume(0)

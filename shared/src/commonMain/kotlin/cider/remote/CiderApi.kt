@@ -66,6 +66,10 @@ const val COMPANION_PORT = 10769
 @kotlinx.serialization.Serializable
 data class SpeakerMode(val bass: Boolean, val preset: String = "", val available: Boolean = false)
 
+/** Volumen de salida de la computadora (servicio auxiliar del puente): 0–100, silencio y nombre de la salida. */
+@kotlinx.serialization.Serializable
+data class SystemVolume(val volume: Int, val muted: Boolean = false, val output: String = "")
+
 class CiderApi(
     private val client: HttpClient,
     val endpoint: CiderEndpoint,
@@ -404,22 +408,38 @@ class CiderApi(
     // --- Servicio auxiliar del PC (puente/companion.py, puerto 10769) ---
     /** Modo bocina de EasyEffects: presets "Bocina" (graves) y "Normal". Null si el servicio no está. */
     suspend fun speakerMode(): SpeakerMode? = runCatching {
-        companion(HttpMethod.Get).body<SpeakerMode>()
+        companion(HttpMethod.Get, "easyeffects").body<SpeakerMode>()
     }.getOrNull()
 
     suspend fun setSpeakerBass(on: Boolean): SpeakerMode =
-        companion(HttpMethod.Post, buildJsonObject { put("bass", on) }).body()
+        companion(HttpMethod.Post, "easyeffects", buildJsonObject { put("bass", on) }).body()
 
-    private suspend fun companion(method: HttpMethod, body: JsonObject? = null): HttpResponse {
-        val response = client.request("http://${endpoint.host}:$COMPANION_PORT/easyeffects") {
+    /**
+     * Volumen de la computadora. Lanza la excepción si el servicio no responde o no lo tiene (puente de Windows o
+     * macOS, o un servicio anterior a la 1.8.0, que da 404).
+     */
+    @Throws(Throwable::class)
+    suspend fun systemVolume(): SystemVolume =
+        companion(HttpMethod.Get, "system-volume", timeoutMs = 4_000).body()
+
+    /** Cambia el volumen (0–100) o el silencio de la computadora; mover el volumen quita el silencio. */
+    @Throws(Throwable::class)
+    suspend fun setSystemVolume(volume: Int? = null, muted: Boolean? = null): SystemVolume =
+        companion(HttpMethod.Post, "system-volume", buildJsonObject {
+            volume?.let { put("volume", it.coerceIn(0, 100)) }
+            muted?.let { put("muted", it) }
+        }, timeoutMs = 4_000).body()
+
+    private suspend fun companion(method: HttpMethod, path: String, body: JsonObject? = null, timeoutMs: Long = 30_000): HttpResponse {
+        val response = client.request("http://${endpoint.host}:$COMPANION_PORT/$path") {
             this.method = method
             header("apptoken", token)
             if (body != null) {
                 contentType(ContentType.Application.Json)
                 setBody(body)
             }
-            // Cada orden arranca la CLI de EasyEffects por Flatpak: tarda 1-2 s.
-            timeout { requestTimeoutMillis = 30_000 }
+            // Cada orden de EasyEffects arranca su CLI por Flatpak: tarda 1-2 s.
+            timeout { requestTimeoutMillis = timeoutMs }
         }
         if (!response.status.isSuccess()) throw response.toCiderException()
         return response
