@@ -89,9 +89,14 @@ Abre la app. Busca Cider en tu red y rellena la dirección. Toca **Conectar** y 
 - El tráfico entre la app y el puente es HTTP sin cifrar dentro de tu red local.
 - La app solo habla con tu computadora. Las carátulas y los vídeos se cargan de los servidores de Apple. La comprobación diaria de actualizaciones pregunta a GitHub por la última release (GitHub ve tu IP, no se envía nada más); se desactiva en **Acerca de**.
 
-## Opcional: graves con EasyEffects (Linux)
+## Volumen de la computadora y EasyEffects (Linux)
 
-`./install.sh --with-easyeffects` (desde la descarga del puente para Linux) instala un pequeño servicio en el puerto 10769 que permite a la app cambiar EasyEffects entre dos presets de salida que crees tú: **Bocina** (graves activados) y **Normal**. El interruptor aparece en la app en el botón del dispositivo de reproducción. El servicio solo acepta peticiones con un token que Cider acepte.
+En Linux el puente también instala un pequeño servicio en el puerto **10769** (permítelo también en el firewall). Solo acepta peticiones con un token que Cider acepte. En la app, en el botón del dispositivo de reproducción:
+
+- **Volumen de la computadora**: una barra para el volumen de salida de la propia computadora (necesita `wpctl` o `pactl`, que traen casi todos los escritorios) y un interruptor para que los botones de volumen del teléfono lo controlen a él en vez del volumen de Cider.
+- **Graves con EasyEffects**: cambia entre dos presets de salida que crees tú, **Bocina** (graves activados) y **Normal**. Solo aparece si existen los dos.
+
+Aún no está en Windows ni en macOS: allí la app esconde estas opciones.
 
 ## Problemas frecuentes
 
