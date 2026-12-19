@@ -180,6 +180,7 @@ fun PairingScreen(onPaired: (SavedConnection) -> Unit) {
                     ?.let { resources.getString(R.string.pairing_try_later_seconds, it) }
                     ?: resources.getString(R.string.pairing_try_later)
                 is PairingResult.Failed -> {
+                    android.util.Log.w("Emparejamiento", "Falló la petición a ${endpoint.host}:${endpoint.port}", result.error)
                     // Se mira qué responde en esa dirección para decir qué falla en vez de un error genérico.
                     trouble = finder.troubleAt(host, port.toIntOrNull() ?: BRIDGE_PORT)
                     if (trouble == null) resources.getString(R.string.pairing_failed, host, port) else null

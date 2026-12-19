@@ -16,6 +16,7 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
@@ -73,7 +74,10 @@ class CiderPairing(@Suppress("unused") private val client: HttpClient? = null) {
         scopes: Set<Scope>,
     ): PairingResult = try {
         val json = CiderJson.encodeToString(Request.serializer(), Request(appName, scopes.map { it.wire }))
-        val response = withTimeout(150_000) { exchange(endpoint, json) }
+        // En Dispatchers.IO: `connect` de ktor-network bloquea el hilo que lo llama y en Android, desde la corrutina
+        // de la pantalla (hilo principal), daba NetworkOnMainThreadException al instante (desde la 1.6.9 emparejar
+        // fallaba siempre en Android; solo se había probado en el PC).
+        val response = withTimeout(150_000) { withContext(Dispatchers.IO) { exchange(endpoint, json) } }
         if (response.status in 200..299) {
             val granted = CiderJson.decodeFromString(Response.serializer(), response.body).data
             PairingResult.Approved(granted.token, granted.scopes)
@@ -105,7 +109,7 @@ class CiderPairing(@Suppress("unused") private val client: HttpClient? = null) {
                 val bytes = json.encodeToByteArray()
                 output.writeStringUtf8(
                     "POST /api/v2/auth/request HTTP/1.1\r\n" +
-                        "Host: ${endpoint.host}:${endpoint.port}\r\n" +
+                        "Host: ${CiderEndpoint.LOOPBACK_HOST}\r\n" + // Cider 4.1: ver LOOPBACK_HOST
                         "Content-Type: application/json\r\n" +
                         "Accept: application/json\r\n" +
                         "Content-Length: ${bytes.size}\r\n" +

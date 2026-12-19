@@ -2,6 +2,8 @@ package cider.remote
 
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.webSocket
+import io.ktor.client.request.header
+import io.ktor.http.HttpHeaders
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
@@ -45,7 +47,10 @@ class CiderEvents(
         while (true) {
             send(Item.State(SocketState.Connecting))
             val cause = runCatching {
-                client.webSocket("${endpoint.wsBase}/socket.io/?EIO=4&transport=websocket") {
+                client.webSocket(
+                    "${endpoint.wsBase}/socket.io/?EIO=4&transport=websocket",
+                    request = { header(HttpHeaders.Host, CiderEndpoint.LOOPBACK_HOST) }, // Cider 4.1: ver LOOPBACK_HOST
+                ) {
                     // Vigilancia de silencio: el servidor manda un ping cada `pingInterval` y espera la respuesta
                     // `pingTimeout`; si en ese tiempo no llega nada, la conexión está muerta aunque el socket siga
                     // "abierto" (Wi-Fi cambiada, PC suspendido) y se reconecta. Antes se quedaba esperando hasta que

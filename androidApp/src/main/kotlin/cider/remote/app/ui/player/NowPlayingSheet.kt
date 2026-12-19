@@ -1371,14 +1371,24 @@ private fun AudioSettingsRows(remote: CiderRemote, visible: Boolean) {
         }
         // Lo que decide si suena Atmos es la preferencia del dispositivo (`devicePreferences.default`:
         // off | passthrough | standard | binaural), no solo `enabled`.
+        // Como Cider (getAtmosModeForDevice): si la preferencia no es uno de los cuatro modos (Cider 4.1 importa
+        // `false` desde la 4.0), manda `enabled`/`binaural`; en Linux passthrough y standard suenan como binaural.
         runCatching { remote.api.audioSetting("atmos") }.getOrNull().let { a ->
             if (a == null) { atmos = null; return@let }
             val pref = (a["devicePreferences"] as? kotlinx.serialization.json.JsonObject)?.get("default")?.jsonPrimitive?.content
-            if (pref != null && pref != "off") atmosMode = pref
-            atmos = a["enabled"]?.jsonPrimitive?.content == "true" && pref != "off"
+                ?.takeIf { it in AtmosModes }
+            val effective = pref ?: when {
+                a["enabled"]?.jsonPrimitive?.content != "true" -> "off"
+                a["binaural"]?.jsonPrimitive?.content == "true" -> "binaural"
+                else -> "passthrough"
+            }
+            if (effective != "off") atmosMode = effective
+            atmos = effective != "off"
         }
+        // Cualquier valor que no sea uno de los tres (Cider 4.1 importa `false` desde la 4.0) es apagado.
         mode = runCatching { remote.api.audioSetting("listening-mode") }.getOrNull()
             ?.takeIf { it["available"]?.jsonPrimitive?.content != "false" }?.get("mode")?.jsonPrimitive?.content
+            ?.let { if (it in ListeningModes) it else "off" }
     }
     LaunchedEffect(visible) { if (visible) load() }
     fun patch(name: String, body: kotlinx.serialization.json.JsonObject) {
@@ -1646,3 +1656,9 @@ private fun ArtSwapOverlay(swap: ArtSwap, artwork: Artwork?) {
         AsyncImage(model = artwork?.sized(SheetArtworkPx), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
+
+/** Modos de Atmos por dispositivo que acepta `PATCH /audio/atmos` (`devicePreferences`). */
+private val AtmosModes = setOf("off", "passthrough", "standard", "binaural")
+
+/** Modos de `PATCH /audio/listening-mode`. */
+private val ListeningModes = setOf("off", "game", "antifatigue")

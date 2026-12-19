@@ -13,5 +13,13 @@ data class CiderEndpoint(
 
     companion object {
         const val DEFAULT_PORT = 10767
+
+        /**
+         * Cabecera `Host` de todas las peticiones a Cider. Cider 4.1 responde `{"error":"FORBIDDEN_HOST"}` (403) a
+         * cualquier petición cuya `Host` no sea `127.0.0.1`/`localhost` si le llega desde el propio PC, que es lo que
+         * pasa con el puente (socat/netsh reenvían la conexión tal cual y el teléfono manda `Host: <IP>:10768`).
+         * Solo mira el nombre, no el puerto. Cider 4.0 no la miraba, así que vale para las dos.
+         */
+        const val LOOPBACK_HOST = "127.0.0.1:10767"
     }
 }

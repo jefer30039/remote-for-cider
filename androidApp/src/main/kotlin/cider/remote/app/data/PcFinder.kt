@@ -3,11 +3,13 @@ package cider.remote.app.data
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import cider.remote.CiderEndpoint
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
@@ -180,7 +182,7 @@ class PcFinder(private val context: Context, private val http: HttpClient) {
             try {
                 socket.soTimeout = 1_500
                 socket.getOutputStream().apply {
-                    write("GET /api/v2/client/info HTTP/1.0\r\nHost: $ip\r\n\r\n".toByteArray())
+                    write("GET /api/v2/client/info HTTP/1.0\r\nHost: ${CiderEndpoint.LOOPBACK_HOST}\r\n\r\n".toByteArray())
                     flush()
                 }
                 val input = socket.getInputStream()
@@ -194,7 +196,8 @@ class PcFinder(private val context: Context, private val http: HttpClient) {
                 val text = buffer.toString(Charsets.UTF_8.name())
                 when {
                     text.isEmpty() -> Probe.BridgeOnly
-                    "UNAUTHORIZED_APP_TOKEN" in text || "\"framework\"" in text -> Probe.Cider
+                    // FORBIDDEN_HOST: Cider 4.1 (no debería salir, la cabecera Host ya va bien; por si acaso).
+                    "UNAUTHORIZED_APP_TOKEN" in text || "\"framework\"" in text || "FORBIDDEN_HOST" in text -> Probe.Cider
                     else -> Probe.Other
                 }
             } catch (_: SocketTimeoutException) {
@@ -215,12 +218,14 @@ class PcFinder(private val context: Context, private val http: HttpClient) {
      */
     suspend fun tokenStatus(ip: String, port: Int, token: String): TokenStatus = runCatching {
         val response = http.get("http://$ip:$port/api/v2/client/info") {
+            header(HttpHeaders.Host, CiderEndpoint.LOOPBACK_HOST)
             header("apptoken", token)
             timeout { connectTimeoutMillis = 2_000; requestTimeoutMillis = 4_000; socketTimeoutMillis = 4_000 }
         }
         when (response.status.value) {
             200 -> TokenStatus.Accepted
-            401, 403 -> TokenStatus.Rejected
+            // Un 403 FORBIDDEN_HOST (Cider 4.1 con la cabecera Host mal) no dice nada del token: no olvidar el PC.
+            401, 403 -> if ("FORBIDDEN_HOST" in response.bodyAsText()) TokenStatus.NoAnswer else TokenStatus.Rejected
             else -> TokenStatus.NoAnswer
         }
     }.getOrDefault(TokenStatus.NoAnswer)
@@ -230,6 +235,7 @@ class PcFinder(private val context: Context, private val http: HttpClient) {
 
     private suspend fun isCider(ip: String, port: Int, token: String?): Boolean = runCatching {
         val response = http.get("http://$ip:$port/api/v2/client/info") {
+            header(HttpHeaders.Host, CiderEndpoint.LOOPBACK_HOST)
             if (token != null) header("apptoken", token)
             timeout { connectTimeoutMillis = 600; requestTimeoutMillis = 1_200; socketTimeoutMillis = 1_200 }
         }
