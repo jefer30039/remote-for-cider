@@ -24,3 +24,5 @@ puente/
 # Receptor AirPlay del puente: el binario lo compila el CI y va solo en el ZIP de Linux.
 bridge/linux/remote-for-cider-airplay
 bridge/airplay-receiver/target/
+
+__pycache__/
