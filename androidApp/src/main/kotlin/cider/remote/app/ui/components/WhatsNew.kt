@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.SwipeRight
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.OpenInFull
@@ -81,6 +83,10 @@ data class NewsItem(val icon: ImageVector, @StringRes val title: Int, @StringRes
 object WhatsNew {
     /** Novedades por versión (`versionName`), la más nueva primero. */
     private val releases: List<Pair<String, List<NewsItem>>> = listOf(
+        "1.7.0" to listOf(
+            NewsItem(Icons.Filled.Sync, R.string.news_170_cider41_title, R.string.news_170_cider41_body),
+            NewsItem(Icons.Filled.Link, R.string.news_170_pairing_title, R.string.news_170_pairing_body),
+        ),
         "1.6.10" to listOf(
             NewsItem(Icons.Filled.TouchApp, R.string.news_1610_menu_title, R.string.news_1610_menu_body),
             NewsItem(Icons.Filled.Radio, R.string.news_1610_radio_title, R.string.news_1610_radio_body),
